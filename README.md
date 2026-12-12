@@ -41,6 +41,23 @@ hand. Use the arrow to see further choices when they do not fit. Close the
 screen to step away and right-click the same table to return. An unattended
 match pauses and eventually expires. Breaking the table removes the match.
 
+## Play without a referee
+
+Select **Free Play** in the lobby, then click the equipment preset beside it.
+Choose a three-player or four-player preset before filling the seats. Every
+seat needs a human player. Agree on the rules and scoring with the other
+players. Free play does not enforce turns, calculate scores or record replays.
+
+On a manual table, shuffle and build each side of the wall. Pick up and roll
+the dice, then click a stack to break the wall or use **Break Wall** to use
+the dice total. **Deal Tiles** gives each player a starting hand.
+
+Select one tile to discard it or two to four to make a meld. Take the last
+discard into your hand before including it in a meld. Use the arrows for
+other actions, including revealing your hand and flipping a wall tile.
+Undoing the last move and collecting the tiles require agreement from the
+other seated players.
+
 ## Review completed hands
 
 Close the table screen and enter `/mchjong replays` in chat. Select a match
@@ -63,8 +80,8 @@ Hands still in play never appear in the archive.
   nearest eligible maid takes an empty seat. Choose the variant first because
   switching variants releases companion seats.
 
-This edition does not include free play or the modern loaders' workshop
-and tutorial integrations.
+This edition does not include the modern loaders' workshop and tutorial
+integrations.
 
 ## Build
 
@@ -73,6 +90,7 @@ Install the JAR in `build/libs` without the `-mcp` suffix. The MCP artifact
 uses development names. Run `./gradlew runClient` for a development client or
 `./gradlew runClient -PwithHei` to include Had Enough Items.
 
-The Minecraft suffix in `engine_version` identifies the upstream publication.
-Its rules and private runtime are independent of Minecraft. The Cleanroom
-adapter uses the Minecraft 1.12.2 APIs and resource format.
+The `rules` project downloads the pinned MChjong source archive and compiles
+only the Minecraft-independent engine. To update it, set `engine_revision`
+to a public commit, update `engine_sha256` to the SHA-256 of its GitHub
+source ZIP, and check the dependency versions against that revision.

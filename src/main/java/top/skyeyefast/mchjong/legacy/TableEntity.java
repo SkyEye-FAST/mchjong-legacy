@@ -163,8 +163,24 @@ public final class TableEntity extends TileEntity implements ITickable {
                     if (player != null) player.sendMessage(new TextComponentTranslation("legacy.mchjong.no_maid"));
                 }
             }
+            case PROFILE -> {
+                if (!(session instanceof FreePlaySession free)) return;
+                var profiles = VariantDefinitions.freePlayProfiles();
+                if (index < 0 || index >= profiles.size()) return;
+                var profile = profiles.get(index);
+                if (free.manual() && !hasSupplies(profile.dice())) return;
+                if (!free.configureRules(actor, token, new FreePlayRules(profile.id()))) return;
+                free.configureEquipment(free.manual(), free.requiredTiles());
+            }
+            case FREE_PLAY -> {
+                if (!(session instanceof FreePlaySession free)) return;
+                var actions = FreePlayAction.Type.values();
+                if (index < 0 || index >= actions.length) return;
+                if (!free.act(actor, id, request.incarnation, token, new FreePlayAction(actions[index], request.arguments)))
+                    return;
+            }
             case PLAY -> {
-                if (session.lobby()) return;
+                if (session.lobby() || session instanceof FreePlaySession) return;
                 if (session instanceof RiichiSession riichi) {
                     riichi.game().act(actor, token, index);
                 } else {

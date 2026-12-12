@@ -9,7 +9,7 @@ import top.skyeyefast.mchjong.engine.*;
 /** Only the intended recipient's legal choices and visible tiles cross the network. */
 record TableView(UUID incarnation, long roomDecision, String variant, int viewer, int host, boolean gathering,
                  List<Member> members, List<Option> controls, boolean invite, long vote, boolean finished, boolean settlement,
-                 boolean standings, Game game) {
+                 boolean standings, Game game, String profile, FreePlayView freePlay, boolean paused) {
     record Member(String name, boolean bot, boolean ready, boolean seated, int wind, String difficulty) {}
     record Option(int index, String name, List<Integer> arguments) {}
     record Seat(long points, List<Integer> publicTiles, List<Integer> river) {}
@@ -37,12 +37,15 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
                 default -> { }
             }
         }
+        var free = session instanceof FreePlaySession f ? f : null;
         return new TableView(room.incarnation(), room.decision(), room.variant().key(), room.viewerSeat(),
             room.host(), room.lobby() && room.seating() == RoomSeating.Stage.GATHERING, members, controls,
             session.canAddCompanion(actor) && !session.full() && room.seating() == RoomSeating.Stage.GATHERING,
             room.exitVote() == null ? 0 : room.exitVote().id(), room.lifecycle() == TableSession.Lifecycle.FINISHED,
             room.settlement() != null, room.settlement() != null && room.settlement().standings(),
-            room.lobby() ? null : project(session, actor, room.viewerSeat()));
+            room.lobby() || free != null ? null : project(session, actor, room.viewerSeat()),
+            free == null ? null : free.profile().id(), free == null || room.lobby() ? null : free.view(actor).table(),
+            room.paused());
     }
 
     static Seat seat(long points, List<Meld> melds, List<Integer> extras, List<Integer> river) {

@@ -2,7 +2,7 @@
   {
     "modid": "mchjong",
     "name": "MChjong Legacy",
-    "description": "Play six mahjong variants with friends or computer players at manual and automatic tables. Review completed hands in the replay archive.",
+    "description": "Play six scored mahjong variants with friends or computer players, review completed hands, or gather three or four players for free play.",
     "version": "${version}",
     "mcversion": "1.12.2",
     "authorList": ["SkyEye_FAST"]

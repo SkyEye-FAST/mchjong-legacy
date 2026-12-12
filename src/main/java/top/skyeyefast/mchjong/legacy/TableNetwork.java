@@ -3,6 +3,8 @@ package top.skyeyefast.mchjong.legacy;
 import com.google.gson.Gson;
 import io.netty.buffer.ByteBuf;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
@@ -70,7 +72,7 @@ public final class TableNetwork implements IGuiHandler {
         CHANNEL.sendTo(snapshot, player);
     }
 
-    enum Kind { ROOM, VARIANT, PLAY, NEXT, EXIT, AGREE, DECLINE, INVITE }
+    enum Kind { ROOM, VARIANT, PLAY, NEXT, EXIT, AGREE, DECLINE, INVITE, PROFILE, FREE_PLAY }
 
     static void sendReplay(EntityPlayerMP player, Replay replay) { CHANNEL.sendTo(replay, player); }
 
@@ -92,12 +94,17 @@ public final class TableNetwork implements IGuiHandler {
     }
 
     static void choose(int window, UUID incarnation, Kind kind, long decision, int index) {
+        choose(window, incarnation, kind, decision, index, List.of());
+    }
+
+    static void choose(int window, UUID incarnation, Kind kind, long decision, int index, List<Integer> arguments) {
         Choice choice = new Choice();
         choice.window = window;
         choice.incarnation = incarnation;
         choice.kind = kind;
         choice.decision = decision;
         choice.index = index;
+        choice.arguments = arguments;
         CHANNEL.sendToServer(choice);
     }
 
@@ -107,10 +114,12 @@ public final class TableNetwork implements IGuiHandler {
         Kind kind;
         long decision;
         int index;
+        List<Integer> arguments;
 
         @Override public void toBytes(ByteBuf buf) {
             buf.writeInt(window).writeLong(incarnation.getMostSignificantBits()).writeLong(incarnation.getLeastSignificantBits());
             buf.writeByte(kind.ordinal()).writeLong(decision).writeInt(index);
+            for (int arg : arguments) buf.writeInt(arg);
         }
 
         @Override public void fromBytes(ByteBuf buf) {
@@ -121,6 +130,11 @@ public final class TableNetwork implements IGuiHandler {
             kind = Kind.values()[code];
             decision = buf.readLong();
             index = buf.readInt();
+            int size = buf.readableBytes();
+            if (size % 4 != 0 || size > (kind == Kind.FREE_PLAY ? 16 : 0))
+                throw new IllegalArgumentException("Invalid table arguments");
+            arguments = new ArrayList<>(size / 4);
+            while (buf.isReadable()) arguments.add(buf.readInt());
         }
     }
 

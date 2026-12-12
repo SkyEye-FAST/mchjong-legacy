@@ -26,7 +26,7 @@ configurations {
 
 dependencies {
     implementation cleanroom.userdev(cleanroom_version)
-    engine "top.skyeyefast:mchjong-engine:${engine_version}"
+    engine project(path: ':rules', configuration: 'embeddedEngine')
     compileOnly "mezz:jei:${hei_version}:dev"
     compileOnly "maven.modrinth:the-one-probe:${probe_version}"
     if (providers.gradleProperty('withHei').isPresent()) {
@@ -43,6 +43,7 @@ processResources {
 }
 
 jar {
+    dependsOn configurations.engine
     from('LICENSE', 'NOTICE.md')
     from({ configurations.engine.collect { zipTree(it) } }) {
         exclude 'META-INF/MANIFEST.MF', 'LICENSE', 'NOTICE.md'

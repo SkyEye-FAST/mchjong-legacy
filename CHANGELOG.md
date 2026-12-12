@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added free play with 14 equipment presets, three or four human players,
+  manual tile handling and votes to undo a move or collect the tiles.
 - Fixed replay loading for matches with large award definitions.
 - Added individual bot placement, Riichi bot difficulty controls and host
   controls to transfer ownership or remove a player from the lobby.

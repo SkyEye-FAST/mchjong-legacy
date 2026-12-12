@@ -1,0 +1,86 @@
+import java.security.MessageDigest
+
+plugins {
+    id 'java'
+    id 'org.jetbrains.kotlin.jvm' version "${kotlin_version}"
+    id 'com.gradleup.shadow' version "${shadow_version}"
+}
+
+repositories {
+    mavenCentral()
+    exclusiveContent {
+        forRepository {
+            ivy {
+                url = 'https://codeload.github.com'
+                patternLayout { artifact '[organisation]/[module]/zip/[revision]' }
+                metadataSources { artifact() }
+            }
+        }
+        filter { includeModule 'SkyEye-FAST', 'mchjong' }
+    }
+}
+
+configurations {
+    sourcesArchive
+    embeddedEngine {
+        canBeResolved = false
+        canBeConsumed = true
+        outgoing.artifact(tasks.named('shadowJar'))
+    }
+}
+
+dependencies {
+    sourcesArchive "SkyEye-FAST:mchjong:${engine_revision}@zip"
+    implementation platform("org.jetbrains.kotlinx:kotlinx-serialization-bom:${kotlinx_serialization_version}")
+    implementation 'org.jetbrains.kotlinx:kotlinx-serialization-core-jvm'
+    implementation "io.github.ssttkkl:mahjong-utils-jvm:${mahjong_utils_version}"
+    implementation "top.skyeyefast:mcr-mahjong:${mcr_mahjong_version}"
+    implementation "top.skyeyefast:taiwan-mahjong:${taiwan_mahjong_version}"
+    implementation "top.skyeyefast:zung-jung-mahjong:${zung_jung_mahjong_version}"
+    implementation "top.skyeyefast:hong-kong-mahjong:${hong_kong_mahjong_version}"
+    compileOnly "com.google.code.gson:gson:${gson_version}"
+}
+
+def unpack = tasks.register('unpackEngine', Sync) {
+    def archive = configurations.sourcesArchive
+    inputs.property('sha256', engine_sha256)
+    doFirst {
+        def digest = MessageDigest.getInstance('SHA-256')
+        archive.singleFile.eachByte(65536) { bytes, count -> digest.update(bytes, 0, count) }
+        if (digest.digest().encodeHex().toString() != engine_sha256)
+            throw new GradleException('Unexpected MChjong engine archive checksum')
+    }
+    from({ zipTree(archive.singleFile) }) {
+        include '*/engine/src/main/**'
+        eachFile { path = relativePath.segments.drop(4).join('/') }
+        includeEmptyDirs = false
+    }
+    into layout.buildDirectory.dir('engine')
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+kotlin.jvmToolchain(25)
+sourceSets.main {
+    java.srcDir(unpack.map { new File(it.destinationDir, 'java') })
+    kotlin.srcDir(unpack.map { new File(it.destinationDir, 'kotlin') })
+    resources.srcDir(unpack.map { new File(it.destinationDir, 'resources') })
+}
+compileJava {
+    options.encoding = 'UTF-8'
+    options.release = 17
+}
+compileKotlin { compilerOptions.jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 }
+
+shadowJar {
+    addMultiReleaseAttribute = false
+    duplicatesStrategy = DuplicatesStrategy.INCLUDE
+    for (pkg in ['mahjongutils', 'kotlin', 'kotlinx', 'top.skyeyefast.mcr', 'top.skyeyefast.taiwan',
+                 'top.skyeyefast.zungjung', 'top.skyeyefast.hongkong']) {
+        relocate pkg, 'top.skyeyefast.mchjong.internal.' + pkg.tokenize('.').last()
+    }
+    dependencies { exclude(dependency('com.google.code.gson:gson')) }
+    exclude 'module-info.class', 'META-INF/versions/**/module-info.class'
+    exclude 'META-INF/*.SF', 'META-INF/*.RSA', 'META-INF/*.DSA'
+    exclude 'org/jetbrains/annotations/**', 'org/intellij/lang/annotations/**', 'com/google/errorprone/annotations/**'
+    mergeServiceFiles()
+}
