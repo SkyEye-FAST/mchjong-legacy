@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added a host setting for in-game calculator access. Players carrying a
+  calculator can load their hand and visible tiles without leaving the table.
 - Added a calculator shortcut for winning hands at the end of a replay.
 - Added a craftable Mahjong Calculator with waits, discard choices and
   scoring for all six variants.

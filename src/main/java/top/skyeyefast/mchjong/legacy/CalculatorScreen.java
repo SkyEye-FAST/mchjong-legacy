@@ -18,7 +18,7 @@ final class CalculatorScreen extends GuiScreen {
     private static final int IVORY = 0xfff9efd4;
     private static final int INK = 0xff35281c;
     private final List<Hit> hits = new ArrayList<>();
-    private final ReplayScreen parent;
+    private final GuiScreen parent;
     private final List<CalculatorInput> wins;
     private List<HandCalculator.Preset> presets;
     private int winner;
@@ -30,25 +30,35 @@ final class CalculatorScreen extends GuiScreen {
 
     static void open() { Minecraft.getMinecraft().displayGuiScreen(new CalculatorScreen(null, List.of())); }
 
-    CalculatorScreen(ReplayScreen parent, List<CalculatorInput> wins) {
+    CalculatorScreen(GuiScreen parent, List<CalculatorInput> wins) {
         this.parent = parent;
         this.wins = wins;
-        if (wins.isEmpty()) select(0, 0);
+        if (parent instanceof TableScreen table) load(table.currentHand());
+        else if (wins.isEmpty()) select(0, 0);
         else loadWinner(0);
     }
 
     private void loadWinner(int index) {
-        hits.clear();
         winner = Math.floorMod(index, wins.size());
-        draft = CalculatorDraft.fromReplay(wins.get(winner));
+        load(wins.get(winner));
+    }
+
+    private void load(CalculatorInput input) {
+        hits.clear();
+        draft = CalculatorDraft.fromInput(input);
         page = -1;
         evaluate();
+    }
+
+    private void close() {
+        if (parent instanceof TableScreen table) table.closeCalculator();
+        else mc.displayGuiScreen(parent);
     }
 
     @Override protected void keyTyped(char character, int key) {
         if (key == Keyboard.KEY_ESCAPE) {
             if (page >= 0) showPage(-1);
-            else mc.displayGuiScreen(parent);
+            else close();
         }
     }
 
@@ -90,7 +100,10 @@ final class CalculatorScreen extends GuiScreen {
         TableScreen.felt(width, height);
         int half = span / 2 - 2;
         String game = I18n.format("variant.mchjong." + draft.calculator.variant().key());
-        if (wins.isEmpty()) {
+        if (parent instanceof TableScreen table) {
+            centered(game, left + half / 2, 16, half, GOLD);
+            button(left + half + 4, 11, span - half - 4, text("import_hand"), IVORY, step -> load(table.currentHand()));
+        } else if (wins.isEmpty()) {
             button(left, 11, presets.size() == 1 ? span : half, game, GOLD, step -> select(variant + step, 0));
             if (presets.size() > 1) button(left + half + 4, 11, span - half - 4,
                 I18n.format(presets.get(preset).translationKey()), IVORY, step -> select(variant, preset + step));
@@ -140,7 +153,7 @@ final class CalculatorScreen extends GuiScreen {
         });
         button(controls, top + step, size, I18n.format("legacy.mchjong.situation"), IVORY, stepBy -> showPage(0));
         button(controls, top + step * 2, size, text("clear"), IVORY, stepBy -> { draft.clear(); evaluate(); });
-        button(controls, top + step * 3, size, I18n.format("gui.done"), IVORY, stepBy -> mc.displayGuiScreen(parent));
+        button(controls, top + step * 3, size, I18n.format("gui.done"), IVORY, stepBy -> close());
     }
 
     private void hand() {

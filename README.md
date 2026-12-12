@@ -80,7 +80,15 @@ method and other circumstances.
 Enter the winning tile last. Before adding it, hover over an improving tile
 or wait to see how many copies remain. After adding it, check each seat's
 point change or hover over a discard choice to see how it affects the hand.
-The calculator uses only the tiles you enter and never changes table scores.
+Calculations never change table scores.
+
+To check a hand while playing, ask the host to enable **Convenience Hints**
+in the lobby before starting a scored match. This setting is off by default.
+Carry a Mahjong Calculator in your inventory or off hand and select **Open
+in Calculator** at the table. The calculator uses your hand, the table rules
+and the visible tiles to count remaining copies. The match clock keeps
+running. Select **Load Current Hand** to replace your edits with the latest
+position, or press Escape to return to your seat.
 
 ## Review completed hands
 

@@ -16,6 +16,7 @@ import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.relauncher.Side;
 import top.skyeyefast.mchjong.engine.BotDifficulty;
+import top.skyeyefast.mchjong.engine.CalculatorInput;
 import top.skyeyefast.mchjong.engine.MahjongVariant;
 import top.skyeyefast.mchjong.engine.VariantDefinitions;
 import top.skyeyefast.mchjong.engine.Tile;
@@ -30,6 +31,7 @@ public final class TableScreen extends GuiContainer {
     private static final int INK = 0xff35281c;
     private final List<Target> targets = new ArrayList<>();
     private TableView view;
+    private CalculatorScreen calculator;
     private final FreePlayPanel freePlay = new FreePlayPanel(this);
     private int actionPage;
     private boolean pickingProfile;
@@ -55,6 +57,9 @@ public final class TableScreen extends GuiContainer {
             if (client.currentScreen instanceof TableScreen screen && screen.inventorySlots.windowId == window) {
                 if (screen.view == null || screen.view.game() == null || update.game() == null
                         || screen.view.game().decision() != update.game().decision()) screen.actionPage = 0;
+                if (screen.calculator != null && (update.game() == null || update.game().calculation() == null
+                        || !update.incarnation().equals(screen.view.incarnation())
+                        || update.game().handNumber() != screen.view.game().handNumber())) screen.closeCalculator();
                 screen.view = update;
                 screen.targets.clear();
             }
@@ -65,13 +70,26 @@ public final class TableScreen extends GuiContainer {
         xSize = width;
         ySize = height;
         super.initGui();
+        if (calculator != null) calculator.setWorldAndResolution(mc, width, height);
     }
+
+    CalculatorInput currentHand() { return view.game().calculation().input(); }
+
+    // Keep the server container open while editing a local copy of the hand.
+    private void openCalculator() {
+        calculator = new CalculatorScreen(this, List.of());
+        calculator.setWorldAndResolution(mc, width, height);
+        targets.clear();
+    }
+
+    void closeCalculator() { calculator = null; }
 
     @Override public boolean doesGuiPauseGame() { return false; }
 
     @Override public void drawScreen(int x, int y, float partialTicks) {
         drawDefaultBackground();
-        super.drawScreen(x, y, partialTicks);
+        if (calculator != null) calculator.drawScreen(x, y, partialTicks);
+        else super.drawScreen(x, y, partialTicks);
     }
 
     @Override
@@ -82,7 +100,9 @@ public final class TableScreen extends GuiContainer {
         felt(width, height);
         if (view == null) return;
         String variant = I18n.format("variant.mchjong." + view.variant());
-        fontRenderer.drawStringWithShadow(variant, 13, 13, GOLD);
+        if (view.game() != null && view.game().calculation() != null)
+            button(12, 9, 100, I18n.format("calculator.mchjong.open"), GOLD, this::openCalculator);
+        else fontRenderer.drawStringWithShadow(variant, 13, 13, GOLD);
         if (view.freePlay() != null) {
             if (view.vote() == 0) exitButton();
             freePlay.draw(view);
@@ -93,6 +113,15 @@ public final class TableScreen extends GuiContainer {
 
     private void lobby() {
         int top = 30;
+        if (view.allowHints()) {
+            String label = I18n.format("settings.mchjong.convenience_hints") + "  "
+                + I18n.format(view.hints() ? "options.on" : "options.off");
+            int size = fontRenderer.getStringWidth(label) + 14;
+            if (view.viewer() == view.host())
+                button(width - size - 12, 9, size, label, view.hints() ? GOLD : IVORY,
+                    () -> choose(HINTS, view.roomDecision(), view.hints() ? 0 : 1));
+            else fontRenderer.drawStringWithShadow(label, width - size - 5, 13, IVORY);
+        }
         var variants = MahjongVariant.values();
         int column = (width - 24) / 3;
         if (view.gathering() && view.viewer() == view.host()) {
@@ -378,7 +407,16 @@ public final class TableScreen extends GuiContainer {
         TableNetwork.choose(inventorySlots.windowId, view.incarnation(), kind, token, index);
     }
 
+    @Override protected void keyTyped(char character, int key) throws IOException {
+        if (calculator != null) calculator.keyTyped(character, key);
+        else super.keyTyped(character, key);
+    }
+
     @Override protected void mouseClicked(int x, int y, int button) throws IOException {
+        if (calculator != null) {
+            calculator.mouseClicked(x, y, button);
+            return;
+        }
         if (button != 0) return;
         for (var target : targets) {
             if (target.contains(x, y)) {

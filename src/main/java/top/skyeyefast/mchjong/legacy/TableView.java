@@ -10,7 +10,7 @@ import top.skyeyefast.mchjong.engine.*;
 record TableView(UUID incarnation, long roomDecision, String variant, int viewer, int host, boolean gathering,
                  List<Member> members, List<Option> controls, boolean invite, long vote, boolean finished, boolean settlement,
                  boolean standings, Game game, String profile, FreePlayView freePlay, boolean paused,
-                 PaymentDrawers.View drawers) {
+                 PaymentDrawers.View drawers, boolean allowHints, boolean hints) {
     record Member(String name, boolean bot, boolean ready, boolean seated, int wind, String difficulty) {}
     record Option(int index, String name, List<Integer> arguments) {}
     record Seat(long points, List<Integer> publicTiles, List<Integer> river) {}
@@ -19,9 +19,9 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
     }
     record Game(long decision, int handNumber, int turn, int remaining, int focus, int seconds, ManualHandlingView handling,
                 int dealer, List<Integer> winners, List<Long> deltas,
-                List<Integer> indicators, List<Seat> seats, List<Integer> hand, List<Action> actions) {}
+                List<Integer> indicators, List<Seat> seats, List<Integer> hand, List<Action> actions, LiveHand calculation) {}
 
-    static TableView of(TableSession session, UUID actor, PaymentDrawers.View drawers) {
+    static TableView of(TableSession session, UUID actor, PaymentDrawers.View drawers, boolean calculator) {
         var room = session.roomView(actor);
         var members = new ArrayList<Member>();
         var controls = new ArrayList<Option>();
@@ -39,14 +39,16 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
             }
         }
         var free = session instanceof FreePlaySession f ? f : null;
+        boolean canImport = calculator && room.convenienceHints() && room.viewerSeat() >= 0
+            && !room.paused() && room.exitVote() == null && room.settlement() == null;
         return new TableView(room.incarnation(), room.decision(), room.variant().key(), room.viewerSeat(),
             room.host(), room.lobby() && room.seating() == RoomSeating.Stage.GATHERING, members, controls,
             session.canAddCompanion(actor) && !session.full() && room.seating() == RoomSeating.Stage.GATHERING,
             room.exitVote() == null ? 0 : room.exitVote().id(), room.lifecycle() == TableSession.Lifecycle.FINISHED,
             room.settlement() != null, room.settlement() != null && room.settlement().standings(),
-            room.lobby() || free != null ? null : project(session, actor, room.viewerSeat()),
+            room.lobby() || free != null ? null : project(session, actor, room.viewerSeat(), canImport),
             free == null ? null : free.profile().id(), free == null || room.lobby() ? null : free.view(actor).table(),
-            room.paused(), drawers);
+            room.paused(), drawers, room.allowConvenienceHints(), room.convenienceHints());
     }
 
     static Seat seat(long points, List<Meld> melds, List<Integer> extras, List<Integer> river) {
@@ -89,7 +91,7 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
         return changes.stream().map(Integer::longValue).toList();
     }
 
-    private static Game project(TableSession session, UUID actor, int viewer) {
+    private static Game project(TableSession session, UUID actor, int viewer, boolean canImport) {
         return switch (session) {
             case RiichiSession s -> {
                 var v = s.view(actor);
@@ -98,7 +100,8 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
                     v.dealer(), v.wins().stream().map(RiichiView.Win::seat).toList(), deltas(v.deltas()),
                     v.wall().stream().filter(tile -> tile >= 0).toList(),
                     v.seats().stream().map(TableView::seat).toList(),
-                    v.seats().get(viewer).hand(), v.actions().stream().map(a -> new Action(a.type(), a.tiles())).toList());
+                    v.seats().get(viewer).hand(), v.actions().stream().map(a -> new Action(a.type(), a.tiles())).toList(),
+                    canImport ? LiveHand.of(CalculatorImports.fromHand(v)) : null);
             }
             case McrSession s -> {
                 var match = s.view(actor);
@@ -108,7 +111,8 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
                     v.result() instanceof McrSettlement.Win win ? List.of(win.winner()) : List.of(),
                     v.result() == null ? List.of() : deltas(v.result().deltas()), List.of(),
                     v.seats().stream().map(TableView::seat).toList(),
-                    v.seats().get(viewer).hand(), v.actions().stream().map(a -> new Action(a.type(), a.tiles())).toList());
+                    v.seats().get(viewer).hand(), v.actions().stream().map(a -> new Action(a.type(), a.tiles())).toList(),
+                    canImport ? LiveHand.of(CalculatorImports.fromHand(v)) : null);
             }
             case HongKongSession s -> {
                 var match = s.view(actor);
@@ -118,7 +122,8 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
                     v.result() == null || v.result().draw() ? List.of() : List.of(v.result().win().winner()),
                     v.result() == null ? List.of() : deltas(v.result().deltas()), List.of(),
                     v.seats().stream().map(TableView::seat).toList(),
-                    v.seats().get(viewer).hand(), v.actions().stream().map(a -> new Action(a.type(), a.tiles())).toList());
+                    v.seats().get(viewer).hand(), v.actions().stream().map(a -> new Action(a.type(), a.tiles())).toList(),
+                    canImport ? LiveHand.of(CalculatorImports.fromHand(v)) : null);
             }
             case ZungJungSession s -> {
                 var match = s.view(actor);
@@ -128,7 +133,8 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
                     v.result() == null || v.result().draw() ? List.of() : List.of(v.result().win().winner()),
                     v.result() == null ? List.of() : deltas(v.result().deltas()), List.of(),
                     v.seats().stream().map(TableView::seat).toList(),
-                    v.seats().get(viewer).hand(), v.actions().stream().map(a -> new Action(a.type(), a.tiles())).toList());
+                    v.seats().get(viewer).hand(), v.actions().stream().map(a -> new Action(a.type(), a.tiles())).toList(),
+                    canImport ? LiveHand.of(CalculatorImports.fromHand(v)) : null);
             }
             case TaiwanSession s -> {
                 var match = s.view(actor);
@@ -140,7 +146,8 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
                     v.focus() == null ? -1 : v.focus().tile(), seconds(match.clock()), v.handling(), v.dealer(),
                     v.result() == null || v.result().winner() == null ? List.of() : List.of(v.result().winner()),
                     v.result() == null ? List.of() : v.result().deltas(), List.of(), seats,
-                    v.seats().get(viewer).concealed(), v.actions().stream().map(a -> new Action(a.type(), a.tiles())).toList());
+                    v.seats().get(viewer).concealed(), v.actions().stream().map(a -> new Action(a.type(), a.tiles())).toList(),
+                    canImport ? LiveHand.of(CalculatorImports.fromHand(v)) : null);
             }
             case SichuanSession s -> {
                 var match = s.view(actor);
@@ -151,7 +158,8 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
                     seconds(match.clocks().get(viewer)), v.handling(), v.dealer(),
                     v.winners().stream().map(SichuanView.Winner::seat).toList(),
                     v.result() == null ? List.of() : deltas(v.result().deltas()), List.of(), seats, v.seats().get(viewer).hand(),
-                    v.actions().stream().map(a -> new Action(a.type().name().toLowerCase(Locale.ROOT), a.tiles(), a.suit())).toList());
+                    v.actions().stream().map(a -> new Action(a.type().name().toLowerCase(Locale.ROOT), a.tiles(), a.suit())).toList(),
+                    canImport ? LiveHand.of(CalculatorImports.fromHand(v)) : null);
             }
             default -> throw new IllegalStateException("Unsupported table variant " + session.variant());
         };

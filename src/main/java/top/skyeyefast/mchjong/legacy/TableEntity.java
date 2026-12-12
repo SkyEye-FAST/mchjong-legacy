@@ -18,7 +18,7 @@ import top.skyeyefast.mchjong.legacy.compat.MaidSeats;
 
 public final class TableEntity extends TileEntity implements ITickable {
     private static final SecureRandom RANDOM = new SecureRandom();
-    private static final WorldPolicy POLICY = new WorldPolicy(false, false, false, 0, true, true,
+    private static final WorldPolicy POLICY = new WorldPolicy(true, false, false, 0, true, true,
         Loader.isModLoaded("touhou_little_maid"), false, null);
     private TableSession session;
     private PaymentDrawers drawers;
@@ -45,8 +45,8 @@ public final class TableEntity extends TileEntity implements ITickable {
 
     public TableSession session() { return session; }
 
-    TableView snapshot(UUID actor) {
-        return TableView.of(session, actor, drawers == null ? null : drawers.view());
+    TableView snapshot(UUID actor, boolean calculator) {
+        return TableView.of(session, actor, drawers == null ? null : drawers.view(), calculator);
     }
 
     private void syncDrawers() {
@@ -174,6 +174,9 @@ public final class TableEntity extends TileEntity implements ITickable {
                     var player = world.getPlayerEntityByUUID(actor);
                     if (player != null) player.sendMessage(new TextComponentTranslation("legacy.mchjong.no_maid"));
                 }
+            }
+            case HINTS -> {
+                if (index < 0 || index > 1 || !session.configureConvenienceHints(actor, token, index == 1)) return;
             }
             case PROFILE -> {
                 if (!(session instanceof FreePlaySession free)) return;

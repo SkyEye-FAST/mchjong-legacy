@@ -9,6 +9,7 @@ public final class TableContainer extends Container {
     private final TableEntity table;
     private final EntityPlayer player;
     private long revision = -1;
+    private boolean calculator;
 
     TableContainer(TableEntity table, EntityPlayer player) {
         this.table = table;
@@ -29,9 +30,12 @@ public final class TableContainer extends Container {
     public void detectAndSendChanges() {
         if (player instanceof EntityPlayerMP server && player.openContainer == this && canInteractWith(player)) {
             var session = table.session();
-            if (revision == session.revision()) return;
+            boolean carrying = player.inventory.mainInventory.stream().anyMatch(s -> s.getItem() == MchjongLegacy.CALCULATOR)
+                || player.getHeldItemOffhand().getItem() == MchjongLegacy.CALCULATOR;
+            if (revision == session.revision() && calculator == carrying) return;
+            calculator = carrying;
             revision = session.revision();
-            TableNetwork.send(server, windowId, table.snapshot(player.getUniqueID()));
+            TableNetwork.send(server, windowId, table.snapshot(player.getUniqueID(), carrying));
         }
     }
 
