@@ -39,6 +39,7 @@ dependencies {
     implementation "top.skyeyefast:zung-jung-mahjong:${zung_jung_mahjong_version}"
     implementation "top.skyeyefast:hong-kong-mahjong:${hong_kong_mahjong_version}"
     compileOnly "com.google.code.gson:gson:${gson_version}"
+    compileOnly "org.slf4j:slf4j-api:${slf4j_version}"
 }
 
 def unpack = tasks.register('unpackEngine', Sync) {
@@ -52,6 +53,7 @@ def unpack = tasks.register('unpackEngine', Sync) {
     }
     from({ zipTree(archive.singleFile) }) {
         include '*/engine/src/main/**'
+        include '*/common/src/main/java/top/skyeyefast/mchjong/replay/ReplayStore.java'
         eachFile { path = relativePath.segments.drop(4).join('/') }
         includeEmptyDirs = false
     }

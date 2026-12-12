@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Kept newer replay hands intact when the server retries an older archive write.
+- Updated Taiwanese mahjong scoring to reuse scoring profiles between hands.
 - Added free play with 14 equipment presets, three or four human players,
   manual tile handling and votes to undo a move or collect the tiles.
 - Fixed replay loading for matches with large award definitions.

@@ -91,6 +91,6 @@ uses development names. Run `./gradlew runClient` for a development client or
 `./gradlew runClient -PwithHei` to include Had Enough Items.
 
 The `rules` project downloads the pinned MChjong source archive and compiles
-only the Minecraft-independent engine. To update it, set `engine_revision`
+the Minecraft-independent engine and replay store. To update them, set `engine_revision`
 to a public commit, update `engine_sha256` to the SHA-256 of its GitHub
 source ZIP, and check the dependency versions against that revision.
