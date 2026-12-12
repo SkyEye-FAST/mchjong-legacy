@@ -56,6 +56,11 @@ def unpack = tasks.register('unpackEngine', Sync) {
         include '*/common/src/main/java/top/skyeyefast/mchjong/replay/ReplayStore.java'
         include '*/common/src/main/resources/assets/mchjong/textures/point_stick/*.png'
         include '*/common/src/main/resources/assets/mchjong/textures/scoring_card/*.png'
+        include '*/common/src/main/resources/assets/mchjong/textures/gui/sprites/felt.png'
+        include '*/common/src/main/resources/assets/mchjong/textures/gui/sprites/frame.png'
+        include '*/common/src/main/resources/assets/mchjong/textures/gui/sprites/groove.png'
+        include '*/common/src/main/resources/assets/mchjong/textures/gui/sprites/plaque.png'
+        include '*/common/src/main/resources/assets/mchjong/textures/gui/sprites/material/*.png'
         include '*/common/src/main/resources/assets/mchjong/textures/item/mahjong_calculator.png'
         include '*/common/src/main/resources/assets/mchjong/models/item/mahjong_calculator.json'
         eachFile { path = relativePath.segments.drop(4).join('/') }

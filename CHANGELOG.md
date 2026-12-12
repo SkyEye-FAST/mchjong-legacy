@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Brought MChjong's wooden frames, felt, lacquer score plaques and tile controls
+  to the lobby, tables, calculator, equipment and replay screens.
+
 - Added scored table presets for three-player and four-player Riichi mahjong,
   Sichuan mahjong, Taiwanese mahjong and Hong Kong mahjong.
 - Added a calculator shortcut on the hand results screen for each winning

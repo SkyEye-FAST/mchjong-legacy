@@ -31,15 +31,14 @@ final class ReplayListScreen extends GuiScreen {
             addButton(new GuiButton(i, (width - w) / 2, 27 + i * row, w, row - 2, entry) {
                 @Override public void drawButton(Minecraft client, int mouseX, int mouseY, float partialTicks) {
                     hovered = mousePressed(client, mouseX, mouseY);
-                    drawRect(x, y, x + width, y + height, hovered ? 0xff376f60 : 0xe50c241f);
-                    drawRect(x, y, x + 2, y + height, 0xffffd476);
+                    MahjongUi.groove(x, y, width, height, false, hovered);
                     drawString(client.fontRenderer, displayString, x + 6, y + (height - 8) / 2, 0xfff9efd4);
                 }
             });
         }
-        if (index.page() > 0) addButton(new GuiButton(12, width / 2 - 88, height - 27, 38, 20, "<"));
-        if (index.more()) addButton(new GuiButton(13, width / 2 + 50, height - 27, 38, 20, ">"));
-        addButton(new GuiButton(14, width / 2 - 46, height - 27, 92, 20, I18n.format("gui.done")));
+        if (index.page() > 0) addButton(new MahjongUi.Button(12, width / 2 - 88, height - 27, 38, 20, "<"));
+        if (index.more()) addButton(new MahjongUi.Button(13, width / 2 + 50, height - 27, 38, 20, ">"));
+        addButton(new MahjongUi.Button(14, width / 2 - 46, height - 27, 92, 20, I18n.format("gui.done")));
     }
 
     @Override protected void actionPerformed(GuiButton button) {
@@ -52,7 +51,7 @@ final class ReplayListScreen extends GuiScreen {
     }
 
     @Override public void drawScreen(int mouseX, int mouseY, float partialTicks) {
-        drawDefaultBackground();
+        MahjongUi.panel(0, 0, width, height);
         drawCenteredString(fontRenderer, I18n.format("replay.mchjong.archive_note", index.page() + 1),
             width / 2, 10, 0xffffd476);
         if (index.matches().isEmpty())

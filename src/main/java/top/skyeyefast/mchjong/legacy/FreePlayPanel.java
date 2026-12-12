@@ -1,5 +1,7 @@
 package top.skyeyefast.mchjong.legacy;
 
+import static top.skyeyefast.mchjong.legacy.MahjongUi.*;
+
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -14,8 +16,6 @@ import static top.skyeyefast.mchjong.legacy.TableScreen.tile;
 
 /** Selection is local. All tile movement is confirmed by the server's projected table. */
 final class FreePlayPanel extends Gui {
-    private static final int GOLD = 0xffffd476;
-    private static final int IVORY = 0xfff9efd4;
     private static final String ACTION = "free_play.mchjong.action.";
     private final TableScreen screen;
     private final List<Integer> selected = new ArrayList<>();
@@ -94,7 +94,7 @@ final class FreePlayPanel extends Gui {
 
         active = view.vote() == 0 && !view.paused() && table.proposal() == null && table.dealWaitTicks() == 0;
         if (active && view.drawers() != null)
-            screen.button(12, 9, 94, I18n.format("legacy.mchjong.drawers"), IVORY, () -> showDrawers = true);
+            screen.button(12, 9, 94, I18n.format("legacy.mchjong.drawers"), Style.TILE, () -> showDrawers = true);
         int handSize = Math.min(24, (width - 26) / Math.max(14, Math.min(24, self.handCount())));
         int handY = height - 10 - handSize * 3 / 2;
         int actionY = handY - 49;
@@ -128,7 +128,7 @@ final class FreePlayPanel extends Gui {
         for (int i = 0; i < table.seatCount(); i++) {
             var seat = table.seats().get(i);
             int y = 30 + i * row;
-            drawRect(12, y, width - 12, y + row - 2, i == table.viewerSeat() ? 0xcc752f2e : 0xaa091e1b);
+            groove(12, y, width - 24, row - 2, i == table.viewerSeat(), false);
             font.drawStringWithShadow(font.trimStringToWidth(screen.name(i), 68), 16, y + 3,
                 i == table.markers().dealer() ? GOLD : IVORY);
             String count = I18n.format("free_play.mchjong.seat_tiles." + (seat.handCount() == 1 ? "one" : "other"),
@@ -284,11 +284,11 @@ final class FreePlayPanel extends Gui {
         int w = (screen.width - (pages > 1 ? 54 : 24)) / columns;
         for (int i = 0; i < slots && page * slots + i < controls.size(); i++) {
             var c = controls.get(page * slots + i);
-            screen.button(12 + i % columns * w, y + i / columns * 21, w - 3, c.title(), i == 0 ? GOLD : IVORY, c.run());
+            screen.button(12 + i % columns * w, y + i / columns * 21, w - 3, c.title(), i == 0 ? Style.PRIMARY : Style.TILE, c.run());
         }
         if (pages > 1) {
-            screen.button(screen.width - 40, y, 28, ">", GOLD, () -> page = (page + 1) % pages);
-            screen.button(screen.width - 40, y + 21, 28, "<", IVORY, () -> page = Math.floorMod(page - 1, pages));
+            screen.button(screen.width - 40, y, 28, ">", Style.PRIMARY, () -> page = (page + 1) % pages);
+            screen.button(screen.width - 40, y + 21, 28, "<", Style.TILE, () -> page = Math.floorMod(page - 1, pages));
         }
     }
 
@@ -298,9 +298,9 @@ final class FreePlayPanel extends Gui {
         drawCenteredString(Minecraft.getMinecraft().fontRenderer,
             I18n.format("free_play.mchjong.proposal." + key) + "  " + proposal.secondsLeft() + "s", mid, y, GOLD);
         if (proposal.requiredVoters().contains(table.viewerSeat()) && !proposal.agreedVoters().contains(table.viewerSeat())) {
-            screen.button(mid - 103, y + 16, 100, I18n.format("free_play.mchjong.proposal.agree"), GOLD,
+            screen.button(mid - 103, y + 16, 100, I18n.format("free_play.mchjong.proposal.agree"), Style.PRIMARY,
                 () -> send(new FreePlayAction(ANSWER, proposal.id(), 1)));
-            screen.button(mid + 3, y + 16, 100, I18n.format("free_play.mchjong.proposal.refuse"), IVORY,
+            screen.button(mid + 3, y + 16, 100, I18n.format("free_play.mchjong.proposal.refuse"), Style.TILE,
                 () -> send(new FreePlayAction(ANSWER, proposal.id(), 0)));
         }
     }

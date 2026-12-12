@@ -1,5 +1,7 @@
 package top.skyeyefast.mchjong.legacy;
 
+import static top.skyeyefast.mchjong.legacy.MahjongUi.*;
+
 import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
@@ -10,8 +12,6 @@ import top.skyeyefast.mchjong.engine.PaymentMedium;
 import top.skyeyefast.mchjong.engine.VariantDefinitions;
 
 final class DrawerPanel extends Gui {
-    private static final int IVORY = 0xfff9efd4;
-    private static final int GOLD = 0xffffd476;
     private final TableScreen screen;
     private int column;
     private int quantity = 1;
@@ -44,7 +44,7 @@ final class DrawerPanel extends Gui {
             int slot = i, x = 12 + i * cell, amount = drawer.counts().get(start + i);
             int value = drawer.values().get(i);
             boolean hover = screen.target(x, 31, cell - 2, 43, () -> { column = slot; quantity = 1; });
-            drawRect(x, 31, x + cell - 2, 74, column == i ? 0xff8b4134 : hover ? 0xff376f60 : 0xff0c241f);
+            groove(x, 31, cell - 2, 43, column == i, hover);
             int w = sticks ? Math.min(96, cell - 8) : 32, h = sticks ? w / 12 : 20;
             GlStateManager.color(1, 1, 1, 1);
             mc.getTextureManager().bindTexture(new ResourceLocation("mchjong:textures/"
@@ -53,8 +53,8 @@ final class DrawerPanel extends Gui {
             drawCenteredString(font, value + " ×" + amount, x + cell / 2, 59, amount > 0 ? IVORY : 0xffaaa499);
         }
         int mid = width / 2;
-        if (quantity > 1) screen.button(mid - 112, 79, 23, "-", IVORY, () -> quantity--);
-        if (quantity < available) screen.button(mid + 89, 79, 23, "+", IVORY, () -> quantity++);
+        if (quantity > 1) screen.button(mid - 112, 79, 23, "-", Style.TILE, () -> quantity--);
+        if (quantity < available) screen.button(mid + 89, 79, 23, "+", Style.TILE, () -> quantity++);
         drawCenteredString(font, I18n.format("legacy.mchjong.payment",
             drawer.values().get(column) * Math.min(quantity, available)), mid, 84, GOLD);
         int rows = table.seatCount() + (sticks ? 1 : 0);
@@ -65,18 +65,18 @@ final class DrawerPanel extends Gui {
             boolean own = i == view.viewer();
             long balance = centre ? 1000L * table.centreSticks() : medium.displayScore(table.holdings().get(i));
             String label = centre ? I18n.format("free_play.mchjong.drawer_centre") : screen.name(i);
-            drawRect(12, y, width - 12, y + row - 1, own ? 0xff74352e : 0xcc091e1b);
+            groove(12, y, width - 24, row - 1, own, false);
             font.drawStringWithShadow(font.trimStringToWidth(label, mid - 36), 17, y + row / 2 - 4, IVORY);
             font.drawStringWithShadow(Long.toString(balance), mid - 13, y + row / 2 - 4, GOLD);
             if (centre && table.centreSticks() > 0) {
-                screen.button(width - 91, height - 29, 75, I18n.format("legacy.mchjong.claim"), IVORY,
+                screen.button(width - 91, height - 29, 75, I18n.format("legacy.mchjong.claim"), Style.TILE,
                     () -> send(view, view.viewer(), drawer.values().indexOf(1000), 1));
             }
             if (!own && available > 0 && (!centre || drawer.values().get(column) == 1000)) {
-                screen.button(width - 70, y, 54, I18n.format("legacy.mchjong.pay"), GOLD,
+                screen.button(width - 70, y, 54, I18n.format("legacy.mchjong.pay"), Style.PRIMARY,
                     () -> send(view, target, column, quantity));
             }
         }
-        screen.button(mid - 42, height - 29, 84, I18n.format("gui.back"), IVORY, back);
+        screen.button(mid - 42, height - 29, 84, I18n.format("gui.back"), Style.TILE, back);
     }
 }

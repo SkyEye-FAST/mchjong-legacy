@@ -1,5 +1,7 @@
 package top.skyeyefast.mchjong.legacy;
 
+import static top.skyeyefast.mchjong.legacy.MahjongUi.*;
+
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -27,10 +29,6 @@ import static top.skyeyefast.mchjong.legacy.TableNetwork.Kind.*;
 
 @Mod.EventBusSubscriber(modid = MchjongLegacy.ID, value = Side.CLIENT)
 public final class TableScreen extends GuiContainer {
-    private static final ResourceLocation FELT = new ResourceLocation("mchjong:textures/gui/felt.png");
-    private static final int IVORY = 0xfff9efd4;
-    private static final int GOLD = 0xffffd476;
-    private static final int INK = 0xff35281c;
     private final List<Target> targets = new ArrayList<>();
     private TableView view;
     private CalculatorScreen calculator;
@@ -114,11 +112,11 @@ public final class TableScreen extends GuiContainer {
         mouseX = x;
         mouseY = y;
         targets.clear();
-        felt(width, height);
+        panel(0, 0, width, height);
         if (view == null) return;
         String variant = I18n.format("variant.mchjong." + view.variant());
         if (view.game() != null && !view.game().calculations().isEmpty())
-            button(12, 9, 100, I18n.format("calculator.mchjong.open"), GOLD, this::openCalculator);
+            button(12, 9, 100, I18n.format("calculator.mchjong.open"), Style.PRIMARY, this::openCalculator);
         else fontRenderer.drawStringWithShadow(variant, 13, 13, GOLD);
         if (view.freePlay() != null) {
             if (view.vote() == 0) exitButton();
@@ -140,7 +138,7 @@ public final class TableScreen extends GuiContainer {
                 + I18n.format(view.hints() ? "options.on" : "options.off");
             int size = fontRenderer.getStringWidth(label) + 14;
             if (view.viewer() == view.host())
-                button(width - size - 12, 9, size, label, view.hints() ? GOLD : IVORY,
+                button(width - size - 12, 9, size, label, view.hints() ? Style.SELECTED : Style.DOWN,
                     () -> choose(HINTS, view.roomDecision(), view.hints() ? 0 : 1));
             else fontRenderer.drawStringWithShadow(label, width - size - 5, 13, IVORY);
         }
@@ -151,7 +149,7 @@ public final class TableScreen extends GuiContainer {
                 var variant = variants.get(i);
                 int index = i;
                 button(12 + i % 3 * column, top + i / 3 * 22, column - 3,
-                    I18n.format("variant.mchjong." + variant.key()), variant.key().equals(view.variant()) ? GOLD : IVORY,
+                    I18n.format("variant.mchjong." + variant.key()), variant.key().equals(view.variant()) ? Style.SELECTED : Style.DOWN,
                     () -> choose(VARIANT, view.roomDecision(), index));
             }
             if (hasOptions) {
@@ -161,7 +159,7 @@ public final class TableScreen extends GuiContainer {
                 String caption = selectedPreset();
                 button(left, y, span, fontRenderer.getStringWidth(caption) <= span - 8 ? caption
                     : I18n.format(view.profile() == null ? "rules.mchjong.choose_preset" : "free_play.mchjong.profile"),
-                    IVORY, () -> pickingProfile = true);
+                    Style.TILE, () -> pickingProfile = true);
             }
             top += Math.ceilDiv(variants.size(), 3) * 22 + 4;
         } else if (hasOptions) {
@@ -172,7 +170,7 @@ public final class TableScreen extends GuiContainer {
         for (int i = 0; i < view.members().size(); i++) {
             var member = view.members().get(i);
             int y = top + row * i;
-            drawRect(12, y, width - 12, y + row - 3, i == view.viewer() ? 0xff823533 : 0x800b201d);
+            groove(12, y, width - 24, row - 3, i == view.viewer(), false);
             String name = member.name().isEmpty() ? I18n.format("room.mchjong.empty") : name(i);
             if (member.bot() && view.variant().equals("riichi")) name += "  " + I18n.format(member.difficulty());
             if (member.wind() >= 0) tile(Tile.id(Tile.EAST + member.wind(), 0, false), 17, y + row / 2 - 10, 12);
@@ -188,7 +186,7 @@ public final class TableScreen extends GuiContainer {
             if (i == view.host()) label("room.mchjong.host.short", width / 2, y + row / 2 - 5, GOLD);
         }
         if (view.invite()) {
-            button(width - 153, height - 31, 140, I18n.format("legacy.mchjong.invite"), IVORY,
+            button(width - 153, height - 31, 140, I18n.format("legacy.mchjong.invite"), Style.TILE,
                 () -> choose(INVITE, view.roomDecision(), 0));
         }
         for (var option : view.controls()) {
@@ -204,7 +202,7 @@ public final class TableScreen extends GuiContainer {
             }
             String key = option.name().equals("ready") && view.members().get(view.viewer()).ready()
                 ? "unready" : option.name();
-            button(view.invite() ? 13 : width / 2 - 72, height - 31, 144, I18n.format("action.mchjong." + key), GOLD,
+            button(view.invite() ? 13 : width / 2 - 72, height - 31, 144, I18n.format("action.mchjong." + key), Style.PRIMARY,
                 () -> choose(ROOM, view.roomDecision(), option.index()));
         }
     }
@@ -246,13 +244,13 @@ public final class TableScreen extends GuiContainer {
                 pickingProfile = false;
                 if (!option.selected()) choose(free ? PROFILE : PRESET, view.roomDecision(), option.index());
             });
-            drawRect(x, y, x + w, y + row - 1, hover ? 0xff376f60 : 0xff0c241f);
-            drawCenteredString(fontRenderer, option.name(), width / 2, y + (row - 9) / 2,
+            groove(x, y, w, row - 1, option.selected(), hover);
+            centered(option.name(), width / 2, y + (row - 9) / 2, w - 10,
                 disabled ? 0xff959b97 : option.selected() ? GOLD : IVORY);
             if (disabled && mouseY >= y && mouseY < y + row)
                 drawCenteredString(fontRenderer, I18n.format("rules.mchjong.count_occupied"), width / 2, height - 41, GOLD);
         }
-        button(width / 2 - 55, height - 31, 110, I18n.format("gui.cancel"), IVORY, () -> pickingProfile = false);
+        button(width / 2 - 55, height - 31, 110, I18n.format("gui.cancel"), Style.TILE, () -> pickingProfile = false);
     }
 
     private record PresetOption(int index, String name, int seats, boolean selected) {}
@@ -276,14 +274,19 @@ public final class TableScreen extends GuiContainer {
             if (key == null) continue;
             String title = I18n.format(key);
             int size = Math.max(52, fontRenderer.getStringWidth(title) + 12);
-            button(right - size, y, size, title, IVORY, () -> choose(ROOM, view.roomDecision(), option.index()));
+            Style style = switch (option.name()) {
+                case "kick", "remove_bot" -> Style.DANGER;
+                case "set_bot" -> member.bot() ? (member.difficulty().equals(key) ? Style.SELECTED : Style.DOWN) : Style.TILE;
+                default -> Style.TILE;
+            };
+            button(right - size, y, size, title, style, () -> choose(ROOM, view.roomDecision(), option.index()));
             right -= size + 4;
         }
         return right;
     }
 
     private void exitButton() {
-        button(width - 86, 9, 74, I18n.format("ui.mchjong.exit"), 0xffedaca0,
+        button(width - 86, 9, 74, I18n.format("ui.mchjong.exit"), Style.DANGER,
             () -> choose(EXIT, view.roomDecision(), 0));
     }
 
@@ -300,7 +303,8 @@ public final class TableScreen extends GuiContainer {
         for (int i = 0; i < game.seats().size(); i++) {
             var seat = game.seats().get(i);
             int y = 32 + i * row;
-            drawRect(12, y, width - 12, y + row - 2, i == view.viewer() ? 0xcc752f2e : 0x97091e1b);
+            if (view.settlement()) plaque(12, y, width - 24, row - 3, i == view.viewer());
+            else groove(12, y, width - 24, row - 2, i == view.viewer(), false);
             int color = (view.settlement() ? game.winners().contains(i) : i == game.turn()) ? GOLD : IVORY;
             String title = view.members().get(i).seated() ? name(i) : "(" + name(i) + ")";
             fontRenderer.drawStringWithShadow(fontRenderer.trimStringToWidth(title, 68), 16, y + 4, color);
@@ -348,20 +352,20 @@ public final class TableScreen extends GuiContainer {
     private void actions(TableView.Game game, int y) {
         if (view.vote() != 0) {
             label("legacy.mchjong.vote", 14, y + 5, GOLD);
-            button(width - 167, y, 75, I18n.format("ui.mchjong.exit_agree"), GOLD, () -> choose(AGREE, view.vote(), 0));
-            button(width - 88, y, 75, I18n.format("ui.mchjong.invite_decline"), IVORY, () -> choose(DECLINE, view.vote(), 0));
+            button(width - 167, y, 75, I18n.format("ui.mchjong.exit_agree"), Style.PRIMARY, () -> choose(AGREE, view.vote(), 0));
+            button(width - 88, y, 75, I18n.format("ui.mchjong.invite_decline"), Style.TILE, () -> choose(DECLINE, view.vote(), 0));
             return;
         }
         for (var control : view.controls()) {
             if (control.name().equals("return_to_lobby")) {
-                button(width / 2 - 65, y, 130, I18n.format("action.mchjong.return_to_lobby"), GOLD,
+                button(width / 2 - 65, y, 130, I18n.format("action.mchjong.return_to_lobby"), Style.PRIMARY,
                     () -> choose(ROOM, view.roomDecision(), control.index()));
                 return;
             }
         }
         if (view.settlement()) {
             if (view.standings() && !view.variant().equals("riichi")) return;
-            button(width / 2 - 50, y, 100, I18n.format("action.mchjong.next"), GOLD, () -> choose(NEXT, game.decision(), 0));
+            button(width / 2 - 50, y, 100, I18n.format("action.mchjong.next"), Style.PRIMARY, () -> choose(NEXT, game.decision(), 0));
             return;
         }
         var choices = new ArrayList<Integer>();
@@ -378,12 +382,12 @@ public final class TableScreen extends GuiContainer {
             String title = action.suit() >= 0 ? I18n.format("sichuan.mchjong.suit." + action.suit())
                 : I18n.format("action.mchjong." + action.name());
             int icons = Math.min(4, action.tiles().size()) * 10;
-            button(x, y, 100, "", IVORY, () -> choose(PLAY, game.decision(), index));
-            fontRenderer.drawString(title, x + (100 - icons - fontRenderer.getStringWidth(title)) / 2, y + 5, INK);
+            button(x, y, 100, "", Style.TILE, () -> choose(PLAY, game.decision(), index));
+            centered(title, x + (100 - icons) / 2, y + 4, 94 - icons, INK);
             line(action.tiles(), x + 98 - icons, y + 1, icons, 10);
             x += 103;
         }
-        if (pages > 1) button(width - 39, y, 27, ">", GOLD, () -> actionPage = (actionPage + 1) % pages);
+        if (pages > 1) button(width - 39, y, 27, ">", Style.PRIMARY, () -> actionPage = (actionPage + 1) % pages);
     }
 
     String name(int seat) {
@@ -397,14 +401,6 @@ public final class TableScreen extends GuiContainer {
             if (action.name().equals("discard") && action.tiles().contains(id)) return index;
         }
         return -1;
-    }
-
-    static void felt(int width, int height) {
-        GlStateManager.color(1, 1, 1, 1);
-        drawRect(0, 0, width, height, 0xff624128);
-        drawRect(4, 4, width - 4, height - 4, 0xffbe9550);
-        Minecraft.getMinecraft().getTextureManager().bindTexture(FELT);
-        drawModalRectWithCustomSizedTexture(6, 6, 0, 0, width - 12, height - 12, 64, 64);
     }
 
     static void line(List<Integer> tiles, int x, int y, int space, int size) {
@@ -435,11 +431,9 @@ public final class TableScreen extends GuiContainer {
         fontRenderer.drawStringWithShadow(I18n.format(key), x, y, color);
     }
 
-    void button(int x, int y, int w, String text, int color, Runnable click) {
-        boolean hover = target(x, y, w, 19, click);
-        drawRect(x, y, x + w, y + 19, 0xff92703d);
-        drawRect(x, hover ? y - 1 : y, x + w, y + 17, hover ? 0xffffffff : color);
-        fontRenderer.drawString(text, x + (w - fontRenderer.getStringWidth(text)) / 2, y + 5, INK);
+    void button(int x, int y, int w, String text, Style style, Runnable click) {
+        boolean hover = target(x, style == Style.SELECTED ? y - 2 : y, w, 19, click);
+        MahjongUi.button(x, y, w, 19, text, style, hover);
     }
 
     boolean target(int x, int y, int w, int h, Runnable click) {

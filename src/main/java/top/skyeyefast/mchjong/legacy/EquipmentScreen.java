@@ -1,13 +1,9 @@
 package top.skyeyefast.mchjong.legacy;
 
 import net.minecraft.client.gui.inventory.GuiContainer;
-import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.resources.I18n;
-import net.minecraft.util.ResourceLocation;
 
 final class EquipmentScreen extends GuiContainer {
-    private static final ResourceLocation FELT = new ResourceLocation("mchjong:textures/gui/felt.png");
-
     EquipmentScreen(EquipmentContainer container) {
         super(container);
         ySize = 160;
@@ -20,10 +16,7 @@ final class EquipmentScreen extends GuiContainer {
     }
 
     @Override protected void drawGuiContainerBackgroundLayer(float partialTicks, int x, int y) {
-        drawRect(guiLeft, guiTop, guiLeft + xSize, guiTop + ySize, 0xff624128);
-        GlStateManager.color(1, 1, 1, 1);
-        mc.getTextureManager().bindTexture(FELT);
-        drawModalRectWithCustomSizedTexture(guiLeft + 4, guiTop + 4, 0, 0, xSize - 8, ySize - 8, 64, 64);
+        MahjongUi.panel(guiLeft, guiTop, xSize, ySize);
         for (var slot : inventorySlots.inventorySlots) {
             int left = guiLeft + slot.xPos, top = guiTop + slot.yPos;
             drawRect(left - 1, top - 1, left + 17, top + 17, 0xff887552);
