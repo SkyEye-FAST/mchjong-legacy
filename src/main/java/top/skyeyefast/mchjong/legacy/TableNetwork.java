@@ -1,0 +1,108 @@
+package top.skyeyefast.mchjong.legacy;
+
+import com.google.gson.Gson;
+import io.netty.buffer.ByteBuf;
+import java.util.UUID;
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.World;
+import net.minecraftforge.fml.common.network.ByteBufUtils;
+import net.minecraftforge.fml.common.network.IGuiHandler;
+import net.minecraftforge.fml.common.network.NetworkRegistry;
+import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
+import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
+import net.minecraftforge.fml.common.network.simpleimpl.SimpleNetworkWrapper;
+import net.minecraftforge.fml.relauncher.Side;
+import net.minecraftforge.fml.relauncher.SideOnly;
+
+public final class TableNetwork implements IGuiHandler {
+    private static final SimpleNetworkWrapper CHANNEL = NetworkRegistry.INSTANCE.newSimpleChannel(MchjongLegacy.ID);
+    private static final Gson JSON = new Gson();
+
+    static void register() {
+        NetworkRegistry.INSTANCE.registerGuiHandler(MchjongLegacy.INSTANCE, new TableNetwork());
+        CHANNEL.registerMessage((Choice choice, MessageContext ctx) -> {
+            EntityPlayerMP player = ctx.getServerHandler().player;
+            player.getServerWorld().addScheduledTask(() -> {
+                if (player.openContainer instanceof TableContainer container) container.choose(player, choice);
+            });
+            return null;
+        }, Choice.class, 0, Side.SERVER);
+        CHANNEL.registerMessage((Snapshot packet, MessageContext ctx) -> {
+            TableScreen.receive(packet.window, packet.view);
+            return null;
+        }, Snapshot.class, 1, Side.CLIENT);
+    }
+
+    @Override
+    public Object getServerGuiElement(int id, EntityPlayer player, World world, int x, int y, int z) {
+        if (world.getTileEntity(new BlockPos(x, y, z)) instanceof TableEntity table && table.session() != null
+                && table.session().viewerSeat(player.getUniqueID()) >= 0) return new TableContainer(table, player);
+        return null;
+    }
+
+    @Override
+    @SideOnly(Side.CLIENT)
+    public Object getClientGuiElement(int id, EntityPlayer player, World world, int x, int y, int z) {
+        return world.getTileEntity(new BlockPos(x, y, z)) instanceof TableEntity table
+            ? new TableScreen(new TableContainer(table, player)) : null;
+    }
+
+    static void send(EntityPlayerMP player, int window, TableView view) {
+        Snapshot snapshot = new Snapshot();
+        snapshot.window = window;
+        snapshot.view = view;
+        CHANNEL.sendTo(snapshot, player);
+    }
+
+    enum Kind { ROOM, VARIANT, PLAY, NEXT, EXIT, AGREE, DECLINE }
+
+    static void choose(int window, UUID incarnation, Kind kind, long decision, int index) {
+        Choice choice = new Choice();
+        choice.window = window;
+        choice.incarnation = incarnation;
+        choice.kind = kind;
+        choice.decision = decision;
+        choice.index = index;
+        CHANNEL.sendToServer(choice);
+    }
+
+    public static final class Choice implements IMessage {
+        int window;
+        UUID incarnation;
+        Kind kind;
+        long decision;
+        int index;
+
+        @Override public void toBytes(ByteBuf buf) {
+            buf.writeInt(window).writeLong(incarnation.getMostSignificantBits()).writeLong(incarnation.getLeastSignificantBits());
+            buf.writeByte(kind.ordinal()).writeLong(decision).writeInt(index);
+        }
+
+        @Override public void fromBytes(ByteBuf buf) {
+            window = buf.readInt();
+            incarnation = new UUID(buf.readLong(), buf.readLong());
+            int code = buf.readUnsignedByte();
+            if (code >= Kind.values().length) throw new IllegalArgumentException("Invalid table action");
+            kind = Kind.values()[code];
+            decision = buf.readLong();
+            index = buf.readInt();
+        }
+    }
+
+    public static final class Snapshot implements IMessage {
+        int window;
+        TableView view;
+
+        @Override public void toBytes(ByteBuf buf) {
+            buf.writeInt(window);
+            ByteBufUtils.writeUTF8String(buf, JSON.toJson(view));
+        }
+
+        @Override public void fromBytes(ByteBuf buf) {
+            window = buf.readInt();
+            view = JSON.fromJson(ByteBufUtils.readUTF8String(buf), TableView.class);
+        }
+    }
+}

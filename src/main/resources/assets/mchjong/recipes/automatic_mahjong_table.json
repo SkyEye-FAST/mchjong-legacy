@@ -1,0 +1,12 @@
+{
+  "type": "forge:ore_shaped",
+  "pattern": ["WWW", "PDP", "IRI"],
+  "key": {
+    "W": { "item": "minecraft:wool", "data": 13 },
+    "P": { "type": "forge:ore_dict", "ore": "plankWood" },
+    "D": { "item": "minecraft:dispenser" },
+    "I": { "type": "forge:ore_dict", "ore": "ingotIron" },
+    "R": { "type": "forge:ore_dict", "ore": "dustRedstone" }
+  },
+  "result": { "item": "mchjong:automatic_mahjong_table" }
+}

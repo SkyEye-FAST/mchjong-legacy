@@ -1,0 +1,266 @@
+package top.skyeyefast.mchjong.legacy;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.inventory.GuiContainer;
+import net.minecraft.client.renderer.GlStateManager;
+import net.minecraft.client.renderer.block.model.ModelResourceLocation;
+import net.minecraft.client.resources.I18n;
+import net.minecraft.util.ResourceLocation;
+import net.minecraftforge.client.event.ModelRegistryEvent;
+import net.minecraftforge.client.model.ModelLoader;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
+import net.minecraftforge.fml.relauncher.Side;
+import top.skyeyefast.mchjong.engine.MahjongVariant;
+import top.skyeyefast.mchjong.engine.Tile;
+
+import static top.skyeyefast.mchjong.legacy.TableNetwork.Kind.*;
+
+@Mod.EventBusSubscriber(modid = MchjongLegacy.ID, value = Side.CLIENT)
+public final class TableScreen extends GuiContainer {
+    private static final ResourceLocation FELT = new ResourceLocation("mchjong:textures/gui/felt.png");
+    private static final int IVORY = 0xfff9efd4;
+    private static final int GOLD = 0xffffd476;
+    private static final int INK = 0xff35281c;
+    private final List<Target> targets = new ArrayList<>();
+    private TableView view;
+    private int actionPage;
+    private int mouseX;
+    private int mouseY;
+
+    @SubscribeEvent
+    public static void registerModels(ModelRegistryEvent event) {
+        ModelLoader.setCustomModelResourceLocation(MchjongLegacy.ITEM, 0,
+            new ModelResourceLocation(MchjongLegacy.TABLE, "inventory"));
+    }
+
+    TableScreen(TableContainer container) { super(container); }
+
+    static void receive(int window, TableView update) {
+        Minecraft client = Minecraft.getMinecraft();
+        client.addScheduledTask(() -> {
+            if (client.currentScreen instanceof TableScreen screen && screen.inventorySlots.windowId == window) {
+                if (screen.view == null || screen.view.game() == null || update.game() == null
+                        || screen.view.game().decision() != update.game().decision()) screen.actionPage = 0;
+                screen.view = update;
+                screen.targets.clear();
+            }
+        });
+    }
+
+    @Override public void initGui() {
+        xSize = width;
+        ySize = height;
+        super.initGui();
+    }
+
+    @Override public boolean doesGuiPauseGame() { return false; }
+
+    @Override
+    protected void drawGuiContainerBackgroundLayer(float partialTicks, int x, int y) {
+        mouseX = x;
+        mouseY = y;
+        targets.clear();
+        GlStateManager.color(1, 1, 1, 1);
+        drawRect(0, 0, width, height, 0xff624128);
+        drawRect(4, 4, width - 4, height - 4, 0xffbe9550);
+        mc.getTextureManager().bindTexture(FELT);
+        drawModalRectWithCustomSizedTexture(6, 6, 0, 0, width - 12, height - 12, 64, 64);
+        if (view == null) return;
+        String variant = I18n.format("variant.mchjong." + view.variant());
+        fontRenderer.drawStringWithShadow(variant, 13, 13, GOLD);
+        if (view.game() == null) lobby();
+        else game(view.game());
+    }
+
+    private void lobby() {
+        int top = 30;
+        var variants = MahjongVariant.values();
+        int column = (width - 24) / 3;
+        if (view.gathering() && view.viewer() == view.host()) {
+            for (int i = 0; i < variants.size(); i++) {
+                var variant = variants.get(i);
+                int index = i;
+                button(12 + i % 3 * column, top + i / 3 * 22, column - 3,
+                    I18n.format("variant.mchjong." + variant.key()), variant.key().equals(view.variant()) ? GOLD : IVORY,
+                    () -> choose(VARIANT, view.roomDecision(), index));
+            }
+            top += 48;
+        }
+        int row = (height - top - 38) / view.members().size();
+        for (int i = 0; i < view.members().size(); i++) {
+            var member = view.members().get(i);
+            int y = top + row * i;
+            drawRect(12, y, width - 12, y + row - 3, i == view.viewer() ? 0xff823533 : 0x800b201d);
+            String name = member.name().isEmpty() ? I18n.format("room.mchjong.empty") : name(i);
+            fontRenderer.drawStringWithShadow((i + 1) + "  " + name, 19, y + row / 2 - 5, IVORY);
+            if (i == view.host()) label("room.mchjong.host.short", width / 2, y + row / 2 - 5, GOLD);
+            if (member.ready()) label("action.mchjong.ready", width - 100, y + row / 2 - 5, GOLD);
+            for (var option : view.controls()) {
+                if (option.name().equals("remove_bot") && option.arguments().getFirst() == i) {
+                    button(width - 92, y + (row - 21) / 2, 76, I18n.format("action.mchjong.remove_bot"), IVORY,
+                        () -> choose(ROOM, view.roomDecision(), option.index()));
+                }
+            }
+        }
+        for (var option : view.controls()) {
+            if (option.name().equals("remove_bot")) continue;
+            String key = option.name().equals("ready") && view.members().get(view.viewer()).ready()
+                ? "unready" : option.name();
+            button(width / 2 - 72, height - 31, 144, I18n.format("action.mchjong." + key), GOLD,
+                () -> choose(ROOM, view.roomDecision(), option.index()));
+        }
+    }
+
+    private void game(TableView.Game game) {
+        if (!view.finished() && view.vote() == 0) {
+            button(width - 86, 9, 74, I18n.format("ui.mchjong.exit"), 0xffedaca0,
+                () -> choose(EXIT, view.roomDecision(), 0));
+        }
+        String status = view.settlement() ? I18n.format(view.finished() ? "ui.mchjong.result_page.2" : "settings.mchjong.info.results")
+            : I18n.format("legacy.mchjong.progress", game.handNumber(), game.remaining());
+        drawCenteredString(fontRenderer, status, width / 2, 14, IVORY);
+        int tileWidth = Math.min(26, (width - 30) / Math.max(14, game.hand().size()));
+        int handY = height - tileWidth * 3 / 2 - 12;
+        int actionY = handY - 26;
+        int row = (actionY - 34) / game.seats().size();
+        int small = Math.min(16, (row - 3) / 3);
+        for (int i = 0; i < game.seats().size(); i++) {
+            var seat = game.seats().get(i);
+            int y = 32 + i * row;
+            drawRect(12, y, width - 12, y + row - 2, i == view.viewer() ? 0xcc752f2e : 0x97091e1b);
+            int color = i == game.turn() ? GOLD : IVORY;
+            fontRenderer.drawStringWithShadow(fontRenderer.trimStringToWidth(name(i), 73), 16, y + 4, color);
+            fontRenderer.drawStringWithShadow(Long.toString(seat.points()), 16, y + 16, color);
+            line(seat.publicTiles(), 92, y + 1, width - 107, small);
+            line(seat.river(), 92, y + 1 + small * 3 / 2, width - 107, small);
+        }
+        int handX = (width - tileWidth * game.hand().size()) / 2;
+        for (int i = 0; i < game.hand().size(); i++) {
+            int id = game.hand().get(i);
+            int x = handX + tileWidth * i;
+            int discard = discard(game, id);
+            boolean hover = discard >= 0 && target(x, handY - 3, tileWidth, tileWidth * 3 / 2 + 3,
+                () -> choose(PLAY, game.decision(), discard));
+            tile(id, x, hover ? handY - 3 : handY, tileWidth);
+        }
+        if (game.seconds() >= 0) fontRenderer.drawStringWithShadow(game.seconds() + "s", width - 112, 14, GOLD);
+        if (game.focus() >= 0) tile(game.focus(), 13, actionY, 13);
+        else line(game.indicators(), 13, actionY, 52, 12);
+        actions(game, actionY);
+    }
+
+    private void actions(TableView.Game game, int y) {
+        if (view.vote() != 0) {
+            label("legacy.mchjong.vote", 14, y + 5, GOLD);
+            button(width - 167, y, 75, I18n.format("ui.mchjong.exit_agree"), GOLD, () -> choose(AGREE, view.vote(), 0));
+            button(width - 88, y, 75, I18n.format("ui.mchjong.invite_decline"), IVORY, () -> choose(DECLINE, view.vote(), 0));
+            return;
+        }
+        for (var control : view.controls()) {
+            if (control.name().equals("return_to_lobby")) {
+                button(width / 2 - 65, y, 130, I18n.format("action.mchjong.return_to_lobby"), GOLD,
+                    () -> choose(ROOM, view.roomDecision(), control.index()));
+                return;
+            }
+        }
+        if (view.settlement()) {
+            button(width / 2 - 50, y, 100, I18n.format("action.mchjong.next"), GOLD, () -> choose(NEXT, game.decision(), 0));
+            return;
+        }
+        var choices = new ArrayList<Integer>();
+        for (int i = 0; i < game.actions().size(); i++) {
+            if (!game.actions().get(i).name().equals("discard")) choices.add(i);
+        }
+        int perPage = Math.max(1, (width - 106) / 103);
+        int pages = Math.ceilDiv(choices.size(), perPage);
+        if (actionPage >= pages) actionPage = 0;
+        int x = 68;
+        for (int i = actionPage * perPage; i < Math.min(choices.size(), (actionPage + 1) * perPage); i++) {
+            int index = choices.get(i);
+            var action = game.actions().get(index);
+            String title = action.suit() >= 0 ? I18n.format("sichuan.mchjong.suit." + action.suit())
+                : I18n.format("action.mchjong." + action.name());
+            int icons = Math.min(4, action.tiles().size()) * 10;
+            button(x, y, 100, "", IVORY, () -> choose(PLAY, game.decision(), index));
+            drawCenteredString(fontRenderer, title, x + (100 - icons) / 2, y + 5, INK);
+            line(action.tiles(), x + 98 - icons, y + 1, icons, 10);
+            x += 103;
+        }
+        if (pages > 1) button(width - 39, y, 27, ">", GOLD, () -> actionPage = (actionPage + 1) % pages);
+    }
+
+    private String name(int seat) {
+        var member = view.members().get(seat);
+        return member.bot() ? I18n.format("legacy.mchjong.bot", seat + 1) : member.name();
+    }
+
+    private static int discard(TableView.Game game, int id) {
+        for (int index = 0; index < game.actions().size(); index++) {
+            var action = game.actions().get(index);
+            if (action.name().equals("discard") && action.tiles().contains(id)) return index;
+        }
+        return -1;
+    }
+
+    private void line(List<Integer> tiles, int x, int y, int space, int size) {
+        if (tiles.isEmpty()) return;
+        int step = Math.min(size, space / tiles.size());
+        for (int tile : tiles) {
+            tile(tile, x, y, step);
+            x += step;
+        }
+    }
+
+    private void tile(int id, int x, int y, int w) {
+        int h = w * 3 / 2;
+        drawRect(x, y + 1, x + w - 1, y + h, 0xffa48e67);
+        drawRect(x, y, x + w - 1, y + h - 2, id < 0 ? 0xff398475 : IVORY);
+        if (id < 0) return;
+        String face = Tile.isFlower(id) ? (id - 135) + "q" : Tile.notation(Tile.kind(id));
+        if (Tile.red(id)) face = "0" + face.charAt(1);
+        GlStateManager.color(1, 1, 1, 1);
+        GlStateManager.enableBlend();
+        mc.getTextureManager().bindTexture(new ResourceLocation("mchjong:textures/tiles/" + face + ".png"));
+        drawModalRectWithCustomSizedTexture(x, y, 0, 0, w - 1, h - 2, w - 1, h - 2);
+        GlStateManager.disableBlend();
+    }
+
+    private void label(String key, int x, int y, int color) {
+        fontRenderer.drawStringWithShadow(I18n.format(key), x, y, color);
+    }
+
+    private void button(int x, int y, int w, String text, int color, Runnable click) {
+        boolean hover = target(x, y, w, 19, click);
+        drawRect(x, y, x + w, y + 19, 0xff92703d);
+        drawRect(x, hover ? y - 1 : y, x + w, y + 17, hover ? 0xffffffff : color);
+        fontRenderer.drawString(text, x + (w - fontRenderer.getStringWidth(text)) / 2, y + 5, INK);
+    }
+
+    private boolean target(int x, int y, int w, int h, Runnable click) {
+        Target target = new Target(x, y, w, h, click);
+        targets.add(target);
+        return target.contains(mouseX, mouseY);
+    }
+
+    private void choose(TableNetwork.Kind kind, long token, int index) {
+        TableNetwork.choose(inventorySlots.windowId, view.incarnation(), kind, token, index);
+    }
+
+    @Override protected void mouseClicked(int x, int y, int button) throws IOException {
+        if (button != 0) return;
+        for (var target : targets) {
+            if (target.contains(x, y)) {
+                target.click().run();
+                return;
+            }
+        }
+    }
+
+    private record Target(int x, int y, int w, int h, Runnable click) {
+        boolean contains(int mx, int my) { return mx >= x && mx < x + w && my >= y && my < y + h; }
+    }
+}

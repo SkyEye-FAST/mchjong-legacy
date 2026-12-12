@@ -39,7 +39,7 @@ tasks.withType(JavaExec).configureEach { systemProperty 'foundation.loadsall', '
 
 processResources {
     inputs.property 'version', project.version
-    filesMatching('mcmod.info') { expand version: project.version }
+    filesMatching(['mcmod.info', 'version.properties']) { expand version: project.version }
 }
 
 jar {
