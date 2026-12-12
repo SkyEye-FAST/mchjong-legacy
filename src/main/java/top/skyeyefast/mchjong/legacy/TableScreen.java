@@ -98,7 +98,8 @@ public final class TableScreen extends GuiContainer {
             String name = member.name().isEmpty() ? I18n.format("room.mchjong.empty") : name(i);
             fontRenderer.drawStringWithShadow((i + 1) + "  " + name, 19, y + row / 2 - 5, IVORY);
             if (i == view.host()) label("room.mchjong.host.short", width / 2, y + row / 2 - 5, GOLD);
-            if (member.ready()) label("action.mchjong.ready", width - 100, y + row / 2 - 5, GOLD);
+            if (member.ready() && !member.bot() && i == view.viewer())
+                label("action.mchjong.ready", width - 100, y + row / 2 - 5, GOLD);
             for (var option : view.controls()) {
                 if (option.name().equals("remove_bot") && option.arguments().getFirst() == i) {
                     button(width - 92, y + (row - 21) / 2, 76, I18n.format("action.mchjong.remove_bot"), IVORY,
@@ -106,11 +107,15 @@ public final class TableScreen extends GuiContainer {
                 }
             }
         }
+        if (view.invite()) {
+            button(width - 153, height - 31, 140, I18n.format("legacy.mchjong.invite"), IVORY,
+                () -> choose(INVITE, view.roomDecision(), 0));
+        }
         for (var option : view.controls()) {
             if (option.name().equals("remove_bot")) continue;
             String key = option.name().equals("ready") && view.members().get(view.viewer()).ready()
                 ? "unready" : option.name();
-            button(width / 2 - 72, height - 31, 144, I18n.format("action.mchjong." + key), GOLD,
+            button(view.invite() ? 13 : width / 2 - 72, height - 31, 144, I18n.format("action.mchjong." + key), GOLD,
                 () -> choose(ROOM, view.roomDecision(), option.index()));
         }
     }
@@ -133,7 +138,8 @@ public final class TableScreen extends GuiContainer {
             int y = 32 + i * row;
             drawRect(12, y, width - 12, y + row - 2, i == view.viewer() ? 0xcc752f2e : 0x97091e1b);
             int color = i == game.turn() ? GOLD : IVORY;
-            fontRenderer.drawStringWithShadow(fontRenderer.trimStringToWidth(name(i), 73), 16, y + 4, color);
+            String title = view.members().get(i).seated() ? name(i) : "(" + name(i) + ")";
+            fontRenderer.drawStringWithShadow(fontRenderer.trimStringToWidth(title, 73), 16, y + 4, color);
             fontRenderer.drawStringWithShadow(Long.toString(seat.points()), 16, y + 16, color);
             line(seat.publicTiles(), 92, y + 1, width - 107, small);
             line(seat.river(), 92, y + 1 + small * 3 / 2, width - 107, small);

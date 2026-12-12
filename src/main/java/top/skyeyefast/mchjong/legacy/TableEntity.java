@@ -9,11 +9,15 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.ITickable;
 import net.minecraft.util.text.TextComponentTranslation;
+import net.minecraft.world.WorldServer;
+import net.minecraftforge.fml.common.Loader;
 import top.skyeyefast.mchjong.engine.*;
+import top.skyeyefast.mchjong.legacy.compat.MaidSeats;
 
 public final class TableEntity extends TileEntity implements ITickable {
     private static final SecureRandom RANDOM = new SecureRandom();
-    private static final WorldPolicy POLICY = new WorldPolicy(false, false, false, 0, false, true, false, false, null);
+    private static final WorldPolicy POLICY = new WorldPolicy(false, false, false, 0, false, true,
+        Loader.isModLoaded("touhou_little_maid"), false, null);
     private TableSession session;
 
     public TableSession session() { return session; }
@@ -53,6 +57,14 @@ public final class TableEntity extends TileEntity implements ITickable {
             return;
         }
         long previous = session.revision();
+        if (world.getTotalWorldTime() % 20 == 0) {
+            for (var member : session.participants()) {
+                if (!member.entityBot()) continue;
+                var maid = ((WorldServer) world).getEntityFromUuid(member.id());
+                if (!MaidSeats.present(maid, pos)) session.leaveEntityBot(member.id());
+                else if (session.viewerSeat(member.id()) < 0) session.join(member.id(), member.name(), session.seatOf(member.id()));
+            }
+        }
         session.tick();
         if (session.revision() != previous) markDirty();
     }
@@ -70,6 +82,11 @@ public final class TableEntity extends TileEntity implements ITickable {
                 if (session.lobby() && session.seatingStage() == RoomSeating.Stage.POSITIONING) {
                     var seats = new HashMap<UUID, Integer>();
                     for (var member : session.participants()) {
+                        if (member.entityBot()) {
+                            if (MaidSeats.present(((WorldServer) world).getEntityFromUuid(member.id()), pos))
+                                seats.put(member.id(), session.seatOf(member.id()));
+                            continue;
+                        }
                         if (member.id() == null || member.bot()) continue;
                         var player = world.getPlayerEntityByUUID(member.id());
                         if (player != null && player.openContainer instanceof TableContainer container
@@ -85,6 +102,14 @@ public final class TableEntity extends TileEntity implements ITickable {
                 if (replacement == null) return;
                 replacement.configureEquipment(false, replacement.requiredTiles());
                 session = replacement;
+            }
+            case INVITE -> {
+                if (!session.allowsCompanionPlayers() || session.decision() != token || !session.lobby()
+                        || session.seatingStage() != RoomSeating.Stage.GATHERING) return;
+                if (!MaidSeats.invite((WorldServer) world, pos, session, actor)) {
+                    var player = world.getPlayerEntityByUUID(actor);
+                    if (player != null) player.sendMessage(new TextComponentTranslation("legacy.mchjong.no_maid"));
+                }
             }
             case PLAY -> {
                 if (session.lobby()) return;

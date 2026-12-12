@@ -56,7 +56,7 @@ public final class TableNetwork implements IGuiHandler {
         CHANNEL.sendTo(snapshot, player);
     }
 
-    enum Kind { ROOM, VARIANT, PLAY, NEXT, EXIT, AGREE, DECLINE }
+    enum Kind { ROOM, VARIANT, PLAY, NEXT, EXIT, AGREE, DECLINE, INVITE }
 
     static void choose(int window, UUID incarnation, Kind kind, long decision, int index) {
         Choice choice = new Choice();

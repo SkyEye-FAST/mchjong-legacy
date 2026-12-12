@@ -8,7 +8,7 @@ import top.skyeyefast.mchjong.engine.*;
 
 /** Only the intended recipient's legal choices and visible tiles cross the network. */
 record TableView(UUID incarnation, long roomDecision, String variant, int viewer, int host, boolean gathering,
-                 List<Member> members, List<Option> controls, long vote, boolean finished, boolean settlement,
+                 List<Member> members, List<Option> controls, boolean invite, long vote, boolean finished, boolean settlement,
                  Game game) {
     record Member(String name, boolean bot, boolean ready, boolean seated) {}
     record Option(int index, String name, List<Integer> arguments) {}
@@ -25,7 +25,8 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
         var controls = new ArrayList<Option>();
         for (var seat : room.seats()) {
             var player = seat.participant();
-            members.add(new Member(player.name(), player.bot(), player.ready(), seat.presence() == PlayerPresence.SEATED));
+            members.add(new Member(player.name(), player.bot() && !player.entityBot(), player.ready(),
+                seat.presence() == PlayerPresence.SEATED));
         }
         for (int i = 0; i < room.actions().size(); i++) {
             var action = room.actions().get(i);
@@ -37,6 +38,7 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
         }
         return new TableView(room.incarnation(), room.decision(), room.variant().key(), room.viewerSeat(),
             room.host(), room.lobby() && room.seating() == RoomSeating.Stage.GATHERING, members, controls,
+            session.canAddCompanion(actor) && !session.full() && room.seating() == RoomSeating.Stage.GATHERING,
             room.exitVote() == null ? 0 : room.exitVote().id(), room.lifecycle() == TableSession.Lifecycle.FINISHED,
             room.settlement() != null, room.lobby() ? null : project(session, actor, room.viewerSeat()));
     }
