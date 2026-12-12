@@ -10,7 +10,7 @@ import top.skyeyefast.mchjong.engine.*;
 record TableView(UUID incarnation, long roomDecision, String variant, int viewer, int host, boolean gathering,
                  List<Member> members, List<Option> controls, boolean invite, long vote, boolean finished, boolean settlement,
                  boolean standings, Game game, String profile, FreePlayView freePlay, boolean paused,
-                 PaymentDrawers.View drawers, boolean allowHints, boolean hints) {
+                 PaymentDrawers.View drawers, boolean allowHints, boolean hints, boolean freeCalculator) {
     record Member(String name, boolean bot, boolean ready, boolean seated, int wind, String difficulty) {}
     record Option(int index, String name, List<Integer> arguments) {}
     record Seat(long points, List<Integer> publicTiles, List<Integer> river) {}
@@ -39,16 +39,18 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
             }
         }
         var free = session instanceof FreePlaySession f ? f : null;
-        boolean canImport = calculator && room.convenienceHints() && room.viewerSeat() >= 0
+        var table = free == null || room.lobby() ? null : free.view(actor).table();
+        boolean canImport = calculator && room.viewerSeat() >= 0
             && !room.paused() && room.exitVote() == null && room.settlement() == null;
         return new TableView(room.incarnation(), room.decision(), room.variant().key(), room.viewerSeat(),
             room.host(), room.lobby() && room.seating() == RoomSeating.Stage.GATHERING, members, controls,
             session.canAddCompanion(actor) && !session.full() && room.seating() == RoomSeating.Stage.GATHERING,
             room.exitVote() == null ? 0 : room.exitVote().id(), room.lifecycle() == TableSession.Lifecycle.FINISHED,
             room.settlement() != null, room.settlement() != null && room.settlement().standings(),
-            room.lobby() || free != null ? null : project(session, actor, room.viewerSeat(), canImport),
-            free == null ? null : free.profile().id(), free == null || room.lobby() ? null : free.view(actor).table(),
-            room.paused(), drawers, room.allowConvenienceHints(), room.convenienceHints());
+            room.lobby() || free != null ? null : project(session, actor, room.viewerSeat(), canImport && room.convenienceHints()),
+            free == null ? null : free.profile().id(), table,
+            room.paused(), drawers, room.allowConvenienceHints(), room.convenienceHints(),
+            canImport && table != null && table.proposal() == null && table.dealWaitTicks() == 0);
     }
 
     static Seat seat(long points, List<Meld> melds, List<Integer> extras, List<Integer> river) {

@@ -24,6 +24,7 @@ final class CalculatorScreen extends GuiScreen {
     private int winner;
     private List<String> tooltip = List.of();
     private CalculatorDraft draft;
+    private boolean invalidArrangement;
     private CompletableFuture<CalculatorResult> result;
     private int variant, preset, page = -1;
     private int left, span, mouseX, mouseY;
@@ -33,7 +34,7 @@ final class CalculatorScreen extends GuiScreen {
     CalculatorScreen(GuiScreen parent, List<CalculatorInput> wins) {
         this.parent = parent;
         this.wins = wins;
-        if (parent instanceof TableScreen table) load(table.currentHand());
+        if (parent instanceof TableScreen table) loadCurrent(table);
         else if (wins.isEmpty()) select(0, 0);
         else loadWinner(0);
     }
@@ -48,6 +49,17 @@ final class CalculatorScreen extends GuiScreen {
         draft = CalculatorDraft.fromInput(input);
         page = -1;
         evaluate();
+    }
+
+    private void loadCurrent(TableScreen table) {
+        var input = table.currentHand();
+        invalidArrangement = input == null;
+        if (input == null) {
+            hits.clear();
+            page = -1;
+            draft = table.blankHand();
+            evaluate();
+        } else load(input);
     }
 
     private void close() {
@@ -102,7 +114,7 @@ final class CalculatorScreen extends GuiScreen {
         String game = I18n.format("variant.mchjong." + draft.calculator.variant().key());
         if (parent instanceof TableScreen table) {
             centered(game, left + half / 2, 16, half, GOLD);
-            button(left + half + 4, 11, span - half - 4, text("import_hand"), IVORY, step -> load(table.currentHand()));
+            button(left + half + 4, 11, span - half - 4, text("import_hand"), IVORY, step -> loadCurrent(table));
         } else if (wins.isEmpty()) {
             button(left, 11, presets.size() == 1 ? span : half, game, GOLD, step -> select(variant + step, 0));
             if (presets.size() > 1) button(left + half + 4, 11, span - half - 4,
@@ -140,6 +152,7 @@ final class CalculatorScreen extends GuiScreen {
             int x = left + col * w, y = top + row * step;
             var tiles = draft.selection(face);
             boolean hover = !tiles.isEmpty() && hit(x, y, w, step, direction -> {
+                invalidArrangement = false;
                 draft.add(draft.selection(face));
                 evaluate();
             });
@@ -160,7 +173,8 @@ final class CalculatorScreen extends GuiScreen {
         int y = height - 109;
         drawRect(left, y, left + span, y + 51, 0xb0091e1b);
         if (draft.hand.isEmpty() && draft.melds.isEmpty()) {
-            centered(I18n.format("legacy.mchjong.calculator_help"), width / 2, y + 10, span - 10, IVORY);
+            String key = invalidArrangement ? "legacy.mchjong.manual_entry" : "legacy.mchjong.calculator_help";
+            centered(I18n.format(key), width / 2, y + 10, span - 10, IVORY);
         }
         int count = draft.hand.size() + draft.melds.stream().mapToInt(m -> m.tiles().size()).sum();
         int size = Math.min(17, (span - 14 - draft.melds.size() * 4) / Math.max(1, count));

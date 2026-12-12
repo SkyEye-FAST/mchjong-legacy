@@ -230,6 +230,7 @@ legacy.mchjong.guide.name=麻将桌指南
 legacy.mchjong.guide.play=右击麻将桌入座。房主可以选择玩法，并用电脑玩家补齐空位。满员后由房主分配座位，所有玩家准备后即可开局。
 legacy.mchjong.guide.turn=点击手牌出牌。用手牌上方的按钮鸣牌或和牌。关闭界面可以暂时离席，右击原来的麻将桌即可回到尚未结束的对局。
 legacy.mchjong.invite=邀请女仆
+legacy.mchjong.manual_entry=无法导入这副手牌，请手动录入。
 legacy.mchjong.missing_equipment=需要麻将盒和至少两颗骰子
 legacy.mchjong.need_dice=此玩法需要%s颗骰子。请在所有人离席后更换用具。
 legacy.mchjong.no_maid=请先让自己的女仆在麻将桌四格以内坐下，再发出邀请。

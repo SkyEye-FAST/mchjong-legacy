@@ -115,6 +115,8 @@ final class FreePlayPanel extends Gui {
         controls.clear();
         hand(self, handY, handSize);
         choices(self, left, opening);
+        if (view.freeCalculator() && selected.isEmpty())
+            controls.add(Math.min(1, controls.size()), new Control(I18n.format("calculator.mchjong.open"), screen::openCalculator));
         buttons(actionY);
     }
 

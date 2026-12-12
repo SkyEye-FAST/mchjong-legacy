@@ -90,6 +90,12 @@ and the visible tiles to count remaining copies. The match clock keeps
 running. Select **Load Current Hand** to replace your edits with the latest
 position, or press Escape to return to your seat.
 
+In Free Play, carry a calculator and deselect any selected tiles to find
+**Open in Calculator** among the table actions. No host setting is required.
+The calculator uses the equipment preset and treats a final tile taken from
+another player's river as a discard win. If the hand contains an unfinished
+meld or unexposed flowers that cannot be scored, enter the tiles manually.
+
 ## Review completed hands
 
 Close the table screen and enter `/mchjong replays` in chat. Select a match

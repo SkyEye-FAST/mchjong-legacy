@@ -230,6 +230,7 @@ legacy.mchjong.guide.name=Mahjong Table Guide
 legacy.mchjong.guide.play=Right-click the table to join. The host chooses the variant and can fill empty seats with computer players. Once all seats are occupied, the host assigns seats. Each player selects Ready to begin.
 legacy.mchjong.guide.turn=Select a tile in your hand to discard it. Use the buttons above your hand to call a tile or declare a win. Close the screen to step away. Right-click the same table to resume a match in progress.
 legacy.mchjong.invite=Invite Maid
+legacy.mchjong.manual_entry=This hand cannot be imported. Enter the tiles manually.
 legacy.mchjong.missing_equipment=Requires a mahjong box and at least two dice
 legacy.mchjong.need_dice=This variant requires %s dice. Empty the table before changing equipment.
 legacy.mchjong.no_maid=Have your maid sit within four blocks of the table before inviting her.

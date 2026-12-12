@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added calculator access in Free Play with the current equipment preset,
+  seat winds, visible tiles and Riichi deposits.
 - Added a host setting for in-game calculator access. Players carrying a
   calculator can load their hand and visible tiles without leaving the table.
 - Added a calculator shortcut for winning hands at the end of a replay.

@@ -57,9 +57,7 @@ public final class TableScreen extends GuiContainer {
             if (client.currentScreen instanceof TableScreen screen && screen.inventorySlots.windowId == window) {
                 if (screen.view == null || screen.view.game() == null || update.game() == null
                         || screen.view.game().decision() != update.game().decision()) screen.actionPage = 0;
-                if (screen.calculator != null && (update.game() == null || update.game().calculation() == null
-                        || !update.incarnation().equals(screen.view.incarnation())
-                        || update.game().handNumber() != screen.view.game().handNumber())) screen.closeCalculator();
+                if (screen.calculator != null && !screen.canKeepCalculator(update)) screen.closeCalculator();
                 screen.view = update;
                 screen.targets.clear();
             }
@@ -73,10 +71,26 @@ public final class TableScreen extends GuiContainer {
         if (calculator != null) calculator.setWorldAndResolution(mc, width, height);
     }
 
-    CalculatorInput currentHand() { return view.game().calculation().input(); }
+    private boolean canKeepCalculator(TableView next) {
+        if (!next.incarnation().equals(view.incarnation())) return false;
+        if (view.freePlay() != null) return next.freeCalculator() && (!view.freePlay().opened() || next.freePlay().opened());
+        return next.game() != null && next.game().calculation() != null
+            && next.game().handNumber() == view.game().handNumber();
+    }
+
+    CalculatorInput currentHand() {
+        return view.freePlay() == null ? view.game().calculation().input() : FreePlayCalculator.load(view.freePlay());
+    }
+
+    CalculatorDraft blankHand() {
+        var table = view.freePlay();
+        var profile = VariantDefinitions.freePlayProfile(table.profileId()).orElseThrow();
+        return new CalculatorDraft(top.skyeyefast.mchjong.engine.HandCalculators.get(profile.variant()).orElseThrow(),
+            LiveHand.rules(profile, table.tileSet()));
+    }
 
     // Keep the server container open while editing a local copy of the hand.
-    private void openCalculator() {
+    void openCalculator() {
         calculator = new CalculatorScreen(this, List.of());
         calculator.setWorldAndResolution(mc, width, height);
         targets.clear();

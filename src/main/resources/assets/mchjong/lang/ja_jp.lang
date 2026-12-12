@@ -230,6 +230,7 @@ legacy.mchjong.guide.name=麻雀卓の手引き
 legacy.mchjong.guide.play=卓を右クリックして着席します。部屋主はルールを選び、空席にCPUプレイヤーを追加できます。満席になったら部屋主が座席を決め、全員が準備を終えると対局が始まります。
 legacy.mchjong.guide.turn=手牌を選んで打牌します。鳴きや和了は手牌の上のボタンで行います。画面を閉じると離席します。対局中に同じ卓を右クリックすると復帰できます。
 legacy.mchjong.invite=メイドを招待
+legacy.mchjong.manual_entry=この手牌は読み込めません。牌を手動で入力してください。
 legacy.mchjong.missing_equipment=麻雀牌ケースとサイコロが2個以上必要です
 legacy.mchjong.need_dice=このルールにはサイコロが%s個必要です。全員が離席してから卓の備品を交換してください。
 legacy.mchjong.no_maid=自分のメイドを卓から4ブロック以内に座らせてから招待してください。
