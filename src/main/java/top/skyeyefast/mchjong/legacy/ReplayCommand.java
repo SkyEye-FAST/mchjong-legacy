@@ -3,6 +3,7 @@ package top.skyeyefast.mchjong.legacy;
 import java.io.IOException;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
@@ -17,8 +18,10 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.text.TextComponentTranslation;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import top.skyeyefast.mchjong.engine.MahjongVariant;
 import top.skyeyefast.mchjong.engine.ReplayCodec;
 import top.skyeyefast.mchjong.engine.ReplayMatch;
+import top.skyeyefast.mchjong.engine.VariantDefinitions;
 import top.skyeyefast.mchjong.replay.ReplayStore;
 
 final class ReplayCommand extends CommandBase {
@@ -47,7 +50,9 @@ final class ReplayCommand extends CommandBase {
     }
 
     @Override public String getName() { return "mchjong"; }
-    @Override public String getUsage(ICommandSender sender) { return "/mchjong replays [page]"; }
+    @Override public String getUsage(ICommandSender sender) {
+        return "/mchjong replays [page [newest|oldest all|<variant> all|finished|ongoing [search]]]";
+    }
     @Override public int getRequiredPermissionLevel() { return 0; }
     @Override public boolean checkPermission(MinecraftServer server, ICommandSender sender) {
         return sender instanceof EntityPlayerMP;
@@ -62,20 +67,36 @@ final class ReplayCommand extends CommandBase {
         var player = getCommandSenderAsPlayer(sender);
         UUID owner = player.getUniqueID();
         UUID match;
-        int page;
+        ReplayMatch.Index query;
         if (args.length == 2 && args[0].equals("replay")) {
             try { match = UUID.fromString(args[1]); }
             catch (IllegalArgumentException invalid) { throw new CommandException("message.mchjong.replay_unavailable"); }
-            page = 0;
-        } else if (args.length >= 1 && args.length <= 2 && args[0].equals("replays")) {
+            query = null;
+        } else if (args.length >= 1 && args[0].equals("replays")) {
             match = null;
-            page = args.length == 1 ? 0 : parseInt(args[1], 1, 100001) - 1;
+            int page = args.length == 1 ? 0 : parseInt(args[1], 1, 100001) - 1;
+            if (args.length <= 2) query = new ReplayMatch.Index(page, "", false, List.of(), false);
+            else {
+                if (args.length < 5 || !args[2].equals("oldest") && !args[2].equals("newest"))
+                    throw new WrongUsageException(getUsage(sender));
+                String variant = args[3].equals("all") ? "" : args[3];
+                if (!variant.isEmpty() && MahjongVariant.values().stream().noneMatch(v ->
+                        v.key().equals(variant) && VariantDefinitions.keepsRecords(v)))
+                    throw new WrongUsageException(getUsage(sender));
+                try {
+                    var completion = ReplayMatch.CompletionFilter.valueOf(args[4].toUpperCase(Locale.ROOT));
+                    String search = args.length > 5 ? buildString(args, 5) : "";
+                    query = new ReplayMatch.Index(page, search, args[2].equals("oldest"), List.of(), false, variant, completion);
+                } catch (IllegalArgumentException invalid) {
+                    throw new WrongUsageException(getUsage(sender));
+                }
+            }
         } else throw new WrongUsageException(getUsage(sender));
 
         if (player.openContainer instanceof TableContainer) throw new CommandException("message.mchjong.replays_in_match");
         if (!pending.add(owner)) throw new CommandException("message.mchjong.replay_busy");
         reader.execute(() -> {
-            var response = read(owner, match, page);
+            var response = read(owner, match, query);
             server.addScheduledTask(() -> {
                 pending.remove(owner);
                 if (server.getPlayerList().getPlayerByUUID(owner) != player || player.openContainer != player.inventoryContainer)
@@ -86,11 +107,12 @@ final class ReplayCommand extends CommandBase {
         });
     }
 
-    private TableNetwork.Replay read(UUID owner, UUID id, int page) {
+    private TableNetwork.Replay read(UUID owner, UUID id, ReplayMatch.Index query) {
         try {
             var packet = new TableNetwork.Replay();
             packet.index = id == null;
-            packet.json = ReplayCodec.encode(id == null ? store.list(owner, page, "", false) : store.load(owner, id));
+            packet.json = ReplayCodec.encode(id == null ? store.list(owner, query.page(), query.search(),
+                query.oldestFirst(), query.variant(), query.completion()) : store.load(owner, id));
             return packet;
         } catch (IOException | RuntimeException failure) {
             LOG.debug("Cannot read replay {} for {}", id, owner, failure);

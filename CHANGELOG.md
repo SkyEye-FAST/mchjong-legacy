@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added player and replay ID search, variant and status filters, date sorting
+  and final standings to the replay browser.
+
 - Added keyboard selection and discards at the table, X to pass in scored
   games and Space to select multiple tiles in free play.
 

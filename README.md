@@ -116,7 +116,9 @@ can review the archived hand in a replay.
 
 ## Review completed hands
 
-Close the table screen and enter `/mchjong replays` in chat. Select a match
+Close the table screen and enter `/mchjong replays` in chat. Search by player
+name or replay ID, filter by variant or match status and switch between newest
+and oldest first. Hover over a finished match to see ranks and scores. Select a match
 to see every player's tiles and scores. Press Space to play or pause, use the
 left and right arrows to step through the hand, or click the timeline to jump.
 Use `[` and `]` to switch hands. Escape returns to the list.
