@@ -1,0 +1,11 @@
+{
+  "type": "forge:ore_shaped",
+  "pattern": [" G ", "ITI", " R "],
+  "key": {
+    "G": { "item": "minecraft:glass_pane" },
+    "I": { "type": "forge:ore_dict", "ore": "ingotIron" },
+    "T": { "item": "minecraft:redstone_torch" },
+    "R": { "type": "forge:ore_dict", "ore": "dustRedstone" }
+  },
+  "result": { "item": "mchjong:mahjong_calculator" }
+}

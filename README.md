@@ -65,6 +65,23 @@ them one at a time. Other presets use scoring cards and display the change
 from the initial 500 points. The table supplies the kit for the match.
 Balances survive a world reload and reset when the match ends.
 
+## Calculate a hand
+
+Place a redstone torch between two iron ingots, with a glass pane above the
+torch and redstone dust below it. Right-click with the Mahjong Calculator.
+Choose the variant and rules before entering tiles. Changing either clears
+the hand. Left-click to cycle forward and right-click to cycle backward.
+
+Use **Hand Tiles** to choose what to add. For a chow, select the lowest tile.
+For a pung or kong, select one tile of that kind. Click an entered tile to
+remove it or its entire meld. Use **Win Conditions** to set the seat, winning
+method and other circumstances.
+
+Enter the winning tile last. Before adding it, hover over an improving tile
+or wait to see how many copies remain. After adding it, check each seat's
+point change or hover over a discard choice to see how it affects the hand.
+The calculator uses only the tiles you enter and never changes table scores.
+
 ## Review completed hands
 
 Close the table screen and enter `/mchjong replays` in chat. Select a match

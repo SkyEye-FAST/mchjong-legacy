@@ -38,7 +38,7 @@ public final class TableScreen extends GuiContainer {
 
     @SubscribeEvent
     public static void registerModels(ModelRegistryEvent event) {
-        for (var item : new Item[] { MchjongLegacy.BOX, MchjongLegacy.DICE }) {
+        for (var item : new Item[] { MchjongLegacy.BOX, MchjongLegacy.DICE, MchjongLegacy.CALCULATOR }) {
             ModelLoader.setCustomModelResourceLocation(item, 0, new ModelResourceLocation(item.getRegistryName(), "inventory"));
         }
         for (var block : new TableBlock[] { MchjongLegacy.AUTOMATIC, MchjongLegacy.MANUAL }) {
@@ -79,11 +79,7 @@ public final class TableScreen extends GuiContainer {
         mouseX = x;
         mouseY = y;
         targets.clear();
-        GlStateManager.color(1, 1, 1, 1);
-        drawRect(0, 0, width, height, 0xff624128);
-        drawRect(4, 4, width - 4, height - 4, 0xffbe9550);
-        mc.getTextureManager().bindTexture(FELT);
-        drawModalRectWithCustomSizedTexture(6, 6, 0, 0, width - 12, height - 12, 64, 64);
+        felt(width, height);
         if (view == null) return;
         String variant = I18n.format("variant.mchjong." + view.variant());
         fontRenderer.drawStringWithShadow(variant, 13, 13, GOLD);
@@ -327,6 +323,14 @@ public final class TableScreen extends GuiContainer {
             if (action.name().equals("discard") && action.tiles().contains(id)) return index;
         }
         return -1;
+    }
+
+    static void felt(int width, int height) {
+        GlStateManager.color(1, 1, 1, 1);
+        drawRect(0, 0, width, height, 0xff624128);
+        drawRect(4, 4, width - 4, height - 4, 0xffbe9550);
+        Minecraft.getMinecraft().getTextureManager().bindTexture(FELT);
+        drawModalRectWithCustomSizedTexture(6, 6, 0, 0, width - 12, height - 12, 64, 64);
     }
 
     static void line(List<Integer> tiles, int x, int y, int space, int size) {

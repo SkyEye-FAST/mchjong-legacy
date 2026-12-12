@@ -2,9 +2,14 @@ package top.skyeyefast.mchjong.legacy;
 
 import net.minecraft.block.Block;
 import net.minecraft.creativetab.CreativeTabs;
+import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemBlock;
-import net.minecraft.util.ResourceLocation;
+import net.minecraft.item.ItemStack;
+import net.minecraft.util.ActionResult;
+import net.minecraft.util.EnumActionResult;
+import net.minecraft.util.EnumHand;
+import net.minecraft.world.World;
 import net.minecraftforge.event.RegistryEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.Loader;
@@ -25,6 +30,13 @@ public final class MchjongLegacy {
     public static final TableBlock MANUAL = new TableBlock("mahjong_table");
     public static final Item BOX = supply("mahjong_box").setMaxStackSize(1);
     public static final Item DICE = supply("dice");
+    public static final Item CALCULATOR = new Item() {
+        @Override public ActionResult<ItemStack> onItemRightClick(World world, EntityPlayer player, EnumHand hand) {
+            if (world.isRemote) CalculatorScreen.open();
+            return new ActionResult<>(EnumActionResult.SUCCESS, player.getHeldItem(hand));
+        }
+    }.setRegistryName(ID, "mahjong_calculator").setTranslationKey("mchjong.mahjong_calculator")
+        .setCreativeTab(CreativeTabs.MISC).setMaxStackSize(1);
     static ReplayCommand replays;
 
     @Mod.EventHandler
@@ -61,7 +73,7 @@ public final class MchjongLegacy {
 
     @SubscribeEvent
     public static void registerItems(RegistryEvent.Register<Item> event) {
-        event.getRegistry().registerAll(BOX, DICE);
+        event.getRegistry().registerAll(BOX, DICE, CALCULATOR);
         for (var block : new TableBlock[] { AUTOMATIC, MANUAL }) {
             event.getRegistry().register(new ItemBlock(block).setRegistryName(block.getRegistryName()));
         }

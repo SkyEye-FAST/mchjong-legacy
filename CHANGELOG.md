@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added a craftable Mahjong Calculator with waits, discard choices and
+  scoring for all six variants.
 - Added free play drawers for point sticks, scoring cards and Riichi deposits.
 - Kept newer replay hands intact when the server retries an older archive write.
 - Updated Taiwanese mahjong scoring to reuse scoring profiles between hands.
