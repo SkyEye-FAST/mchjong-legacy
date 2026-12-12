@@ -17,6 +17,7 @@ import net.minecraftforge.client.model.ModelLoader;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.relauncher.Side;
+import org.lwjgl.input.Keyboard;
 import top.skyeyefast.mchjong.engine.BotDifficulty;
 import top.skyeyefast.mchjong.engine.CalculatorInput;
 import top.skyeyefast.mchjong.engine.HandCalculators;
@@ -34,6 +35,7 @@ public final class TableScreen extends GuiContainer {
     private CalculatorScreen calculator;
     private final FreePlayPanel freePlay = new FreePlayPanel(this);
     private int actionPage;
+    private int selectedTile = Tile.ABSENT;
     private boolean pickingProfile;
     private int mouseX;
     private int mouseY;
@@ -56,7 +58,11 @@ public final class TableScreen extends GuiContainer {
         client.addScheduledTask(() -> {
             if (client.currentScreen instanceof TableScreen screen && screen.inventorySlots.windowId == window) {
                 if (screen.view == null || screen.view.game() == null || update.game() == null
-                        || screen.view.game().decision() != update.game().decision()) screen.actionPage = 0;
+                        || screen.view.game().decision() != update.game().decision()
+                        || !screen.view.incarnation().equals(update.incarnation())) {
+                    screen.actionPage = 0;
+                    screen.selectedTile = Tile.ABSENT;
+                }
                 if (screen.calculator != null && !screen.canKeepCalculator(update)) screen.closeCalculator();
                 screen.view = update;
                 screen.targets.clear();
@@ -91,6 +97,7 @@ public final class TableScreen extends GuiContainer {
 
     // Keep the server container open while editing a local copy of the hand.
     void openCalculator() {
+        selectedTile = Tile.ABSENT;
         calculator = new CalculatorScreen(this, view.settlement()
             ? view.game().calculations().stream().map(LiveHand::input).toList() : List.of());
         calculator.setWorldAndResolution(mc, width, height);
@@ -335,9 +342,11 @@ public final class TableScreen extends GuiContainer {
             int id = hand.get(i);
             int x = handX + tileWidth * i;
             int discard = discard(game, id);
-            boolean hover = discard >= 0 && target(x, handY - 3, tileWidth, tileWidth * 3 / 2 + 3,
+            boolean hover = view.vote() == 0 && !view.paused() && discard >= 0 && target(x, handY - 3, tileWidth, tileWidth * 3 / 2 + 3,
                 () -> choose(PLAY, game.decision(), discard));
-            tile(id, x, hover ? handY - 3 : handY, tileWidth);
+            boolean selected = selectedTile == id;
+            if (selected) drawRect(x - 1, handY - 5, x + tileWidth, handY + tileWidth * 3 / 2 - 3, GOLD);
+            tile(id, x, selected ? handY - 4 : hover ? handY - 3 : handY, tileWidth);
         }
         if (game.seconds() >= 0) fontRenderer.drawStringWithShadow(game.seconds() + "s", width - 112, 14, GOLD);
         if (game.handling() != null && game.handling().diceOne() > 0 && hand.size() < 13
@@ -454,8 +463,50 @@ public final class TableScreen extends GuiContainer {
     }
 
     @Override protected void keyTyped(char character, int key) throws IOException {
-        if (calculator != null) calculator.keyTyped(character, key);
-        else super.keyTyped(character, key);
+        if (calculator != null) {
+            calculator.keyTyped(character, key);
+            return;
+        }
+        if (key == Keyboard.KEY_ESCAPE && pickingProfile) {
+            pickingProfile = false;
+            return;
+        }
+        if (view != null && view.vote() == 0 && !view.paused() && !view.settlement()) {
+            if (view.freePlay() != null && freePlay.keyTyped(view.freePlay(), key)) return;
+            if (view.game() != null && playKey(view.game(), key)) return;
+        }
+        super.keyTyped(character, key);
+    }
+
+    private boolean playKey(TableView.Game game, int key) {
+        if (key == Keyboard.KEY_ESCAPE && selectedTile != Tile.ABSENT) {
+            selectedTile = Tile.ABSENT;
+            return true;
+        }
+        if (key == Keyboard.KEY_LEFT || key == Keyboard.KEY_RIGHT) {
+            var legal = game.seats().get(view.viewer()).hand().stream().filter(id -> discard(game, id) >= 0).toList();
+            if (legal.isEmpty()) return false;
+            selectedTile = cycle(legal, selectedTile, key);
+            return true;
+        }
+        int index = -1;
+        if (key == Keyboard.KEY_X) {
+            for (int i = 0; i < game.actions().size(); i++) {
+                if (game.actions().get(i).name().equals("pass")) { index = i; break; }
+            }
+        } else if ((key == Keyboard.KEY_RETURN || key == Keyboard.KEY_NUMPADENTER) && selectedTile != Tile.ABSENT) {
+            index = discard(game, selectedTile);
+        }
+        if (index < 0) return false;
+        selectedTile = Tile.ABSENT;
+        choose(PLAY, game.decision(), index);
+        return true;
+    }
+
+    static int cycle(List<Integer> choices, int selected, int key) {
+        int current = choices.indexOf(selected);
+        if (key == Keyboard.KEY_RIGHT) return choices.get((current + 1) % choices.size());
+        return choices.get(current <= 0 ? choices.size() - 1 : current - 1);
     }
 
     @Override protected void mouseClicked(int x, int y, int button) throws IOException {
@@ -464,6 +515,7 @@ public final class TableScreen extends GuiContainer {
             return;
         }
         if (button != 0) return;
+        selectedTile = Tile.ABSENT;
         for (var target : targets) {
             if (target.contains(x, y)) {
                 target.click().run();

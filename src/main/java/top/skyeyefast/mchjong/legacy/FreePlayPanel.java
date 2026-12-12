@@ -9,6 +9,7 @@ import java.util.UUID;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.resources.I18n;
+import org.lwjgl.input.Keyboard;
 import top.skyeyefast.mchjong.engine.*;
 
 import static top.skyeyefast.mchjong.engine.FreePlayAction.Type.*;
@@ -24,6 +25,7 @@ final class FreePlayPanel extends Gui {
     private FreePlayView table;
     private int page;
     private int handPage;
+    private int cursor = -1;
     private boolean showWall;
     private boolean showDrawers;
     private final DrawerPanel drawers;
@@ -71,6 +73,7 @@ final class FreePlayPanel extends Gui {
             if (!view.incarnation().equals(incarnation) || !next.opened()) {
                 showWall = false;
                 handPage = 0;
+                cursor = -1;
                 selected.clear();
             }
             page = 0;
@@ -190,11 +193,47 @@ final class FreePlayPanel extends Gui {
         }
     }
 
-    private void hand(FreePlayView.Seat seat, int y, int size) {
+    private List<FreePlayView.HandTile> ordered(FreePlayView.Seat seat) {
         var hand = new ArrayList<>(seat.hand());
         if (sorted) hand.sort(Comparator.comparingInt((FreePlayView.HandTile t) ->
             Tile.isFlower(t.tile()) ? 34 + FlowerTile.of(t.tile()).ordinal() : Tile.kind(t.tile()))
             .thenComparingInt(FreePlayView.HandTile::tile));
+        return hand;
+    }
+
+    private void toggle(int index) {
+        if (!selected.remove(Integer.valueOf(index)) && selected.size() < 4) selected.add(index);
+        page = 0;
+    }
+
+    boolean keyTyped(FreePlayView current, int key) {
+        if (key == Keyboard.KEY_ESCAPE) {
+            if (showDrawers) showDrawers = false;
+            else if (showWall) showWall = false;
+            else if (!selected.isEmpty() || cursor >= 0) {
+                selected.clear();
+                cursor = -1;
+                page = 0;
+            } else return false;
+            return true;
+        }
+        if (!active || showDrawers || current.sequence() != table.sequence() || current.proposal() != null) return false;
+        var indices = ordered(table.seats().get(table.viewerSeat())).stream().map(FreePlayView.HandTile::index).toList();
+        if (indices.isEmpty()) return false;
+        if (key == Keyboard.KEY_LEFT || key == Keyboard.KEY_RIGHT) {
+            cursor = TableScreen.cycle(indices, cursor, key);
+            handPage = indices.indexOf(cursor) / 24;
+        } else if (key == Keyboard.KEY_SPACE && indices.contains(cursor)) {
+            toggle(cursor);
+        } else if ((key == Keyboard.KEY_RETURN || key == Keyboard.KEY_NUMPADENTER)
+                && selected.size() == 1 && indices.contains(selected.getFirst())) {
+            send(new FreePlayAction(DISCARD, selected.getFirst(), 0));
+        } else return false;
+        return true;
+    }
+
+    private void hand(FreePlayView.Seat seat, int y, int size) {
+        var hand = ordered(seat);
         int pages = Math.max(1, Math.ceilDiv(hand.size(), 24));
         if (handPage >= pages) handPage = pages - 1;
         int start = handPage * 24, end = Math.min(start + 24, hand.size());
@@ -203,11 +242,12 @@ final class FreePlayPanel extends Gui {
             var t = hand.get(i);
             boolean picked = selected.contains(t.index());
             boolean hover = screen.target(x, y - 4, size, size * 3 / 2 + 4, () -> {
-                if (!selected.remove(Integer.valueOf(t.index())) && selected.size() < 4) selected.add(t.index());
-                page = 0;
+                cursor = -1;
+                toggle(t.index());
             });
             if (picked) drawRect(x, y - 5, x + size, y + size * 3 / 2 - 2, GOLD);
-            tile(t.tile(), x, y - (picked ? 4 : hover ? 2 : 0), size);
+            tile(t.tile(), x, y - (picked ? 4 : hover || cursor == t.index() ? 2 : 0), size);
+            if (cursor == t.index()) drawRect(x, y + size * 3 / 2, x + size - 1, y + size * 3 / 2 + 2, GOLD);
             x += size;
         }
         if (pages > 1) controls.add(new Control((handPage + 1) + " / " + pages + " >", () -> handPage = (handPage + 1) % pages));

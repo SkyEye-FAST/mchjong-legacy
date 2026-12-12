@@ -44,7 +44,9 @@ also offers both Sichuan mahjong and Taiwanese mahjong presets, and Hong
 Kong mahjong with or without flower tiles. MCR and Zung Jung mahjong each
 use one fixed rule set.
 
-Select a tile in your hand to discard it. Other legal actions appear above the
+Click a tile to discard it, or use the left and right arrows to select a legal
+discard and press Enter. Press X to pass when available. Escape clears the
+selection first. Other legal actions appear above the
 hand. Use the arrow to see further choices when they do not fit. Close the
 screen to step away and right-click the same table to return. An unattended
 match pauses and eventually expires. Breaking the table removes the match.
@@ -60,7 +62,9 @@ On a manual table, shuffle and build each side of the wall. Pick up and roll
 the dice, then click a stack to break the wall or use **Break Wall** to use
 the dice total. **Deal Tiles** gives each player a starting hand.
 
-Select one tile to discard it or two to four to make a meld. Take the last
+Select one tile to discard it or two to four to make a meld. You can also
+move with the left and right arrows, press Space to select or deselect a tile
+and press Enter to discard a single selected tile. Take the last
 discard into your hand before including it in a meld. Use the arrows for
 other actions, including revealing your hand and flipping a wall tile.
 Undoing the last move and collecting the tiles require agreement from the

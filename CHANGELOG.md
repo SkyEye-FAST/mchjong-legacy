@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added keyboard selection and discards at the table, X to pass in scored
+  games and Space to select multiple tiles in free play.
+
 - Kept melds grouped with their called tiles turned sideways in matches and
   replays. Opponents' hidden hands show tile backs, and Riichi declarations
   and sideways free play discards now lie on their sides.
