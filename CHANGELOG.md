@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Kept melds grouped with their called tiles turned sideways in matches and
+  replays. Opponents' hidden hands show tile backs, and Riichi declarations
+  and sideways free play discards now lie on their sides.
+
 - Brought MChjong's wooden frames, felt, lacquer score plaques and tile controls
   to the lobby, tables, calculator, equipment and replay screens.
 

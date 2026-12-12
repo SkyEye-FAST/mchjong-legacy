@@ -137,21 +137,18 @@ final class ReplayScreen extends GuiScreen {
             fontRenderer.drawStringWithShadow(progress, width - 12 - fontRenderer.getStringWidth(progress), 9, 0xfff9efd4);
         var players = frames.get(step).players();
         int row = (height - 74) / players.size();
-        int size = Math.min(22, (row - 5) / 3);
+        int size = Math.min(22, (row - 7) / 3);
         for (int i = 0; i < players.size(); i++) {
             int y = 29 + i * row;
-            var p = players.get(i);
-            var seat = p.seat();
+            var seat = players.get(i);
             MahjongUi.groove(10, y, width - 20, row - 2, false, false);
             var member = match.participants().get(i);
             String name = member.bot() ? I18n.format("legacy.mchjong.bot", i + 1) : member.name();
             fontRenderer.drawStringWithShadow(fontRenderer.trimStringToWidth(name, 71), 15, y + 5, 0xfff9efd4);
             fontRenderer.drawStringWithShadow(Long.toString(seat.points()), 15, y + 18, 0xffffd476);
             int space = width - 105;
-            int w = Math.min(size, (space - 6) / Math.max(1, p.hand().size() + seat.publicTiles().size()));
-            TableScreen.line(p.hand(), 90, y + 1, space, w);
-            TableScreen.line(seat.publicTiles(), 96 + w * p.hand().size(), y + 1, space, w);
-            TableScreen.line(seat.river(), 90, y + 2 + size * 3 / 2, space, size);
+            SeatTiles.draw(seat, i, -1, players.size(), match.variant().key(), 90, y + 2, space, size, true);
+            SeatTiles.river(seat, 90, y + 3 + size * 3 / 2, space, size, -1);
         }
         int cursor = 12 + (width - 24) * step / Math.max(1, frames.size() - 1);
         drawRect(12, height - 39, width - 12, height - 36, 0xff66877c);

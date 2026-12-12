@@ -155,14 +155,12 @@ final class FreePlayPanel extends Gui {
                 x += w;
             }
             x = 100;
-            w = Math.min(size, (width - 115) / Math.max(1, seat.river().size()));
+            int halves = 0;
+            for (var discard : seat.river()) halves += discard.sideways() ? 3 : 2;
+            w = Math.min(size, 2 * (width - 115) / Math.max(1, halves));
             int riverY = y + 1 + size * 3 / 2;
             for (var discard : seat.river()) {
-                if (discard.index() == table.lastDiscard())
-                    drawRect(x - 1, riverY - 1, x + w, riverY + w * 3 / 2 + 1, GOLD);
-                tile(discard.tile(), x, riverY, w);
-                if (discard.sideways()) drawRect(x, riverY, x + w - 1, riverY + 2, 0xffdd523c);
-                x += w;
+                x += SeatTiles.tile(discard.tile(), x, riverY, w, discard.sideways(), discard.index() == table.lastDiscard());
             }
         }
     }

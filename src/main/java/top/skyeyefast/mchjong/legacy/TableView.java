@@ -13,13 +13,18 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
                  PaymentDrawers.View drawers, boolean allowHints, boolean hints, boolean freeCalculator, int preset) {
     record Member(String name, boolean bot, boolean ready, boolean seated, int wind, String difficulty) {}
     record Option(int index, String name, List<Integer> arguments) {}
-    record Seat(long points, List<Integer> publicTiles, List<Integer> river) {}
+    record Seat(long points, List<Integer> hand, List<Meld> melds, List<Integer> extras,
+                List<Integer> river, int sideways) {
+        Seat(long points, List<Integer> hand, List<Meld> melds, List<Integer> extras, List<Integer> river) {
+            this(points, hand, melds, extras, river, Tile.ABSENT);
+        }
+    }
     record Action(String name, List<Integer> tiles, int suit) {
         Action(Enum<?> type, List<Integer> tiles) { this(type.name().toLowerCase(Locale.ROOT), tiles, -1); }
     }
     record Game(long decision, int handNumber, int turn, int remaining, int focus, int seconds, ManualHandlingView handling,
                 int dealer, List<Integer> winners, List<Long> deltas,
-                List<Integer> indicators, List<Seat> seats, List<Integer> hand, List<Action> actions,
+                List<Integer> indicators, List<Seat> seats, List<Action> actions,
                 List<LiveHand> calculations) {}
 
     static TableView of(TableSession session, UUID actor, PaymentDrawers.View drawers, boolean calculator) {
@@ -57,35 +62,34 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
             room.lobby() ? ScoredPreset.current(session) : -1);
     }
 
-    static Seat seat(long points, List<Meld> melds, List<Integer> extras, List<Integer> river) {
-        var visible = new ArrayList<Integer>();
-        for (var meld : melds) visible.addAll(meld.tiles());
-        visible.addAll(extras);
-        return new Seat(points, visible, river);
-    }
-
     static Seat seat(RiichiView.Seat p) {
-        return seat(p.points(), p.melds(), p.norths(),
-            p.river().stream().filter(d -> !d.called()).map(RiichiDiscard::tile).toList());
+        var river = new ArrayList<Integer>();
+        int sideways = Tile.ABSENT;
+        for (var discard : p.river()) {
+            if (discard.called()) continue;
+            river.add(discard.tile());
+            if (discard.riichi()) sideways = discard.tile();
+        }
+        return new Seat(p.points(), p.hand(), p.melds(), p.norths(), river, sideways);
     }
 
     static Seat seat(McrView.Seat p) {
-        return seat(p.points(), p.melds(), p.flowers(),
+        return new Seat(p.points(), p.hand(), p.melds(), p.flowers(),
             p.river().stream().filter(d -> !d.called()).map(McrDiscard::tile).toList());
     }
 
     static Seat seat(HongKongView.Seat p) {
-        return seat(p.points(), p.melds(), p.flowers().stream().map(FlowerTile::id).toList(),
+        return new Seat(p.points(), p.hand(), p.melds(), p.flowers().stream().map(FlowerTile::id).toList(),
             p.river().stream().filter(d -> !d.called()).map(HongKongDiscard::tile).toList());
     }
 
     static Seat seat(ZungJungView.Seat p) {
-        return seat(p.points(), p.melds(), List.of(),
+        return new Seat(p.points(), p.hand(), p.melds(), List.of(),
             p.river().stream().filter(d -> !d.called()).map(ZungJungDiscard::tile).toList());
     }
 
     static Seat seat(SichuanView.Seat p, int points) {
-        return seat(points, p.melds(), List.of(),
+        return new Seat(points, p.hand(), p.melds(), List.of(),
             p.river().stream().filter(d -> !d.claimed()).map(SichuanPlayerState.Discard::tile).toList());
     }
 
@@ -106,7 +110,7 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
                     v.dealer(), v.wins().stream().map(RiichiView.Win::seat).toList(), deltas(v.deltas()),
                     v.wall().stream().filter(tile -> tile >= 0).toList(),
                     v.seats().stream().map(TableView::seat).toList(),
-                    v.seats().get(viewer).hand(), v.actions().stream().map(a -> new Action(a.type(), a.tiles())).toList(),
+                    v.actions().stream().map(a -> new Action(a.type(), a.tiles())).toList(),
                     results ? LiveHand.positions(CalculatorImports.fromLive(v))
                         : canImport ? LiveHand.current(CalculatorImports.fromHand(v)) : List.of());
             }
@@ -118,7 +122,7 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
                     v.result() instanceof McrSettlement.Win win ? List.of(win.winner()) : List.of(),
                     v.result() == null ? List.of() : deltas(v.result().deltas()), List.of(),
                     v.seats().stream().map(TableView::seat).toList(),
-                    v.seats().get(viewer).hand(), v.actions().stream().map(a -> new Action(a.type(), a.tiles())).toList(),
+                    v.actions().stream().map(a -> new Action(a.type(), a.tiles())).toList(),
                     results ? LiveHand.positions(CalculatorImports.fromLive(v))
                         : canImport ? LiveHand.current(CalculatorImports.fromHand(v)) : List.of());
             }
@@ -130,7 +134,7 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
                     v.result() == null || v.result().draw() ? List.of() : List.of(v.result().win().winner()),
                     v.result() == null ? List.of() : deltas(v.result().deltas()), List.of(),
                     v.seats().stream().map(TableView::seat).toList(),
-                    v.seats().get(viewer).hand(), v.actions().stream().map(a -> new Action(a.type(), a.tiles())).toList(),
+                    v.actions().stream().map(a -> new Action(a.type(), a.tiles())).toList(),
                     results ? LiveHand.positions(CalculatorImports.fromLive(v))
                         : canImport ? LiveHand.current(CalculatorImports.fromHand(v)) : List.of());
             }
@@ -142,7 +146,7 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
                     v.result() == null || v.result().draw() ? List.of() : List.of(v.result().win().winner()),
                     v.result() == null ? List.of() : deltas(v.result().deltas()), List.of(),
                     v.seats().stream().map(TableView::seat).toList(),
-                    v.seats().get(viewer).hand(), v.actions().stream().map(a -> new Action(a.type(), a.tiles())).toList(),
+                    v.actions().stream().map(a -> new Action(a.type(), a.tiles())).toList(),
                     results ? LiveHand.positions(CalculatorImports.fromLive(v))
                         : canImport ? LiveHand.current(CalculatorImports.fromHand(v)) : List.of());
             }
@@ -150,13 +154,14 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
                 var match = s.view(actor);
                 var v = match.game();
                 var seats = new ArrayList<Seat>();
-                for (var p : v.seats()) seats.add(seat(match.scores().get(seats.size()), p.melds(),
+                for (var p : v.seats()) seats.add(new Seat(match.scores().get(seats.size()),
+                    p.concealed().isEmpty() ? java.util.Collections.nCopies(p.concealedCount(), Tile.HIDDEN) : p.concealed(), p.melds(),
                     p.flowers().stream().map(FlowerTile::id).toList(), p.river()));
                 yield new Game(v.decision(), match.handNumber(), v.turn(), v.drawable(),
                     v.focus() == null ? -1 : v.focus().tile(), seconds(match.clock()), v.handling(), v.dealer(),
                     v.result() == null || v.result().winner() == null ? List.of() : List.of(v.result().winner()),
                     v.result() == null ? List.of() : v.result().deltas(), List.of(), seats,
-                    v.seats().get(viewer).concealed(), v.actions().stream().map(a -> new Action(a.type(), a.tiles())).toList(),
+                    v.actions().stream().map(a -> new Action(a.type(), a.tiles())).toList(),
                     results ? LiveHand.positions(CalculatorImports.fromLive(v))
                         : canImport ? LiveHand.current(CalculatorImports.fromHand(v)) : List.of());
             }
@@ -168,7 +173,7 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
                 yield new Game(v.decision(), v.handNumber(), v.turn(), v.wall().remaining(), v.focus(),
                     seconds(match.clocks().get(viewer)), v.handling(), v.dealer(),
                     v.winners().stream().map(SichuanView.Winner::seat).toList(),
-                    v.result() == null ? List.of() : deltas(v.result().deltas()), List.of(), seats, v.seats().get(viewer).hand(),
+                    v.result() == null ? List.of() : deltas(v.result().deltas()), List.of(), seats,
                     v.actions().stream().map(a -> new Action(a.type().name().toLowerCase(Locale.ROOT), a.tiles(), a.suit())).toList(),
                     results ? LiveHand.positions(CalculatorImports.fromLive(v))
                         : canImport ? LiveHand.current(CalculatorImports.fromHand(v)) : List.of());
