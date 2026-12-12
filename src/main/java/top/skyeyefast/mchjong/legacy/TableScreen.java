@@ -19,6 +19,7 @@ import top.skyeyefast.mchjong.engine.BotDifficulty;
 import top.skyeyefast.mchjong.engine.CalculatorInput;
 import top.skyeyefast.mchjong.engine.HandCalculators;
 import top.skyeyefast.mchjong.engine.MahjongVariant;
+import top.skyeyefast.mchjong.engine.RiichiRules;
 import top.skyeyefast.mchjong.engine.VariantDefinitions;
 import top.skyeyefast.mchjong.engine.Tile;
 
@@ -87,7 +88,7 @@ public final class TableScreen extends GuiContainer {
         var table = view.freePlay();
         var profile = VariantDefinitions.freePlayProfile(table.profileId()).orElseThrow();
         return new CalculatorDraft(HandCalculators.get(profile.variant()).orElseThrow(),
-            LiveHand.rules(profile, table.tileSet()));
+            FreePlayCalculator.rules(profile, table.tileSet()));
     }
 
     // Keep the server container open while editing a local copy of the hand.
@@ -129,6 +130,11 @@ public final class TableScreen extends GuiContainer {
 
     private void lobby() {
         int top = 30;
+        boolean hasOptions = view.profile() != null || view.preset() >= 0;
+        if (pickingProfile && hasOptions && view.gathering() && view.viewer() == view.host()) {
+            profiles();
+            return;
+        }
         if (view.allowHints()) {
             String label = I18n.format("settings.mchjong.convenience_hints") + "  "
                 + I18n.format(view.hints() ? "options.on" : "options.off");
@@ -141,10 +147,6 @@ public final class TableScreen extends GuiContainer {
         var variants = MahjongVariant.values();
         int column = (width - 24) / 3;
         if (view.gathering() && view.viewer() == view.host()) {
-            if (pickingProfile && view.profile() != null) {
-                profiles();
-                return;
-            }
             for (int i = 0; i < variants.size(); i++) {
                 var variant = variants.get(i);
                 int index = i;
@@ -152,19 +154,18 @@ public final class TableScreen extends GuiContainer {
                     I18n.format("variant.mchjong." + variant.key()), variant.key().equals(view.variant()) ? GOLD : IVORY,
                     () -> choose(VARIANT, view.roomDecision(), index));
             }
-            if (view.profile() != null) {
-                var profile = VariantDefinitions.freePlayProfile(view.profile()).orElseThrow();
+            if (hasOptions) {
                 int left = 12 + column;
                 int y = top + 44;
                 int span = 2 * column - 3;
-                String caption = FreePlayPanel.profileName(profile);
+                String caption = selectedPreset();
                 button(left, y, span, fontRenderer.getStringWidth(caption) <= span - 8 ? caption
-                    : I18n.format("free_play.mchjong.profile"), IVORY, () -> pickingProfile = true);
+                    : I18n.format(view.profile() == null ? "rules.mchjong.choose_preset" : "free_play.mchjong.profile"),
+                    IVORY, () -> pickingProfile = true);
             }
             top += Math.ceilDiv(variants.size(), 3) * 22 + 4;
-        } else if (view.profile() != null) {
-            var profile = VariantDefinitions.freePlayProfile(view.profile()).orElseThrow();
-            drawCenteredString(fontRenderer, FreePlayPanel.profileName(profile), width / 2, top, GOLD);
+        } else if (hasOptions) {
+            drawCenteredString(fontRenderer, selectedPreset(), width / 2, top, GOLD);
             top += 16;
         }
         int row = (height - top - 38) / view.members().size();
@@ -208,25 +209,53 @@ public final class TableScreen extends GuiContainer {
         }
     }
 
+    private String selectedPreset() {
+        if (view.profile() == null) return presetName(ScoredPreset.ALL.get(view.preset()));
+        return FreePlayPanel.profileName(VariantDefinitions.freePlayProfile(view.profile()).orElseThrow());
+    }
+
+    private static String presetName(ScoredPreset preset) {
+        String name = I18n.format(preset.translationKey());
+        return preset.rules() instanceof RiichiRules rules ? name + "   " + I18n.format(rules.redFives().translationKey()) : name;
+    }
+
     private void profiles() {
-        var profiles = VariantDefinitions.freePlayProfiles();
-        int row = Math.min(23, (height - 62) / profiles.size());
+        boolean free = view.profile() != null;
+        var options = new ArrayList<PresetOption>();
+        if (free) {
+            for (var profile : VariantDefinitions.freePlayProfiles()) {
+                options.add(new PresetOption(options.size(), FreePlayPanel.profileName(profile), profile.seats(),
+                    profile.id().equals(view.profile())));
+            }
+        } else {
+            for (int i = 0; i < ScoredPreset.ALL.size(); i++) {
+                var preset = ScoredPreset.ALL.get(i);
+                if (!preset.variant().key().equals(view.variant())) continue;
+                int seats = preset.rules() instanceof RiichiRules rules ? rules.players() : 4;
+                options.add(new PresetOption(i, presetName(preset), seats, i == view.preset()));
+            }
+        }
+        int row = Math.min(23, (height - 62) / options.size());
         int w = Math.min(400, width - 24);
-        for (int i = 0; i < profiles.size(); i++) {
-            int index = i;
-            var profile = profiles.get(i);
-            String title = FreePlayPanel.profileName(profile);
+        boolean fourth = view.members().size() == 4 && !view.members().get(3).name().isEmpty();
+        for (int i = 0; i < options.size(); i++) {
+            var option = options.get(i);
+            boolean disabled = fourth && option.seats() == 3;
             int x = (width - w) / 2, y = 28 + row * i;
-            boolean hover = target(x, y, w, row - 1, () -> {
+            boolean hover = !disabled && target(x, y, w, row - 1, () -> {
                 pickingProfile = false;
-                choose(PROFILE, view.roomDecision(), index);
+                if (!option.selected()) choose(free ? PROFILE : PRESET, view.roomDecision(), option.index());
             });
             drawRect(x, y, x + w, y + row - 1, hover ? 0xff376f60 : 0xff0c241f);
-            drawCenteredString(fontRenderer, title, width / 2, y + (row - 9) / 2,
-                profile.id().equals(view.profile()) ? GOLD : IVORY);
+            drawCenteredString(fontRenderer, option.name(), width / 2, y + (row - 9) / 2,
+                disabled ? 0xff959b97 : option.selected() ? GOLD : IVORY);
+            if (disabled && mouseY >= y && mouseY < y + row)
+                drawCenteredString(fontRenderer, I18n.format("rules.mchjong.count_occupied"), width / 2, height - 41, GOLD);
         }
         button(width / 2 - 55, height - 31, 110, I18n.format("gui.cancel"), IVORY, () -> pickingProfile = false);
     }
+
+    private record PresetOption(int index, String name, int seats, boolean selected) {}
 
     private int seatControls(int seat, TableView.Member member, int y) {
         int right = width - 16;

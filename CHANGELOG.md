@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added scored table presets for three-player and four-player Riichi mahjong,
+  Sichuan mahjong, Taiwanese mahjong and Hong Kong mahjong.
 - Added a calculator shortcut on the hand results screen for each winning
   hand visible to the player.
 - Added calculator access in Free Play with the current equipment preset,

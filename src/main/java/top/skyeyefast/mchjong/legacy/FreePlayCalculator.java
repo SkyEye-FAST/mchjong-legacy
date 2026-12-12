@@ -10,10 +10,17 @@ import top.skyeyefast.mchjong.engine.*;
 final class FreePlayCalculator {
     private FreePlayCalculator() {}
 
+    static Object rules(FreePlayProfile profile, int tileSet) {
+        var rules = profile.tileSets().get(tileSet).rules();
+        if (rules instanceof TaiwanGameState.Rules saved) return saved.restore();
+        if (rules != null) return rules;
+        return profile.variant() == MahjongVariant.MCR ? HandCalculator.FixedRules.MCR : HandCalculator.FixedRules.ZUNG_JUNG;
+    }
+
     static CalculatorInput load(FreePlayView view) {
         var profile = VariantDefinitions.freePlayProfile(view.profileId()).orElseThrow();
         var variant = profile.variant();
-        var rules = LiveHand.rules(profile, view.tileSet());
+        var rules = rules(profile, view.tileSet());
         var setup = HandCalculators.get(variant).orElseThrow().setup(rules);
         int viewer = view.viewerSeat();
         var seat = view.seats().get(viewer);

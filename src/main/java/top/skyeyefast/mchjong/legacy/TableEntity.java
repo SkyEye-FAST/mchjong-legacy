@@ -19,7 +19,7 @@ import top.skyeyefast.mchjong.legacy.compat.MaidSeats;
 public final class TableEntity extends TileEntity implements ITickable {
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final WorldPolicy POLICY = new WorldPolicy(true, false, false, 0, true, true,
-        Loader.isModLoaded("touhou_little_maid"), false, null);
+        Loader.isModLoaded("touhou_little_maid"), true, null);
     private TableSession session;
     private PaymentDrawers drawers;
     private long retryArchive;
@@ -177,6 +177,9 @@ public final class TableEntity extends TileEntity implements ITickable {
             }
             case HINTS -> {
                 if (index < 0 || index > 1 || !session.configureConvenienceHints(actor, token, index == 1)) return;
+            }
+            case PRESET -> {
+                if (!ScoredPreset.select(session, actor, token, index)) return;
             }
             case PROFILE -> {
                 if (!(session instanceof FreePlaySession free)) return;

@@ -10,7 +10,7 @@ import top.skyeyefast.mchjong.engine.*;
 record TableView(UUID incarnation, long roomDecision, String variant, int viewer, int host, boolean gathering,
                  List<Member> members, List<Option> controls, boolean invite, long vote, boolean finished, boolean settlement,
                  boolean standings, Game game, String profile, FreePlayView freePlay, boolean paused,
-                 PaymentDrawers.View drawers, boolean allowHints, boolean hints, boolean freeCalculator) {
+                 PaymentDrawers.View drawers, boolean allowHints, boolean hints, boolean freeCalculator, int preset) {
     record Member(String name, boolean bot, boolean ready, boolean seated, int wind, String difficulty) {}
     record Option(int index, String name, List<Integer> arguments) {}
     record Seat(long points, List<Integer> publicTiles, List<Integer> river) {}
@@ -53,7 +53,8 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
                 canImport && room.convenienceHints(), results),
             free == null ? null : free.profile().id(), table,
             room.paused(), drawers, room.allowConvenienceHints(), room.convenienceHints(),
-            canImport && table != null && table.proposal() == null && table.dealWaitTicks() == 0);
+            canImport && table != null && table.proposal() == null && table.dealWaitTicks() == 0,
+            room.lobby() ? ScoredPreset.current(session) : -1);
     }
 
     static Seat seat(long points, List<Meld> melds, List<Integer> extras, List<Integer> river) {

@@ -36,6 +36,14 @@ selects **Assign Seats**. On a manual table, draw a wind when prompted.
 Every human player selects **Ready**. Follow the prompts to roll the dice,
 deal and draw on a manual table.
 
+Before assigning seats, the host can click the current preset beside
+**Free Play** to change the rules for the selected variant. Riichi mahjong
+offers three-player and four-player rules and the red-five sets each preset
+allows. Leave the fourth seat empty to select three-player rules. The table
+also offers both Sichuan mahjong and Taiwanese mahjong presets, and Hong
+Kong mahjong with or without flower tiles. MCR and Zung Jung mahjong each
+use one fixed rule set.
+
 Select a tile in your hand to discard it. Other legal actions appear above the
 hand. Use the arrow to see further choices when they do not fit. Close the
 screen to step away and right-click the same table to return. An unattended
