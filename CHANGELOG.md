@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added individual bot placement, Riichi bot difficulty controls and host
+  controls to transfer ownership or remove a player from the lobby.
+- Added equipment hints to JEI, Had Enough Items and The One Probe.
 - Added a private replay archive for all six variants. Use `/mchjong replays`
   to review completed hands, step through plays and switch between hands.
 - Added manual mahjong tables, mahjong boxes and dice. Players draw seat winds,

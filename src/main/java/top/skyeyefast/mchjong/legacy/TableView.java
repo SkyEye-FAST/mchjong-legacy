@@ -10,7 +10,7 @@ import top.skyeyefast.mchjong.engine.*;
 record TableView(UUID incarnation, long roomDecision, String variant, int viewer, int host, boolean gathering,
                  List<Member> members, List<Option> controls, boolean invite, long vote, boolean finished, boolean settlement,
                  boolean standings, Game game) {
-    record Member(String name, boolean bot, boolean ready, boolean seated, int wind) {}
+    record Member(String name, boolean bot, boolean ready, boolean seated, int wind, String difficulty) {}
     record Option(int index, String name, List<Integer> arguments) {}
     record Seat(long points, List<Integer> publicTiles, List<Integer> river) {}
     record Action(String name, List<Integer> tiles, int suit) {
@@ -27,12 +27,12 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
         for (var seat : room.seats()) {
             var player = seat.participant();
             members.add(new Member(player.name(), player.bot() && !player.entityBot(), player.ready(),
-                seat.presence() == PlayerPresence.SEATED, seat.wind()));
+                seat.presence() == PlayerPresence.SEATED, seat.wind(), player.difficulty().translationKey()));
         }
         for (int i = 0; i < room.actions().size(); i++) {
             var action = room.actions().get(i);
             switch (action.type()) {
-                case FILL_BOTS, BEGIN_SEATING, DRAW_WIND, READY, REMOVE_BOT, RETURN_TO_LOBBY ->
+                case FILL_BOTS, BEGIN_SEATING, DRAW_WIND, READY, SET_BOT, REMOVE_BOT, TRANSFER_HOST, KICK, RETURN_TO_LOBBY ->
                     controls.add(new Option(i, action.type().name().toLowerCase(Locale.ROOT), action.arguments()));
                 default -> { }
             }

@@ -30,6 +30,8 @@ Right-click the equipped table to join. The first player hosts the room and
 chooses Riichi mahjong, MCR, Sichuan mahjong, Taiwanese mahjong, Hong Kong
 mahjong or Zung Jung mahjong. The table supplies the tiles. Invite other players
 to join before using **Fill Empty Seats** to add computer players. The host
+can also add a bot to one empty seat, change a Riichi bot's difficulty,
+transfer the host role or remove a player. Once all seats are filled, the host
 selects **Assign Seats**. On a manual table, draw a wind when prompted.
 Every human player selects **Ready**. Follow the prompts to roll the dice,
 deal and draw on a manual table.
@@ -52,9 +54,10 @@ Hands still in play never appear in the archive.
 
 ## Optional mods
 
-- JEI or Had Enough Items shows the table recipe and instructions.
+- JEI or Had Enough Items shows recipes and instructions for tables and equipment.
 - With Patchouli, craft a Mahjong Table Guide from a book and green wool.
-- The One Probe displays the variant and occupied seat count.
+- The One Probe displays the variant and occupied seat count, and indicates
+  when an idle manual table needs equipment.
 - With Touhou Little Maid, have a maid you own sit within four blocks of the
   table. Select **Invite Maid** in the lobby before assigning seats. The
   nearest eligible maid takes an empty seat. Choose the variant first because

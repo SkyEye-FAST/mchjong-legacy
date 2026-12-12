@@ -32,9 +32,9 @@ public final class TableEntity extends TileEntity implements ITickable {
         }
     };
 
-    boolean canEquip() { return getBlockType() == MchjongLegacy.MANUAL && session == null; }
+    public boolean canEquip() { return getBlockType() == MchjongLegacy.MANUAL && session == null; }
 
-    boolean hasSupplies(int dice) {
+    public boolean hasSupplies(int dice) {
         if (equipment.getStackInSlot(0).getItem() != MchjongLegacy.BOX) return false;
         for (int slot = 1; slot < equipment.getSlots(); slot++) {
             if (equipment.getStackInSlot(slot).getItem() == MchjongLegacy.DICE) dice--;

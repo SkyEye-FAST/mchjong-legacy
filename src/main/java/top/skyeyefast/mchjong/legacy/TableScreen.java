@@ -15,6 +15,7 @@ import net.minecraftforge.client.model.ModelLoader;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.relauncher.Side;
+import top.skyeyefast.mchjong.engine.BotDifficulty;
 import top.skyeyefast.mchjong.engine.MahjongVariant;
 import top.skyeyefast.mchjong.engine.Tile;
 
@@ -65,6 +66,11 @@ public final class TableScreen extends GuiContainer {
 
     @Override public boolean doesGuiPauseGame() { return false; }
 
+    @Override public void drawScreen(int x, int y, float partialTicks) {
+        drawDefaultBackground();
+        super.drawScreen(x, y, partialTicks);
+    }
+
     @Override
     protected void drawGuiContainerBackgroundLayer(float partialTicks, int x, int y) {
         mouseX = x;
@@ -102,26 +108,25 @@ public final class TableScreen extends GuiContainer {
             int y = top + row * i;
             drawRect(12, y, width - 12, y + row - 3, i == view.viewer() ? 0xff823533 : 0x800b201d);
             String name = member.name().isEmpty() ? I18n.format("room.mchjong.empty") : name(i);
+            if (member.bot() && view.variant().equals("riichi")) name += "  " + I18n.format(member.difficulty());
             if (member.wind() >= 0) tile(Tile.id(Tile.EAST + member.wind(), 0, false), 17, y + row / 2 - 10, 12);
             else fontRenderer.drawStringWithShadow(Integer.toString(i + 1), 19, y + row / 2 - 5, IVORY);
-            fontRenderer.drawStringWithShadow(fontRenderer.trimStringToWidth(name, width / 2 - 38), 33, y + row / 2 - 5, IVORY);
-            if (i == view.host()) label("room.mchjong.host.short", width / 2, y + row / 2 - 5, GOLD);
-            boolean removable = false;
-            for (var option : view.controls()) {
-                if (option.name().equals("remove_bot") && option.arguments().getFirst() == i) {
-                    removable = true;
-                    button(width - 92, y + (row - 21) / 2, 76, I18n.format("action.mchjong.remove_bot"), IVORY,
-                        () -> choose(ROOM, view.roomDecision(), option.index()));
-                }
+            int right = seatControls(i, member, y + (row - 21) / 2);
+            int nameEnd = i == view.host() ? width / 2 : right;
+            if (member.ready() && !member.bot()) {
+                int readyX = right - fontRenderer.getStringWidth(I18n.format("action.mchjong.ready"));
+                label("action.mchjong.ready", readyX, y + row / 2 - 5, GOLD);
+                nameEnd = Math.min(nameEnd, readyX - 4);
             }
-            if (member.ready() && !removable) label("action.mchjong.ready", width - 100, y + row / 2 - 5, GOLD);
+            fontRenderer.drawStringWithShadow(fontRenderer.trimStringToWidth(name, nameEnd - 38), 33, y + row / 2 - 5, IVORY);
+            if (i == view.host()) label("room.mchjong.host.short", width / 2, y + row / 2 - 5, GOLD);
         }
         if (view.invite()) {
             button(width - 153, height - 31, 140, I18n.format("legacy.mchjong.invite"), IVORY,
                 () -> choose(INVITE, view.roomDecision(), 0));
         }
         for (var option : view.controls()) {
-            if (option.name().equals("remove_bot")) continue;
+            if (!option.arguments().isEmpty() && !option.name().equals("draw_wind")) continue;
             if (option.name().equals("draw_wind")) {
                 int slot = option.arguments().getFirst();
                 label("action.mchjong.draw_wind", width / 2 - 103, height - 26, IVORY);
@@ -136,6 +141,31 @@ public final class TableScreen extends GuiContainer {
             button(view.invite() ? 13 : width / 2 - 72, height - 31, 144, I18n.format("action.mchjong." + key), GOLD,
                 () -> choose(ROOM, view.roomDecision(), option.index()));
         }
+    }
+
+    private int seatControls(int seat, TableView.Member member, int y) {
+        int right = width - 16;
+        for (var option : view.controls()) {
+            var args = option.arguments();
+            if (args.isEmpty() || args.getFirst() != seat) continue;
+            String key = switch (option.name()) {
+                case "kick" -> "room.mchjong.kick";
+                case "transfer_host", "remove_bot" -> "action.mchjong." + option.name();
+                case "set_bot" -> {
+                    int choice = args.get(1);
+                    if (member.name().isEmpty()) yield choice == 0 ? "room.mchjong.add_bot" : null;
+                    if (!member.bot() || choice >= BotDifficulty.values().length) yield null;
+                    yield BotDifficulty.values()[choice].translationKey();
+                }
+                default -> null;
+            };
+            if (key == null) continue;
+            String title = I18n.format(key);
+            int size = Math.max(52, fontRenderer.getStringWidth(title) + 12);
+            button(right - size, y, size, title, IVORY, () -> choose(ROOM, view.roomDecision(), option.index()));
+            right -= size + 4;
+        }
+        return right;
     }
 
     private void game(TableView.Game game) {

@@ -22,6 +22,8 @@ public final class ProbeProvider implements Function<ITheOneProbe, Void>, IProbe
         var session = table.session();
         if (session == null) {
             info.text(IProbeInfo.STARTLOC + "legacy.mchjong.empty" + IProbeInfo.ENDLOC);
+            if (table.canEquip() && !table.hasSupplies(2))
+                info.text(IProbeInfo.STARTLOC + "legacy.mchjong.missing_equipment" + IProbeInfo.ENDLOC);
             return;
         }
         info.text(IProbeInfo.STARTLOC + "variant.mchjong." + session.variant().key() + IProbeInfo.ENDLOC);
