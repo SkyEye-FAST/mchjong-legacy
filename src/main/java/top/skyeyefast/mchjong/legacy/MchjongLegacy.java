@@ -10,6 +10,8 @@ import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.Loader;
 import net.minecraftforge.fml.common.event.FMLInterModComms;
 import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
+import net.minecraftforge.fml.common.event.FMLServerStartingEvent;
+import net.minecraftforge.fml.common.event.FMLServerStoppedEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.registry.GameRegistry;
 
@@ -23,6 +25,19 @@ public final class MchjongLegacy {
     public static final TableBlock MANUAL = new TableBlock("mahjong_table");
     public static final Item BOX = supply("mahjong_box").setMaxStackSize(1);
     public static final Item DICE = supply("dice");
+    static ReplayCommand replays;
+
+    @Mod.EventHandler
+    public void start(FMLServerStartingEvent event) {
+        replays = new ReplayCommand(event.getServer());
+        event.registerServerCommand(replays);
+    }
+
+    @Mod.EventHandler
+    public void stop(FMLServerStoppedEvent event) {
+        if (replays != null) replays.close();
+        replays = null;
+    }
 
     private static Item supply(String name) {
         return new Item().setRegistryName(ID, name).setTranslationKey("mchjong." + name)

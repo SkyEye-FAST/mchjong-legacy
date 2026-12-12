@@ -39,6 +39,17 @@ hand. Use the arrow to see further choices when they do not fit. Close the
 screen to step away and right-click the same table to return. An unattended
 match pauses and eventually expires. Breaking the table removes the match.
 
+## Review completed hands
+
+Close the table screen and enter `/mchjong replays` in chat. Select a match
+to see every player's tiles and scores. Press Space to play or pause, use the
+left and right arrows to step through the hand, or click the timeline to jump.
+Use `[` and `]` to switch hands. Escape returns to the list.
+
+The server saves completed hands under `data/mchjong/replays` in the world
+directory. Each participant can open their own 200 most recent matches.
+Hands still in play never appear in the archive.
+
 ## Optional mods
 
 - JEI or Had Enough Items shows the table recipe and instructions.
@@ -49,8 +60,8 @@ match pauses and eventually expires. Breaking the table removes the match.
   nearest eligible maid takes an empty seat. Choose the variant first because
   switching variants releases companion seats.
 
-This edition does not include free play, replay browsing, or the modern
-loaders' workshop and tutorial integrations.
+This edition does not include free play or the modern loaders' workshop
+and tutorial integrations.
 
 ## Build
 

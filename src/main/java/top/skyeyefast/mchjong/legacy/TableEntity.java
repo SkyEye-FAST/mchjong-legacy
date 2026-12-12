@@ -18,9 +18,10 @@ import top.skyeyefast.mchjong.legacy.compat.MaidSeats;
 
 public final class TableEntity extends TileEntity implements ITickable {
     private static final SecureRandom RANDOM = new SecureRandom();
-    private static final WorldPolicy POLICY = new WorldPolicy(false, false, false, 0, false, true,
+    private static final WorldPolicy POLICY = new WorldPolicy(false, false, false, 0, true, true,
         Loader.isModLoaded("touhou_little_maid"), false, null);
     private TableSession session;
+    private long retryArchive;
     final ItemStackHandler equipment = new ItemStackHandler(4) {
         @Override public int getSlotLimit(int slot) { return 1; }
         @Override public boolean isItemValid(int slot, ItemStack stack) {
@@ -73,7 +74,8 @@ public final class TableEntity extends TileEntity implements ITickable {
     @Override
     public void update() {
         if (world.isRemote || session == null) return;
-        if (session.lobby() && session.host() < 0) {
+        if (world.getTotalWorldTime() >= retryArchive) flushReplays();
+        if (session.lobby() && session.host() < 0 && session.pendingReplays().isEmpty()) {
             session = null;
             markDirty();
             return;
@@ -92,6 +94,19 @@ public final class TableEntity extends TileEntity implements ITickable {
         if (before == RoomSeating.Stage.DRAWING && session.seatingStage() == RoomSeating.Stage.POSITIONING)
             synchronizeSeats();
         if (session.revision() != previous) markDirty();
+    }
+
+    void flushReplays() {
+        if (session == null) return;
+        for (var match : session.pendingReplays()) {
+            if (!MchjongLegacy.replays.archive(match)) {
+                retryArchive = world.getTotalWorldTime() + 1200;
+                markDirty();
+                return;
+            }
+            session.acknowledgeReplay(match.id());
+            markDirty();
+        }
     }
 
     // The engine reassigns seats after the lottery and resets live presence when the variant changes.
@@ -125,6 +140,7 @@ public final class TableEntity extends TileEntity implements ITickable {
                     synchronizeSeats();
             }
             case VARIANT -> {
+                if (!session.pendingReplays().isEmpty()) return;
                 var variants = MahjongVariant.values();
                 if (index < 0 || index >= variants.size()) return;
                 var replacement = session.selectVariant(actor, request.incarnation, token, variants.get(index));

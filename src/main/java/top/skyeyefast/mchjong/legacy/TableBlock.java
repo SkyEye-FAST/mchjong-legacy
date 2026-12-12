@@ -40,6 +40,7 @@ public final class TableBlock extends Block {
 
     @Override public void breakBlock(World world, BlockPos pos, IBlockState state) {
         if (!world.isRemote && world.getTileEntity(pos) instanceof TableEntity table) {
+            table.flushReplays();
             for (int slot = 0; slot < table.equipment.getSlots(); slot++) {
                 var stack = table.equipment.extractItem(slot, 1, false);
                 if (!stack.isEmpty()) InventoryHelper.spawnItemStack(world, pos.getX(), pos.getY(), pos.getZ(), stack);

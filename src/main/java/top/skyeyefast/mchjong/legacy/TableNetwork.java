@@ -2,6 +2,7 @@ package top.skyeyefast.mchjong.legacy;
 
 import com.google.gson.Gson;
 import io.netty.buffer.ByteBuf;
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
@@ -15,6 +16,7 @@ import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
 import net.minecraftforge.fml.common.network.simpleimpl.SimpleNetworkWrapper;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
+import top.skyeyefast.mchjong.replay.ReplayStore;
 
 public final class TableNetwork implements IGuiHandler {
     static final int PLAY_TABLE = 0;
@@ -35,6 +37,10 @@ public final class TableNetwork implements IGuiHandler {
             TableScreen.receive(packet.window, packet.view);
             return null;
         }, Snapshot.class, 1, Side.CLIENT);
+        CHANNEL.registerMessage((Replay packet, MessageContext ctx) -> {
+            ReplayScreen.receive(packet);
+            return null;
+        }, Replay.class, 2, Side.CLIENT);
     }
 
     @Override
@@ -65,6 +71,25 @@ public final class TableNetwork implements IGuiHandler {
     }
 
     enum Kind { ROOM, VARIANT, PLAY, NEXT, EXIT, AGREE, DECLINE, INVITE }
+
+    static void sendReplay(EntityPlayerMP player, Replay replay) { CHANNEL.sendTo(replay, player); }
+
+    public static final class Replay implements IMessage {
+        boolean index;
+        String json;
+
+        @Override public void toBytes(ByteBuf buf) {
+            buf.writeBoolean(index);
+            buf.writeBytes(json.getBytes(StandardCharsets.UTF_8));
+        }
+
+        @Override public void fromBytes(ByteBuf buf) {
+            index = buf.readBoolean();
+            int length = buf.readableBytes();
+            if (length > ReplayStore.MAX_BYTES) throw new IllegalArgumentException("Oversized replay");
+            json = buf.readCharSequence(length, StandardCharsets.UTF_8).toString();
+        }
+    }
 
     static void choose(int window, UUID incarnation, Kind kind, long decision, int index) {
         Choice choice = new Choice();

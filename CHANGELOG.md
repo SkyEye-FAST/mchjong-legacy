@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added a private replay archive for all six variants. Use `/mchjong replays`
+  to review completed hands, step through plays and switch between hands.
 - Added manual mahjong tables, mahjong boxes and dice. Players draw seat winds,
   roll the dice, deal and draw tiles at the table.
 - Added automatic mahjong tables for Minecraft 1.12.2 on Cleanroom, with six

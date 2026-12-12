@@ -102,7 +102,9 @@ public final class TableScreen extends GuiContainer {
             int y = top + row * i;
             drawRect(12, y, width - 12, y + row - 3, i == view.viewer() ? 0xff823533 : 0x800b201d);
             String name = member.name().isEmpty() ? I18n.format("room.mchjong.empty") : name(i);
-            fontRenderer.drawStringWithShadow((i + 1) + "  " + name, 19, y + row / 2 - 5, IVORY);
+            if (member.wind() >= 0) tile(Tile.id(Tile.EAST + member.wind(), 0, false), 17, y + row / 2 - 10, 12);
+            else fontRenderer.drawStringWithShadow(Integer.toString(i + 1), 19, y + row / 2 - 5, IVORY);
+            fontRenderer.drawStringWithShadow(fontRenderer.trimStringToWidth(name, width / 2 - 38), 33, y + row / 2 - 5, IVORY);
             if (i == view.host()) label("room.mchjong.host.short", width / 2, y + row / 2 - 5, GOLD);
             boolean removable = false;
             for (var option : view.controls()) {
@@ -251,7 +253,7 @@ public final class TableScreen extends GuiContainer {
         return -1;
     }
 
-    private void line(List<Integer> tiles, int x, int y, int space, int size) {
+    static void line(List<Integer> tiles, int x, int y, int space, int size) {
         if (tiles.isEmpty()) return;
         int step = Math.min(size, space / tiles.size());
         for (int tile : tiles) {
@@ -260,7 +262,7 @@ public final class TableScreen extends GuiContainer {
         }
     }
 
-    private void tile(int id, int x, int y, int w) {
+    private static void tile(int id, int x, int y, int w) {
         int h = w * 3 / 2;
         drawRect(x, y + 1, x + w - 1, y + h, 0xffa48e67);
         drawRect(x, y, x + w - 1, y + h - 2, id < 0 ? 0xff398475 : IVORY);
@@ -269,7 +271,7 @@ public final class TableScreen extends GuiContainer {
         if (Tile.red(id)) face = "0" + face.charAt(1);
         GlStateManager.color(1, 1, 1, 1);
         GlStateManager.enableBlend();
-        mc.getTextureManager().bindTexture(new ResourceLocation("mchjong:textures/tiles/" + face + ".png"));
+        Minecraft.getMinecraft().getTextureManager().bindTexture(new ResourceLocation("mchjong:textures/tiles/" + face + ".png"));
         drawModalRectWithCustomSizedTexture(x, y, 0, 0, w - 1, h - 2, w - 1, h - 2);
         GlStateManager.disableBlend();
     }

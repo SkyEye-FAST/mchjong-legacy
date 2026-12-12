@@ -1,0 +1,100 @@
+package top.skyeyefast.mchjong.legacy;
+
+import java.io.IOException;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import net.minecraft.command.CommandBase;
+import net.minecraft.command.CommandException;
+import net.minecraft.command.ICommandSender;
+import net.minecraft.command.WrongUsageException;
+import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.text.TextComponentTranslation;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+import top.skyeyefast.mchjong.engine.ReplayCodec;
+import top.skyeyefast.mchjong.engine.ReplayMatch;
+import top.skyeyefast.mchjong.replay.ReplayStore;
+
+final class ReplayCommand extends CommandBase {
+    private static final Logger LOG = LogManager.getLogger("mchjong");
+    private final ReplayStore store;
+    private final ExecutorService reader = Executors.newSingleThreadExecutor();
+    private final Set<UUID> pending = new HashSet<>();
+
+    ReplayCommand(MinecraftServer server) {
+        var root = server.getWorld(0).getSaveHandler().getWorldDirectory().toPath();
+        store = new ReplayStore(root.resolve("data/mchjong/replays"));
+    }
+
+    void close() { reader.shutdownNow(); }
+
+    boolean archive(ReplayMatch match) {
+        try {
+            store.save(match);
+        } catch (ReplayStore.Oversized oversized) {
+            LOG.warn("Skipping oversized replay {}", match.id());
+        } catch (IOException | RuntimeException failure) {
+            LOG.error("Cannot archive replay {}", match.id(), failure);
+            return false;
+        }
+        return true;
+    }
+
+    @Override public String getName() { return "mchjong"; }
+    @Override public String getUsage(ICommandSender sender) { return "/mchjong replays [page]"; }
+    @Override public int getRequiredPermissionLevel() { return 0; }
+    @Override public boolean checkPermission(MinecraftServer server, ICommandSender sender) {
+        return sender instanceof EntityPlayerMP;
+    }
+
+    @Override public List<String> getTabCompletions(MinecraftServer server, ICommandSender sender,
+                                                     String[] args, BlockPos pos) {
+        return args.length == 1 ? getListOfStringsMatchingLastWord(args, "replays") : List.of();
+    }
+
+    @Override public void execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
+        var player = getCommandSenderAsPlayer(sender);
+        UUID owner = player.getUniqueID();
+        UUID match;
+        int page;
+        if (args.length == 2 && args[0].equals("replay")) {
+            try { match = UUID.fromString(args[1]); }
+            catch (IllegalArgumentException invalid) { throw new CommandException("message.mchjong.replay_unavailable"); }
+            page = 0;
+        } else if (args.length >= 1 && args.length <= 2 && args[0].equals("replays")) {
+            match = null;
+            page = args.length == 1 ? 0 : parseInt(args[1], 1, 100001) - 1;
+        } else throw new WrongUsageException(getUsage(sender));
+
+        if (player.openContainer instanceof TableContainer) throw new CommandException("message.mchjong.replays_in_match");
+        if (!pending.add(owner)) throw new CommandException("message.mchjong.replay_busy");
+        reader.execute(() -> {
+            var response = read(owner, match, page);
+            server.addScheduledTask(() -> {
+                pending.remove(owner);
+                if (server.getPlayerList().getPlayerByUUID(owner) != player || player.openContainer != player.inventoryContainer)
+                    return;
+                if (response == null) player.sendMessage(new TextComponentTranslation("message.mchjong.replay_unavailable"));
+                else TableNetwork.sendReplay(player, response);
+            });
+        });
+    }
+
+    private TableNetwork.Replay read(UUID owner, UUID id, int page) {
+        try {
+            var packet = new TableNetwork.Replay();
+            packet.index = id == null;
+            packet.json = ReplayCodec.encode(id == null ? store.list(owner, page, "", false) : store.load(owner, id));
+            return packet;
+        } catch (IOException | RuntimeException failure) {
+            LOG.debug("Cannot read replay {} for {}", id, owner, failure);
+            return null;
+        }
+    }
+}
