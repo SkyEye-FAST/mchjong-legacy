@@ -98,14 +98,15 @@ public final class TableScreen extends GuiContainer {
             String name = member.name().isEmpty() ? I18n.format("room.mchjong.empty") : name(i);
             fontRenderer.drawStringWithShadow((i + 1) + "  " + name, 19, y + row / 2 - 5, IVORY);
             if (i == view.host()) label("room.mchjong.host.short", width / 2, y + row / 2 - 5, GOLD);
-            if (member.ready() && !member.bot() && i == view.viewer())
-                label("action.mchjong.ready", width - 100, y + row / 2 - 5, GOLD);
+            boolean removable = false;
             for (var option : view.controls()) {
                 if (option.name().equals("remove_bot") && option.arguments().getFirst() == i) {
+                    removable = true;
                     button(width - 92, y + (row - 21) / 2, 76, I18n.format("action.mchjong.remove_bot"), IVORY,
                         () -> choose(ROOM, view.roomDecision(), option.index()));
                 }
             }
+            if (member.ready() && !removable) label("action.mchjong.ready", width - 100, y + row / 2 - 5, GOLD);
         }
         if (view.invite()) {
             button(width - 153, height - 31, 140, I18n.format("legacy.mchjong.invite"), IVORY,
@@ -125,7 +126,7 @@ public final class TableScreen extends GuiContainer {
             button(width - 86, 9, 74, I18n.format("ui.mchjong.exit"), 0xffedaca0,
                 () -> choose(EXIT, view.roomDecision(), 0));
         }
-        String status = view.settlement() ? I18n.format(view.finished() ? "ui.mchjong.result_page.2" : "settings.mchjong.info.results")
+        String status = view.settlement() ? I18n.format(view.standings() ? "ui.mchjong.result_page.2" : "settings.mchjong.info.results")
             : I18n.format("legacy.mchjong.progress", game.handNumber(), game.remaining());
         drawCenteredString(fontRenderer, status, width / 2, 14, IVORY);
         int tileWidth = Math.min(26, (width - 30) / Math.max(14, game.hand().size()));
@@ -137,12 +138,23 @@ public final class TableScreen extends GuiContainer {
             var seat = game.seats().get(i);
             int y = 32 + i * row;
             drawRect(12, y, width - 12, y + row - 2, i == view.viewer() ? 0xcc752f2e : 0x97091e1b);
-            int color = i == game.turn() ? GOLD : IVORY;
+            int color = (view.settlement() ? game.winners().contains(i) : i == game.turn()) ? GOLD : IVORY;
             String title = view.members().get(i).seated() ? name(i) : "(" + name(i) + ")";
-            fontRenderer.drawStringWithShadow(fontRenderer.trimStringToWidth(title, 73), 16, y + 4, color);
-            fontRenderer.drawStringWithShadow(Long.toString(seat.points()), 16, y + 16, color);
-            line(seat.publicTiles(), 92, y + 1, width - 107, small);
-            line(seat.river(), 92, y + 1 + small * 3 / 2, width - 107, small);
+            fontRenderer.drawStringWithShadow(fontRenderer.trimStringToWidth(title, 68), 16, y + 4, color);
+            if (i == game.dealer()) tile(Tile.id(Tile.EAST, 0, false), 84, y + 2, 10);
+            String points = Long.toString(seat.points());
+            if (view.settlement() && !view.standings() && i < game.deltas().size()) {
+                long delta = game.deltas().get(i);
+                points += "  " + (delta > 0 ? "+" : "") + delta;
+            }
+            fontRenderer.drawStringWithShadow(points, 16, y + 16, color);
+            if (view.settlement()) {
+                if (game.winners().contains(i)) label("action.mchjong.win", 112, y + 9, GOLD);
+                line(seat.publicTiles(), 170, y + 3, width - 185, small + 2);
+                continue;
+            }
+            line(seat.publicTiles(), 98, y + 1, width - 113, small);
+            line(seat.river(), 98, y + 1 + small * 3 / 2, width - 113, small);
         }
         int handX = (width - tileWidth * game.hand().size()) / 2;
         for (int i = 0; i < game.hand().size(); i++) {
@@ -174,6 +186,7 @@ public final class TableScreen extends GuiContainer {
             }
         }
         if (view.settlement()) {
+            if (view.standings() && !view.variant().equals("riichi")) return;
             button(width / 2 - 50, y, 100, I18n.format("action.mchjong.next"), GOLD, () -> choose(NEXT, game.decision(), 0));
             return;
         }
@@ -192,7 +205,7 @@ public final class TableScreen extends GuiContainer {
                 : I18n.format("action.mchjong." + action.name());
             int icons = Math.min(4, action.tiles().size()) * 10;
             button(x, y, 100, "", IVORY, () -> choose(PLAY, game.decision(), index));
-            drawCenteredString(fontRenderer, title, x + (100 - icons) / 2, y + 5, INK);
+            fontRenderer.drawString(title, x + (100 - icons - fontRenderer.getStringWidth(title)) / 2, y + 5, INK);
             line(action.tiles(), x + 98 - icons, y + 1, icons, 10);
             x += 103;
         }
