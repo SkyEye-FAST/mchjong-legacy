@@ -17,6 +17,7 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.relauncher.Side;
 import top.skyeyefast.mchjong.engine.BotDifficulty;
 import top.skyeyefast.mchjong.engine.CalculatorInput;
+import top.skyeyefast.mchjong.engine.HandCalculators;
 import top.skyeyefast.mchjong.engine.MahjongVariant;
 import top.skyeyefast.mchjong.engine.VariantDefinitions;
 import top.skyeyefast.mchjong.engine.Tile;
@@ -74,24 +75,25 @@ public final class TableScreen extends GuiContainer {
     private boolean canKeepCalculator(TableView next) {
         if (!next.incarnation().equals(view.incarnation())) return false;
         if (view.freePlay() != null) return next.freeCalculator() && (!view.freePlay().opened() || next.freePlay().opened());
-        return next.game() != null && next.game().calculation() != null
+        return next.game() != null && !next.game().calculations().isEmpty() && next.settlement() == view.settlement()
             && next.game().handNumber() == view.game().handNumber();
     }
 
     CalculatorInput currentHand() {
-        return view.freePlay() == null ? view.game().calculation().input() : FreePlayCalculator.load(view.freePlay());
+        return view.freePlay() == null ? view.game().calculations().getFirst().input() : FreePlayCalculator.load(view.freePlay());
     }
 
     CalculatorDraft blankHand() {
         var table = view.freePlay();
         var profile = VariantDefinitions.freePlayProfile(table.profileId()).orElseThrow();
-        return new CalculatorDraft(top.skyeyefast.mchjong.engine.HandCalculators.get(profile.variant()).orElseThrow(),
+        return new CalculatorDraft(HandCalculators.get(profile.variant()).orElseThrow(),
             LiveHand.rules(profile, table.tileSet()));
     }
 
     // Keep the server container open while editing a local copy of the hand.
     void openCalculator() {
-        calculator = new CalculatorScreen(this, List.of());
+        calculator = new CalculatorScreen(this, view.settlement()
+            ? view.game().calculations().stream().map(LiveHand::input).toList() : List.of());
         calculator.setWorldAndResolution(mc, width, height);
         targets.clear();
     }
@@ -114,7 +116,7 @@ public final class TableScreen extends GuiContainer {
         felt(width, height);
         if (view == null) return;
         String variant = I18n.format("variant.mchjong." + view.variant());
-        if (view.game() != null && view.game().calculation() != null)
+        if (view.game() != null && !view.game().calculations().isEmpty())
             button(12, 9, 100, I18n.format("calculator.mchjong.open"), GOLD, this::openCalculator);
         else fontRenderer.drawStringWithShadow(variant, 13, 13, GOLD);
         if (view.freePlay() != null) {

@@ -96,6 +96,12 @@ The calculator uses the equipment preset and treats a final tile taken from
 another player's river as a discard win. If the hand contains an unfinished
 meld or unexposed flowers that cannot be scored, enter the tiles manually.
 
+On the hand results screen, **Open in Calculator** lets you review the
+winning hands available to your seat, even with hints disabled and without
+the item. Click the seat name to switch winners. In Taiwanese mahjong only
+the winner receives the winning circumstances at the table. Other players
+can review the archived hand in a replay.
+
 ## Review completed hands
 
 Close the table screen and enter `/mchjong replays` in chat. Select a match

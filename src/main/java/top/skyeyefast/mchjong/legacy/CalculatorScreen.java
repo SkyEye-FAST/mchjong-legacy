@@ -34,9 +34,9 @@ final class CalculatorScreen extends GuiScreen {
     CalculatorScreen(GuiScreen parent, List<CalculatorInput> wins) {
         this.parent = parent;
         this.wins = wins;
-        if (parent instanceof TableScreen table) loadCurrent(table);
-        else if (wins.isEmpty()) select(0, 0);
-        else loadWinner(0);
+        if (!wins.isEmpty()) loadWinner(0);
+        else if (parent instanceof TableScreen table) loadCurrent(table);
+        else select(0, 0);
     }
 
     private void loadWinner(int index) {
@@ -112,7 +112,7 @@ final class CalculatorScreen extends GuiScreen {
         TableScreen.felt(width, height);
         int half = span / 2 - 2;
         String game = I18n.format("variant.mchjong." + draft.calculator.variant().key());
-        if (parent instanceof TableScreen table) {
+        if (wins.isEmpty() && parent instanceof TableScreen table) {
             centered(game, left + half / 2, 16, half, GOLD);
             button(left + half + 4, 11, span - half - 4, text("import_hand"), IVORY, step -> loadCurrent(table));
         } else if (wins.isEmpty()) {
