@@ -8,6 +8,7 @@ import top.skyeyefast.mchjong.engine.CalculatorField;
 import top.skyeyefast.mchjong.engine.CalculatorInput;
 import top.skyeyefast.mchjong.engine.CalculatorSetup;
 import top.skyeyefast.mchjong.engine.HandCalculator;
+import top.skyeyefast.mchjong.engine.HandCalculators;
 import top.skyeyefast.mchjong.engine.Meld;
 import top.skyeyefast.mchjong.engine.RiichiRules;
 import top.skyeyefast.mchjong.engine.Tile;
@@ -30,7 +31,8 @@ final class CalculatorDraft {
     }
 
     final HandCalculator calculator;
-    final HandCalculator.Preset preset;
+    private final Object rules;
+    private Integer winningFlower;
     final CalculatorSetup setup;
     final List<Target> targets = new ArrayList<>();
     final List<Integer> faces = new ArrayList<>();
@@ -42,10 +44,10 @@ final class CalculatorDraft {
     CalculatorSetup.Constrained situation;
     Target target = Target.HAND;
 
-    CalculatorDraft(HandCalculator calculator, HandCalculator.Preset preset) {
+    CalculatorDraft(HandCalculator calculator, Object rules) {
         this.calculator = calculator;
-        this.preset = preset;
-        setup = calculator.setup(preset.rules());
+        this.rules = rules;
+        setup = calculator.setup(rules);
         for (var option : Target.values()) {
             if (switch (option) {
                 case HAND -> true;
@@ -62,7 +64,27 @@ final class CalculatorDraft {
         clear();
     }
 
+    static CalculatorDraft fromReplay(CalculatorInput input) {
+        var draft = new CalculatorDraft(HandCalculators.get(input.variant()).orElseThrow(), input.rules());
+        draft.hand.addAll(input.concealed());
+        if (input.winningTile() != null) {
+            if (Tile.isFlower(input.winningTile())) draft.winningFlower = input.winningTile();
+            else draft.hand.add(input.winningTile());
+        }
+        draft.melds.addAll(input.melds());
+        draft.dora.addAll(input.doraIndicators());
+        draft.ura.addAll(input.uraIndicators());
+        draft.flowers.addAll(input.flowers());
+        draft.norths.addAll(input.norths());
+        for (var group : draft.melds) draft.available.removeAll(group.tiles());
+        for (var tiles : List.of(draft.hand, draft.dora, draft.ura, draft.flowers, draft.norths))
+            draft.available.removeAll(tiles);
+        draft.situation = draft.setup.constrain(input.situation(), draft.melds);
+        return draft;
+    }
+
     void clear() {
+        winningFlower = null;
         hand.clear();
         melds.clear();
         dora.clear();
@@ -79,14 +101,14 @@ final class CalculatorDraft {
 
     CalculatorInput input() {
         int size = Math.min(hand.size(), setup.handSize() - 3 * melds.size());
-        Integer win = needed() < 0 ? hand.getLast() : null;
-        return new CalculatorInput(calculator.variant(), preset.rules(), hand.subList(0, size), melds, win,
+        Integer win = needed() < 0 ? hand.getLast() : winningFlower;
+        return new CalculatorInput(calculator.variant(), rules, hand.subList(0, size), melds, win,
             dora, ura, flowers, norths, situation.values(), List.of());
     }
 
     private Meld meld(Meld.Type type, List<Integer> tiles) {
         int owner = WINDS.indexOf(situation.values().get("seat_wind"));
-        int seats = preset.rules() instanceof RiichiRules rules ? rules.players() : 4;
+        int seats = rules instanceof RiichiRules riichi ? riichi.players() : 4;
         return type == Meld.Type.CONCEALED_QUAD ? new Meld(type, tiles, owner, Tile.ABSENT)
             : new Meld(type, tiles, (owner + seats - 1) % seats, tiles.getFirst());
     }
@@ -138,9 +160,10 @@ final class CalculatorDraft {
     }
 
     void remove(int tile) {
-        for (var group : melds) {
+        for (int i = 0; i < melds.size(); i++) {
+            var group = melds.get(i);
             if (group.tiles().contains(tile)) {
-                melds.remove(group);
+                melds.remove(i);
                 available.addAll(group.tiles());
                 situation = setup.constrain(situation.values(), melds);
                 return;
@@ -148,6 +171,7 @@ final class CalculatorDraft {
         }
         for (var list : List.of(hand, flowers, norths, dora, ura)) {
             if (list.remove(Integer.valueOf(tile))) {
+                if (winningFlower != null && tile == winningFlower) winningFlower = null;
                 available.add(tile);
                 if (ura.size() > dora.size()) available.add(ura.removeLast());
                 return;

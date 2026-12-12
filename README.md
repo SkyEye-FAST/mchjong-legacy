@@ -89,6 +89,11 @@ to see every player's tiles and scores. Press Space to play or pause, use the
 left and right arrows to step through the hand, or click the timeline to jump.
 Use `[` and `]` to switch hands. Escape returns to the list.
 
+At the last step, select **Open in Calculator** to inspect a winning hand
+under its recorded rules. If several players won, click the seat name to
+cycle through their hands. Edits apply only to the selected calculation.
+Press Escape to return to the same replay step.
+
 The server saves completed hands under `data/mchjong/replays` in the world
 directory. Each participant can open their own 200 most recent matches.
 Hands still in play never appear in the archive.

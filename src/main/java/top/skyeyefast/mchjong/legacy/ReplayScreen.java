@@ -8,6 +8,8 @@ import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.util.text.TextComponentTranslation;
 import org.lwjgl.input.Keyboard;
+import top.skyeyefast.mchjong.engine.CalculatorImports;
+import top.skyeyefast.mchjong.engine.CalculatorInput;
 import top.skyeyefast.mchjong.engine.ReplayCodec;
 import top.skyeyefast.mchjong.engine.ReplayMatch;
 
@@ -20,6 +22,8 @@ final class ReplayScreen extends GuiScreen {
     private int ticks;
     private boolean playing;
     private GuiButton play;
+    private GuiButton calculate;
+    private List<CalculatorInput> wins;
 
     private ReplayScreen(ReplayMatch match, ReplayListScreen parent) {
         this.match = match;
@@ -52,6 +56,9 @@ final class ReplayScreen extends GuiScreen {
         addButton(new GuiButton(3, x + 143, y, 30, 20, ">"));
         addButton(new GuiButton(4, x + 176, y, 34, 20, ">>"));
         addButton(new GuiButton(5, x + 218, y, 80, 20, I18n.format("gui.done")));
+        String label = I18n.format("calculator.mchjong.open");
+        int size = fontRenderer.getStringWidth(label) + 14;
+        calculate = addButton(new GuiButton(6, width - 12 - size, 2, size, 20, label));
         refresh();
     }
 
@@ -61,6 +68,9 @@ final class ReplayScreen extends GuiScreen {
         buttonList.get(1).enabled = step > 0;
         buttonList.get(3).enabled = step + 1 < frames.size();
         buttonList.get(4).enabled = hand + 1 < match.handCount();
+        boolean last = step == frames.size() - 1;
+        if (last && wins == null) wins = CalculatorImports.fromReplay(match, hand);
+        calculate.visible = last && !wins.isEmpty();
     }
 
     private void move(int action) {
@@ -71,6 +81,7 @@ final class ReplayScreen extends GuiScreen {
                 int next = hand + (action == 0 ? -1 : 1);
                 if (next >= 0 && next < match.handCount()) {
                     frames = ReplayFrame.timeline(match, next);
+                    wins = null;
                     hand = next;
                     step = 0;
                 }
@@ -82,6 +93,7 @@ final class ReplayScreen extends GuiScreen {
             }
             case 3 -> step = Math.min(frames.size() - 1, step + 1);
             case 5 -> mc.displayGuiScreen(parent);
+            case 6 -> mc.displayGuiScreen(new CalculatorScreen(this, wins));
         }
         refresh();
     }
@@ -121,7 +133,8 @@ final class ReplayScreen extends GuiScreen {
         String variant = I18n.format("variant.mchjong." + match.variant().key());
         fontRenderer.drawStringWithShadow(variant + "   " + (hand + 1) + " / " + match.handCount(), 12, 9, 0xffffd476);
         String progress = I18n.format("replay.mchjong.step", step + 1, frames.size());
-        fontRenderer.drawStringWithShadow(progress, width - 12 - fontRenderer.getStringWidth(progress), 9, 0xfff9efd4);
+        if (!calculate.visible)
+            fontRenderer.drawStringWithShadow(progress, width - 12 - fontRenderer.getStringWidth(progress), 9, 0xfff9efd4);
         var players = frames.get(step).players();
         int row = (height - 68) / players.size();
         int size = Math.min(22, (row - 5) / 3);
@@ -146,7 +159,7 @@ final class ReplayScreen extends GuiScreen {
         drawRect(cursor - 2, height - 42, cursor + 2, height - 33, 0xfff9efd4);
         super.drawScreen(mouseX, mouseY, partialTicks);
         for (var button : buttonList) {
-            if (!button.isMouseOver() || button.id == 2 || button.id == 5) continue;
+            if (!button.isMouseOver() || button.id == 2 || button.id >= 5) continue;
             String direction = button.id < 2 ? "previous_" : "next_";
             String unit = button.id == 0 || button.id == 4 ? "hand" : "step";
             drawHoveringText(I18n.format("replay.mchjong." + direction + unit), mouseX, mouseY);

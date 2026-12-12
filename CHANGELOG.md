@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added a calculator shortcut for winning hands at the end of a replay.
 - Added a craftable Mahjong Calculator with waits, discard choices and
   scoring for all six variants.
 - Added free play drawers for point sticks, scoring cards and Riichi deposits.

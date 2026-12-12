@@ -9,6 +9,7 @@ import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.resources.I18n;
 import org.apache.logging.log4j.LogManager;
+import org.lwjgl.input.Keyboard;
 import top.skyeyefast.mchjong.engine.*;
 import top.skyeyefast.mchjong.legacy.CalculatorDraft.Target;
 
@@ -17,15 +18,39 @@ final class CalculatorScreen extends GuiScreen {
     private static final int IVORY = 0xfff9efd4;
     private static final int INK = 0xff35281c;
     private final List<Hit> hits = new ArrayList<>();
+    private final ReplayScreen parent;
+    private final List<CalculatorInput> wins;
+    private List<HandCalculator.Preset> presets;
+    private int winner;
     private List<String> tooltip = List.of();
     private CalculatorDraft draft;
     private CompletableFuture<CalculatorResult> result;
     private int variant, preset, page = -1;
     private int left, span, mouseX, mouseY;
 
-    static void open() { Minecraft.getMinecraft().displayGuiScreen(new CalculatorScreen()); }
+    static void open() { Minecraft.getMinecraft().displayGuiScreen(new CalculatorScreen(null, List.of())); }
 
-    private CalculatorScreen() { select(0, 0); }
+    CalculatorScreen(ReplayScreen parent, List<CalculatorInput> wins) {
+        this.parent = parent;
+        this.wins = wins;
+        if (wins.isEmpty()) select(0, 0);
+        else loadWinner(0);
+    }
+
+    private void loadWinner(int index) {
+        hits.clear();
+        winner = Math.floorMod(index, wins.size());
+        draft = CalculatorDraft.fromReplay(wins.get(winner));
+        page = -1;
+        evaluate();
+    }
+
+    @Override protected void keyTyped(char character, int key) {
+        if (key == Keyboard.KEY_ESCAPE) {
+            if (page >= 0) showPage(-1);
+            else mc.displayGuiScreen(parent);
+        }
+    }
 
     @Override public boolean doesGuiPauseGame() { return false; }
 
@@ -34,9 +59,9 @@ final class CalculatorScreen extends GuiScreen {
         var calculators = HandCalculators.all();
         variant = Math.floorMod(game, calculators.size());
         var calculator = calculators.get(variant);
-        var presets = calculator.presets();
+        presets = calculator.presets();
         preset = Math.floorMod(rules, presets.size());
-        draft = new CalculatorDraft(calculator, presets.get(preset));
+        draft = new CalculatorDraft(calculator, presets.get(preset).rules());
         page = -1;
         evaluate();
     }
@@ -63,11 +88,20 @@ final class CalculatorScreen extends GuiScreen {
         span = Math.min(width - 24, 500);
         left = (width - span) / 2;
         TableScreen.felt(width, height);
-        int half = draft.calculator.presets().size() == 1 ? span : span / 2 - 2;
-        button(left, 11, half, I18n.format("variant.mchjong." + draft.calculator.variant().key()), GOLD,
-            step -> select(variant + step, 0));
-        if (half < span) button(left + half + 4, 11, span - half - 4, I18n.format(draft.preset.translationKey()),
-            IVORY, step -> select(variant, preset + step));
+        int half = span / 2 - 2;
+        String game = I18n.format("variant.mchjong." + draft.calculator.variant().key());
+        if (wins.isEmpty()) {
+            button(left, 11, presets.size() == 1 ? span : half, game, GOLD, step -> select(variant + step, 0));
+            if (presets.size() > 1) button(left + half + 4, 11, span - half - 4,
+                I18n.format(presets.get(preset).translationKey()), IVORY, step -> select(variant, preset + step));
+        } else {
+            centered(game, left + half / 2, 16, half, GOLD);
+            String wind = wins.get(winner).situation().get("seat_wind");
+            String label = text("seat", I18n.format("wind.mchjong." + wind));
+            if (wins.size() == 1) centered(label, left + span - half / 2, 16, half, IVORY);
+            else button(left + half + 4, 11, span - half - 4, label + "   " + (winner + 1) + " / " + wins.size(),
+                IVORY, step -> loadWinner(winner + step));
+        }
         if (page >= 0) settings();
         else {
             palette();
@@ -106,7 +140,7 @@ final class CalculatorScreen extends GuiScreen {
         });
         button(controls, top + step, size, I18n.format("legacy.mchjong.situation"), IVORY, stepBy -> showPage(0));
         button(controls, top + step * 2, size, text("clear"), IVORY, stepBy -> { draft.clear(); evaluate(); });
-        button(controls, top + step * 3, size, I18n.format("gui.done"), IVORY, stepBy -> mc.displayGuiScreen(null));
+        button(controls, top + step * 3, size, I18n.format("gui.done"), IVORY, stepBy -> mc.displayGuiScreen(parent));
     }
 
     private void hand() {
@@ -119,7 +153,12 @@ final class CalculatorScreen extends GuiScreen {
         int size = Math.min(17, (span - 14 - draft.melds.size() * 4) / Math.max(1, count));
         int x = left + 5;
         for (var group : draft.melds) {
-            String label = text("target." + draft.targets.stream().filter(t -> t.meld == group.type()).findFirst().orElseThrow().key);
+            String label = text("target." + switch (group.type()) {
+                case SEQUENCE -> "sequence";
+                case TRIPLET -> "triplet";
+                case CONCEALED_QUAD -> "concealed_kong";
+                case OPEN_QUAD, ADDED_QUAD -> "open_kong";
+            });
             for (int tile : group.tiles()) x = entry(tile, x, y + 3, size, label);
             x += 4;
         }
