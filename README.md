@@ -1,0 +1,54 @@
+# MChjong Legacy
+
+Play mahjong in Minecraft 1.12.2 with [Cleanroom](https://github.com/CleanroomMC/Cleanroom)
+and Java 25. Install the same MChjong Legacy JAR on the server and every client.
+The mod ID is `mchjong`. The JAR includes the rules engine from
+[MChjong](https://github.com/SkyEye-FAST/mchjong).
+
+## Start a match
+
+Craft an automatic mahjong table in a crafting table. Each row below corresponds
+to one row of the crafting grid. Planks, iron ingots and redstone dust accept
+Forge ore dictionary equivalents.
+
+| Left | Middle | Right |
+| --- | --- | --- |
+| Green wool | Green wool | Green wool |
+| Wooden planks | Dispenser | Wooden planks |
+| Iron ingot | Redstone dust | Iron ingot |
+
+Place the table and right-click it to join. The first player hosts the room and
+chooses Riichi mahjong, MCR, Sichuan mahjong, Taiwanese mahjong, Hong Kong
+mahjong or Zung Jung mahjong. The table supplies the tiles. Invite other players
+to join before using **Fill Empty Seats** to add computer players. The host
+selects **Assign Seats**, then every human player selects **Ready**.
+
+Select a tile in your hand to discard it. Other legal actions appear above the
+hand. Use the arrow to see further choices when they do not fit. Close the
+screen to step away and right-click the same table to return. An unattended
+match pauses and eventually expires. Breaking the table removes the match.
+
+## Optional mods
+
+- JEI or Had Enough Items shows the table recipe and instructions.
+- With Patchouli, craft a Mahjong Table Guide from a book and green wool.
+- The One Probe displays the variant and occupied seat count.
+- With Touhou Little Maid, have a maid you own sit within four blocks of the
+  table. Select **Invite Maid** in the lobby before assigning seats. The
+  nearest eligible maid takes an empty seat. Choose the variant first because
+  switching variants releases companion seats.
+
+This edition focuses on automatic tables and the six built-in variants. It
+does not include manual tables, separate equipment inventories, free play,
+replay browsing, or the modern loaders' workshop and tutorial integrations.
+
+## Build
+
+Use JDK 25 and run `./gradlew build` or `gradlew.bat build` on Windows.
+Install the JAR in `build/libs` without the `-mcp` suffix. The MCP artifact
+uses development names. Run `./gradlew runClient` for a development client or
+`./gradlew runClient -PwithHei` to include Had Enough Items.
+
+The Minecraft suffix in `engine_version` identifies the upstream publication.
+Its rules and private runtime are independent of Minecraft. The Cleanroom
+adapter uses the Minecraft 1.12.2 APIs and resource format.
