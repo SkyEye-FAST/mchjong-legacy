@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed replay loading for matches with large award definitions.
 - Added individual bot placement, Riichi bot difficulty controls and host
   controls to transfer ownership or remove a player from the lobby.
 - Added equipment hints to JEI, Had Enough Items and The One Probe.
