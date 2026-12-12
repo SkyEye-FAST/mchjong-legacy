@@ -1,0 +1,50 @@
+plugins {
+    id 'java'
+    id 'com.cleanroommc.cleanroomgradle'
+}
+
+group = 'top.skyeyefast.mchjong'
+version = mod_version
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+
+repositories {
+    mavenCentral()
+    maven {
+        url = 'https://api.modrinth.com/maven'
+        content { includeGroup 'maven.modrinth' }
+    }
+    maven {
+        url = 'https://maven.cleanroommc.com'
+        content { includeGroup 'mezz' }
+    }
+}
+
+configurations {
+    engine
+    implementation.extendsFrom engine
+}
+
+dependencies {
+    implementation cleanroom.userdev(cleanroom_version)
+    engine "top.skyeyefast:mchjong-engine:${engine_version}"
+    compileOnly "mezz:jei:${hei_version}:dev"
+    compileOnly "maven.modrinth:the-one-probe:${probe_version}"
+    if (providers.gradleProperty('withHei').isPresent()) {
+        runtimeOnly "mezz:jei:${hei_version}:dev"
+    }
+}
+
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+tasks.withType(JavaExec).configureEach { systemProperty 'foundation.loadsall', 'true' }
+
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('mcmod.info') { expand version: project.version }
+}
+
+jar {
+    from('LICENSE', 'NOTICE.md')
+    from({ configurations.engine.collect { zipTree(it) } }) {
+        exclude 'META-INF/MANIFEST.MF', 'LICENSE', 'NOTICE.md'
+    }
+}

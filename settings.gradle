@@ -1,0 +1,12 @@
+pluginManagement {
+    repositories {
+        maven { url = 'https://maven.cleanroommc.com' }
+        gradlePluginPortal()
+    }
+}
+
+plugins {
+    id 'com.cleanroommc.cleanroomgradle.settings' version "${cleanroom_gradle_version}"
+}
+
+rootProject.name = 'mchjong-legacy'
