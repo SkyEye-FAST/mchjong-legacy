@@ -31,7 +31,7 @@ public final class TableContainer extends Container {
             var session = table.session();
             if (revision == session.revision()) return;
             revision = session.revision();
-            TableNetwork.send(server, windowId, TableView.of(session, player.getUniqueID()));
+            TableNetwork.send(server, windowId, table.snapshot(player.getUniqueID()));
         }
     }
 

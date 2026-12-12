@@ -9,7 +9,8 @@ import top.skyeyefast.mchjong.engine.*;
 /** Only the intended recipient's legal choices and visible tiles cross the network. */
 record TableView(UUID incarnation, long roomDecision, String variant, int viewer, int host, boolean gathering,
                  List<Member> members, List<Option> controls, boolean invite, long vote, boolean finished, boolean settlement,
-                 boolean standings, Game game, String profile, FreePlayView freePlay, boolean paused) {
+                 boolean standings, Game game, String profile, FreePlayView freePlay, boolean paused,
+                 PaymentDrawers.View drawers) {
     record Member(String name, boolean bot, boolean ready, boolean seated, int wind, String difficulty) {}
     record Option(int index, String name, List<Integer> arguments) {}
     record Seat(long points, List<Integer> publicTiles, List<Integer> river) {}
@@ -20,7 +21,7 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
                 int dealer, List<Integer> winners, List<Long> deltas,
                 List<Integer> indicators, List<Seat> seats, List<Integer> hand, List<Action> actions) {}
 
-    static TableView of(TableSession session, UUID actor) {
+    static TableView of(TableSession session, UUID actor, PaymentDrawers.View drawers) {
         var room = session.roomView(actor);
         var members = new ArrayList<Member>();
         var controls = new ArrayList<Option>();
@@ -45,7 +46,7 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
             room.settlement() != null, room.settlement() != null && room.settlement().standings(),
             room.lobby() || free != null ? null : project(session, actor, room.viewerSeat()),
             free == null ? null : free.profile().id(), free == null || room.lobby() ? null : free.view(actor).table(),
-            room.paused());
+            room.paused(), drawers);
     }
 
     static Seat seat(long points, List<Meld> melds, List<Integer> extras, List<Integer> river) {

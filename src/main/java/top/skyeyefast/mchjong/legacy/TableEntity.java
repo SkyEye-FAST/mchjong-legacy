@@ -21,6 +21,7 @@ public final class TableEntity extends TileEntity implements ITickable {
     private static final WorldPolicy POLICY = new WorldPolicy(false, false, false, 0, true, true,
         Loader.isModLoaded("touhou_little_maid"), false, null);
     private TableSession session;
+    private PaymentDrawers drawers;
     private long retryArchive;
     final ItemStackHandler equipment = new ItemStackHandler(4) {
         @Override public int getSlotLimit(int slot) { return 1; }
@@ -43,6 +44,16 @@ public final class TableEntity extends TileEntity implements ITickable {
     }
 
     public TableSession session() { return session; }
+
+    TableView snapshot(UUID actor) {
+        return TableView.of(session, actor, drawers == null ? null : drawers.view());
+    }
+
+    private void syncDrawers() {
+        if (session instanceof FreePlaySession free && !free.lobby()) {
+            if (drawers == null) drawers = new PaymentDrawers(free, new int[0]);
+        } else drawers = null;
+    }
 
     boolean join(EntityPlayer player) {
         if (session == null) {
@@ -91,6 +102,7 @@ public final class TableEntity extends TileEntity implements ITickable {
         }
         var before = session.seatingStage();
         session.tick();
+        syncDrawers();
         if (before == RoomSeating.Stage.DRAWING && session.seatingStage() == RoomSeating.Stage.POSITIONING)
             synchronizeSeats();
         if (session.revision() != previous) markDirty();
@@ -179,6 +191,14 @@ public final class TableEntity extends TileEntity implements ITickable {
                 if (!free.act(actor, id, request.incarnation, token, new FreePlayAction(actions[index], request.arguments)))
                     return;
             }
+            case PAYMENT -> {
+                if (!(session instanceof FreePlaySession free) || drawers == null || free.lobby()
+                        || request.arguments.size() != 2) return;
+                var view = free.view(actor);
+                if (view.paused() || view.table().dealWaitTicks() != 0 || view.table().proposal() != null) return;
+                if (!drawers.transfer(free, free.viewerSeat(actor), token, index,
+                        request.arguments.get(0), request.arguments.get(1))) return;
+            }
             case PLAY -> {
                 if (session.lobby() || session instanceof FreePlaySession) return;
                 if (session instanceof RiichiSession riichi) {
@@ -193,6 +213,7 @@ public final class TableEntity extends TileEntity implements ITickable {
             }
             case AGREE, DECLINE -> session.answerExit(actor, token, request.kind == TableNetwork.Kind.AGREE);
         }
+        syncDrawers();
         markDirty();
     }
 
@@ -200,6 +221,7 @@ public final class TableEntity extends TileEntity implements ITickable {
     public NBTTagCompound writeToNBT(NBTTagCompound tag) {
         super.writeToNBT(tag);
         tag.setTag("Equipment", equipment.serializeNBT());
+        if (drawers != null) tag.setIntArray("Drawers", drawers.save());
         if (session != null) {
             tag.setByteArray("Session", TableSessionCodec.save(session).getBytes(StandardCharsets.UTF_8));
         }
@@ -213,6 +235,8 @@ public final class TableEntity extends TileEntity implements ITickable {
         session = tag.hasKey("Session", 7)
             ? TableSessionCodec.restore(new String(tag.getByteArray("Session"), StandardCharsets.UTF_8)) : null;
         if (session != null) session.configureWorld(POLICY);
+        drawers = session instanceof FreePlaySession free && !free.lobby()
+            ? new PaymentDrawers(free, tag.getIntArray("Drawers")) : null;
     }
 
     // Chunk tracking must never send the private session, even to seated players.

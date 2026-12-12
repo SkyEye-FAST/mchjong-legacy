@@ -25,12 +25,17 @@ final class FreePlayPanel extends Gui {
     private int page;
     private int handPage;
     private boolean showWall;
+    private boolean showDrawers;
+    private final DrawerPanel drawers;
     private boolean sorted = true;
     private boolean active;
 
     private record Control(String title, Runnable run) {}
 
-    FreePlayPanel(TableScreen screen) { this.screen = screen; }
+    FreePlayPanel(TableScreen screen) {
+        this.screen = screen;
+        drawers = new DrawerPanel(screen);
+    }
 
     static String profileName(FreePlayProfile profile) {
         String name = I18n.format("variant.mchjong." + profile.variant().key());
@@ -56,6 +61,12 @@ final class FreePlayPanel extends Gui {
 
     void draw(TableView view) {
         var next = view.freePlay();
+        if (!view.incarnation().equals(incarnation) || view.vote() != 0 || view.paused()
+                || next.proposal() != null || view.drawers() == null) showDrawers = false;
+        if (showDrawers) {
+            drawers.draw(view, () -> showDrawers = false);
+            return;
+        }
         if (!view.incarnation().equals(incarnation) || table.sequence() != next.sequence()) {
             if (!view.incarnation().equals(incarnation) || !next.opened()) {
                 showWall = false;
@@ -72,7 +83,7 @@ final class FreePlayPanel extends Gui {
         int width = screen.width, height = screen.height;
         var markers = table.markers();
         int left = (int) table.wall().stream().filter(id -> id != Tile.ABSENT).count();
-        int x = width / 2 - 62;
+        int x = Math.max(110, width / 2 - 62);
         tile(Tile.id(Tile.EAST + markers.roundWind(), 0, false), x, 9, 11);
         font.drawStringWithShadow("×" + markers.repeatCount() + "   " + I18n.format("replay.mchjong.wall") + " " + left,
             x + 15, 13, GOLD);
@@ -82,6 +93,8 @@ final class FreePlayPanel extends Gui {
         }
 
         active = view.vote() == 0 && !view.paused() && table.proposal() == null && table.dealWaitTicks() == 0;
+        if (active && view.drawers() != null)
+            screen.button(12, 9, 94, I18n.format("legacy.mchjong.drawers"), IVORY, () -> showDrawers = true);
         int handSize = Math.min(24, (width - 26) / Math.max(14, Math.min(24, self.handCount())));
         int handY = height - 10 - handSize * 3 / 2;
         int actionY = handY - 49;

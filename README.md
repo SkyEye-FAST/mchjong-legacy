@@ -58,6 +58,13 @@ other actions, including revealing your hand and flipping a wall tile.
 Undoing the last move and collecting the tiles require agreement from the
 other seated players.
 
+Open **Scoring Drawers** to pay another seat. Select a denomination, adjust
+the quantity and choose **Pay** beside the recipient. Riichi tables also
+accept 1,000-point sticks in the centre. Any seated player can collect
+them one at a time. Other presets use scoring cards and display the change
+from the initial 500 points. The table supplies the kit for the match.
+Balances survive a world reload and reset when the match ends.
+
 ## Review completed hands
 
 Close the table screen and enter `/mchjong replays` in chat. Select a match
