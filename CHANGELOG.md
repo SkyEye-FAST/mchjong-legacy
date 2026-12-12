@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Arranged scored tables around the viewer, with each hand and discard pool
+  facing its owner, a central turn indicator and a close-up of the active tile.
+  Hover over a discard to enlarge its row.
+
 - Added player and replay ID search, variant and status filters, date sorting
   and final standings to the replay browser.
 

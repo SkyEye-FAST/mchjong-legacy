@@ -26,6 +26,7 @@ final class SeatTiles {
         }
         int h = size * 3 / 2;
         int w = Math.min(hasStack ? h / 2 : size, 2 * (space - gap * Math.max(0, groups - 1)) / Math.max(1, halves));
+        if (!reveal) x += (space - w * halves / 2 - gap * Math.max(0, groups - 1)) / 2;
         int top = y + h - w * 3 / 2;
         if (!hand.isEmpty()) {
             TableScreen.line(hand, x, top, space, w);
@@ -42,7 +43,7 @@ final class SeatTiles {
     }
 
     // In three-player games the seat across from the viewer is vacant.
-    private static int side(int seat, int viewer, int players) {
+    static int side(int seat, int viewer, int players) {
         int relative = Math.floorMod(seat - Math.max(viewer, 0), players);
         return players == 3 && relative == 2 ? 3 : relative;
     }
@@ -70,10 +71,10 @@ final class SeatTiles {
         return x;
     }
 
-    static void river(TableView.Seat seat, int x, int y, int space, int size, int focus) {
+    static void river(TableView.Seat seat, int x, int y, int space, int size) {
         int halves = seat.river().size() * 2 + (seat.sideways() == Tile.ABSENT ? 0 : 1);
         int w = Math.min(size, space * 2 / Math.max(1, halves));
-        for (int id : seat.river()) x += tile(id, x, y, w, id == seat.sideways(), id == focus);
+        for (int id : seat.river()) x += tile(id, x, y, w, id == seat.sideways(), false);
     }
 
     static int tile(int id, int x, int y, int w, boolean sideways, boolean highlight) {

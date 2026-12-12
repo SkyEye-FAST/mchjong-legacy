@@ -44,7 +44,8 @@ also offers both Sichuan mahjong and Taiwanese mahjong presets, and Hong
 Kong mahjong with or without flower tiles. MCR and Zung Jung mahjong each
 use one fixed rule set.
 
-Click a tile to discard it, or use the left and right arrows to select a legal
+Your seat is at the bottom of the table. Hover over a discard to enlarge
+its row. Click a tile in your hand to discard it, or use the left and right arrows to select a legal
 discard and press Enter. Press X to pass when available. Escape clears the
 selection first. Other legal actions appear above the
 hand. Use the arrow to see further choices when they do not fit. Close the

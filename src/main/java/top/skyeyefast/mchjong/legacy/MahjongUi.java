@@ -82,6 +82,12 @@ final class MahjongUi extends Gui {
         rim(FRAME, x, y, w, h, 96, 5);
     }
 
+    static void tileBack(int x, int y, int w, int h) {
+        surface(JADE, x, y, w, h, -1);
+        drawRect(x, y, x + w, y + 1, 0x55ffffff);
+        drawRect(x, y + h - 1, x + w, y + h, 0x55001816);
+    }
+
     static void groove(int x, int y, int w, int h, boolean own, boolean hover) {
         surface(own ? LACQUER : FELT, x, y, w, h, own ? 0xff8a7c7c : 0xffbcbcbc);
         rim(GROOVE, x, y, w, h, 32, 3);

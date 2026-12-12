@@ -301,42 +301,17 @@ public final class TableScreen extends GuiContainer {
         if (!view.finished() && view.vote() == 0) exitButton();
         String status = view.settlement() ? I18n.format(view.standings() ? "ui.mchjong.result_page.2" : "settings.mchjong.info.results")
             : I18n.format("legacy.mchjong.progress", game.handNumber(), game.remaining());
-        drawCenteredString(fontRenderer, status, width / 2, 14, IVORY);
+        centered(status, width / 2 + 12, 14, width - 208, IVORY);
+        if (view.settlement()) {
+            results(game);
+            actions(game, height - 31);
+            return;
+        }
         var hand = game.seats().get(view.viewer()).hand();
         int tileWidth = Math.min(26, (width - 30) / Math.max(14, hand.size()));
         int handY = height - tileWidth * 3 / 2 - 12;
-        int actionY = view.settlement() ? height - 31 : handY - 26;
-        int row = (actionY - 34) / game.seats().size();
-        int small = Math.min(18, (row - 7) / 3);
-        for (int i = 0; i < game.seats().size(); i++) {
-            var seat = game.seats().get(i);
-            int y = 32 + i * row;
-            if (view.settlement()) plaque(12, y, width - 24, row - 3, i == view.viewer());
-            else groove(12, y, width - 24, row - 2, i == view.viewer(), false);
-            int color = (view.settlement() ? game.winners().contains(i) : i == game.turn()) ? GOLD : IVORY;
-            String title = view.members().get(i).seated() ? name(i) : "(" + name(i) + ")";
-            fontRenderer.drawStringWithShadow(fontRenderer.trimStringToWidth(title, 68), 16, y + 4, color);
-            if (i == game.dealer()) tile(Tile.id(Tile.EAST, 0, false), 84, y + 2, 10);
-            String points = Long.toString(seat.points());
-            if (view.settlement() && !view.standings() && i < game.deltas().size()) {
-                long delta = game.deltas().get(i);
-                points += "  " + (delta > 0 ? "+" : "") + delta;
-            }
-            fontRenderer.drawStringWithShadow(points, 16, y + 16, color);
-            if (view.settlement()) {
-                if (game.winners().contains(i)) label("action.mchjong.win", 100, y + 9, GOLD);
-                SeatTiles.draw(seat, i, view.viewer(), game.seats().size(), view.variant(),
-                    136, y + 4, width - 154, Math.min(23, (row - 10) * 2 / 3), true);
-                continue;
-            }
-            SeatTiles.draw(seat, i, view.viewer(), game.seats().size(), view.variant(),
-                99, y + 2, width - 116, small, false);
-            SeatTiles.river(seat, 99, y + 3 + small * 3 / 2, width - 116, small, game.focus());
-        }
-        if (view.settlement()) {
-            actions(game, actionY);
-            return;
-        }
+        int actionY = handY - 26;
+        TableBoard.draw(this, view, actionY, mouseX, mouseY);
         int handX = (width - tileWidth * hand.size()) / 2;
         for (int i = 0; i < hand.size(); i++) {
             int id = hand.get(i);
@@ -348,7 +323,7 @@ public final class TableScreen extends GuiContainer {
             if (selected) drawRect(x - 1, handY - 5, x + tileWidth, handY + tileWidth * 3 / 2 - 3, GOLD);
             tile(id, x, selected ? handY - 4 : hover ? handY - 3 : handY, tileWidth);
         }
-        if (game.seconds() >= 0) fontRenderer.drawStringWithShadow(game.seconds() + "s", width - 112, 14, GOLD);
+        if (game.seconds() >= 0) centered(game.seconds() + "s", width - 52, actionY - 16, 64, GOLD);
         if (game.handling() != null && game.handling().diceOne() > 0 && hand.size() < 13
                 && game.indicators().isEmpty() && game.focus() < 0) {
             var dice = game.handling();
@@ -360,9 +335,31 @@ public final class TableScreen extends GuiContainer {
                 drawModalRectWithCustomSizedTexture(x, actionY + 2, 0, 0, 14, 14, 14, 14);
                 x += 16;
             }
-        } else if (game.focus() >= 0) tile(game.focus(), 13, actionY, 13);
-        else line(game.indicators(), 13, actionY, 52, 12);
+        } else line(game.indicators(), 13, actionY, 52, 12);
         actions(game, actionY);
+    }
+
+    private void results(TableView.Game game) {
+        int row = (height - 65) / game.seats().size();
+        for (int i = 0; i < game.seats().size(); i++) {
+            var seat = game.seats().get(i);
+            int y = 32 + i * row;
+            plaque(12, y, width - 24, row - 3, i == view.viewer());
+            boolean winner = game.winners().contains(i);
+            int color = winner ? GOLD : IVORY;
+            String title = view.members().get(i).seated() ? name(i) : "(" + name(i) + ")";
+            centered(title, 55, y + 6, 72, color);
+            if (i == game.dealer()) tile(Tile.id(Tile.EAST, 0, false), 95, y + 4, 10);
+            String points = Long.toString(seat.points());
+            if (!view.standings() && i < game.deltas().size()) {
+                long delta = game.deltas().get(i);
+                points += "  " + (delta > 0 ? "+" : "") + delta;
+            }
+            centered(points, 55, y + 20, 76, color);
+            if (winner) centered(I18n.format("action.mchjong.win"), 114, y + 20, 37, GOLD);
+            SeatTiles.draw(seat, i, view.viewer(), game.seats().size(), view.variant(),
+                136, y + 4, width - 154, Math.min(23, (row - 10) * 2 / 3), true);
+        }
     }
 
     private void actions(TableView.Game game, int y) {
@@ -432,8 +429,11 @@ public final class TableScreen extends GuiContainer {
         if (w < 3) return;
         int h = w * 3 / 2;
         drawRect(x, y + 1, x + w - 1, y + h, 0xffa48e67);
-        drawRect(x, y, x + w - 1, y + h - 2, id < 0 ? 0xff398475 : IVORY);
-        if (id < 0) return;
+        if (id < 0) {
+            tileBack(x, y, w - 1, h - 2);
+            return;
+        }
+        drawRect(x, y, x + w - 1, y + h - 2, IVORY);
         String face = Tile.isFlower(id) ? (id - 135) + "q" : Tile.notation(Tile.kind(id));
         if (Tile.red(id)) face = "0" + face.charAt(1);
         GlStateManager.color(1, 1, 1, 1);

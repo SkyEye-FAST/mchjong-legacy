@@ -148,7 +148,7 @@ final class ReplayScreen extends GuiScreen {
             fontRenderer.drawStringWithShadow(Long.toString(seat.points()), 15, y + 18, 0xffffd476);
             int space = width - 105;
             SeatTiles.draw(seat, i, -1, players.size(), match.variant().key(), 90, y + 2, space, size, true);
-            SeatTiles.river(seat, 90, y + 3 + size * 3 / 2, space, size, -1);
+            SeatTiles.river(seat, 90, y + 3 + size * 3 / 2, space, size);
         }
         int cursor = 12 + (width - 24) * step / Math.max(1, frames.size() - 1);
         drawRect(12, height - 39, width - 12, height - 36, 0xff66877c);
