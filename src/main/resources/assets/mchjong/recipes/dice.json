@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    { "item": "minecraft:bone" },
+    { "item": "minecraft:dye", "data": 0 }
+  ],
+  "result": { "item": "mchjong:dice", "count": 3 }
+}

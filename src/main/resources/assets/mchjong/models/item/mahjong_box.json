@@ -1,0 +1,15 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": { "box": "mchjong:furniture/mahjong_box", "particle": "#box" },
+  "elements": [{
+    "from": [0, 3, 2], "to": [16, 13, 14],
+    "faces": {
+      "up": { "texture": "#box", "uv": [0, 0, 8, 8] },
+      "down": { "texture": "#box", "uv": [8, 0, 16, 8] },
+      "north": { "texture": "#box", "uv": [0, 8, 8, 13] },
+      "south": { "texture": "#box", "uv": [0, 8, 8, 13] },
+      "east": { "texture": "#box", "uv": [8, 8, 14, 13] },
+      "west": { "texture": "#box", "uv": [8, 8, 14, 13] }
+    }
+  }]
+}

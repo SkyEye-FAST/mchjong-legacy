@@ -17,6 +17,8 @@ import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
 
 public final class TableNetwork implements IGuiHandler {
+    static final int PLAY_TABLE = 0;
+    static final int EQUIPMENT = 1;
     private static final SimpleNetworkWrapper CHANNEL = NetworkRegistry.INSTANCE.newSimpleChannel(MchjongLegacy.ID);
     private static final Gson JSON = new Gson();
 
@@ -37,16 +39,22 @@ public final class TableNetwork implements IGuiHandler {
 
     @Override
     public Object getServerGuiElement(int id, EntityPlayer player, World world, int x, int y, int z) {
-        if (world.getTileEntity(new BlockPos(x, y, z)) instanceof TableEntity table && table.session() != null
-                && table.session().viewerSeat(player.getUniqueID()) >= 0) return new TableContainer(table, player);
+        if (!(world.getTileEntity(new BlockPos(x, y, z)) instanceof TableEntity table)) return null;
+        if (id == EQUIPMENT && table.canEquip()) return new EquipmentContainer(table, player);
+        if (id == PLAY_TABLE && table.session() != null && table.session().viewerSeat(player.getUniqueID()) >= 0)
+            return new TableContainer(table, player);
         return null;
     }
 
     @Override
     @SideOnly(Side.CLIENT)
     public Object getClientGuiElement(int id, EntityPlayer player, World world, int x, int y, int z) {
-        return world.getTileEntity(new BlockPos(x, y, z)) instanceof TableEntity table
-            ? new TableScreen(new TableContainer(table, player)) : null;
+        if (!(world.getTileEntity(new BlockPos(x, y, z)) instanceof TableEntity table)) return null;
+        return switch (id) {
+            case EQUIPMENT -> new EquipmentScreen(new EquipmentContainer(table, player));
+            case PLAY_TABLE -> new TableScreen(new TableContainer(table, player));
+            default -> null;
+        };
     }
 
     static void send(EntityPlayerMP player, int window, TableView view) {

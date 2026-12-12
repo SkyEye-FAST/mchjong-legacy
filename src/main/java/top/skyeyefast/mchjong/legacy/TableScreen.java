@@ -34,6 +34,9 @@ public final class TableScreen extends GuiContainer {
 
     @SubscribeEvent
     public static void registerModels(ModelRegistryEvent event) {
+        for (var item : new Item[] { MchjongLegacy.BOX, MchjongLegacy.DICE }) {
+            ModelLoader.setCustomModelResourceLocation(item, 0, new ModelResourceLocation(item.getRegistryName(), "inventory"));
+        }
         for (var block : new TableBlock[] { MchjongLegacy.AUTOMATIC, MchjongLegacy.MANUAL }) {
             ModelLoader.setCustomModelResourceLocation(Item.getItemFromBlock(block), 0,
                 new ModelResourceLocation(block.getRegistryName(), "inventory"));

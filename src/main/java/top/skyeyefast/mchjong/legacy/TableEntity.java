@@ -5,12 +5,14 @@ import java.security.SecureRandom;
 import java.util.HashMap;
 import java.util.UUID;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.ITickable;
 import net.minecraft.util.text.TextComponentTranslation;
 import net.minecraft.world.WorldServer;
 import net.minecraftforge.fml.common.Loader;
+import net.minecraftforge.items.ItemStackHandler;
 import top.skyeyefast.mchjong.engine.*;
 import top.skyeyefast.mchjong.legacy.compat.MaidSeats;
 
@@ -19,11 +21,31 @@ public final class TableEntity extends TileEntity implements ITickable {
     private static final WorldPolicy POLICY = new WorldPolicy(false, false, false, 0, false, true,
         Loader.isModLoaded("touhou_little_maid"), false, null);
     private TableSession session;
+    final ItemStackHandler equipment = new ItemStackHandler(4) {
+        @Override public int getSlotLimit(int slot) { return 1; }
+        @Override public boolean isItemValid(int slot, ItemStack stack) {
+            return stack.getItem() == (slot == 0 ? MchjongLegacy.BOX : MchjongLegacy.DICE);
+        }
+        @Override protected void onContentsChanged(int slot) {
+            if (world != null && !world.isRemote) markDirty();
+        }
+    };
+
+    boolean canEquip() { return getBlockType() == MchjongLegacy.MANUAL && session == null; }
+
+    boolean hasSupplies(int dice) {
+        if (equipment.getStackInSlot(0).getItem() != MchjongLegacy.BOX) return false;
+        for (int slot = 1; slot < equipment.getSlots(); slot++) {
+            if (equipment.getStackInSlot(slot).getItem() == MchjongLegacy.DICE) dice--;
+        }
+        return dice <= 0;
+    }
 
     public TableSession session() { return session; }
 
     boolean join(EntityPlayer player) {
         if (session == null) {
+            if (getBlockType() == MchjongLegacy.MANUAL && !hasSupplies(2)) return false;
             session = VariantDefinitions.createDefaultSession(UUID.randomUUID(), RANDOM.nextLong());
             session.configureWorld(POLICY);
             session.configureEquipment(getBlockType() == MchjongLegacy.MANUAL, session.requiredTiles());
@@ -107,6 +129,12 @@ public final class TableEntity extends TileEntity implements ITickable {
                 if (index < 0 || index >= variants.size()) return;
                 var replacement = session.selectVariant(actor, request.incarnation, token, variants.get(index));
                 if (replacement == null) return;
+                if (session.manual() && !hasSupplies(replacement.diceCount())) {
+                    var player = world.getPlayerEntityByUUID(actor);
+                    if (player != null) player.sendStatusMessage(new TextComponentTranslation("legacy.mchjong.need_dice",
+                        replacement.diceCount()), false);
+                    return;
+                }
                 replacement.configureEquipment(session.manual(), replacement.requiredTiles());
                 session = replacement;
                 synchronizeSeats();
@@ -139,6 +167,7 @@ public final class TableEntity extends TileEntity implements ITickable {
     @Override
     public NBTTagCompound writeToNBT(NBTTagCompound tag) {
         super.writeToNBT(tag);
+        tag.setTag("Equipment", equipment.serializeNBT());
         if (session != null) {
             tag.setByteArray("Session", TableSessionCodec.save(session).getBytes(StandardCharsets.UTF_8));
         }
@@ -148,6 +177,7 @@ public final class TableEntity extends TileEntity implements ITickable {
     @Override
     public void readFromNBT(NBTTagCompound tag) {
         super.readFromNBT(tag);
+        if (tag.hasKey("Equipment", 10)) equipment.deserializeNBT(tag.getCompoundTag("Equipment"));
         session = tag.hasKey("Session", 7)
             ? TableSessionCodec.restore(new String(tag.getByteArray("Session"), StandardCharsets.UTF_8)) : null;
         if (session != null) session.configureWorld(POLICY);

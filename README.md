@@ -17,11 +17,22 @@ Forge ore dictionary equivalents.
 | Wooden planks | Dispenser | Wooden planks |
 | Iron ingot | Redstone dust | Iron ingot |
 
-Place the table and right-click it to join. The first player hosts the room and
+For a manual table, put three green wool blocks above three planks and add a
+plank in each bottom corner. Craft a mahjong box with three planks across the
+top and bottom and a chest between two bone blocks in the middle. Combine a
+bone and an ink sac to make three dice.
+
+Right-click the manual table to insert the box and at least two dice. Taiwanese
+mahjong requires three dice. Sneak and right-click an idle table with an empty
+hand to change the equipment. An automatic table comes fully equipped.
+
+Right-click the equipped table to join. The first player hosts the room and
 chooses Riichi mahjong, MCR, Sichuan mahjong, Taiwanese mahjong, Hong Kong
 mahjong or Zung Jung mahjong. The table supplies the tiles. Invite other players
 to join before using **Fill Empty Seats** to add computer players. The host
-selects **Assign Seats**, then every human player selects **Ready**.
+selects **Assign Seats**. On a manual table, draw a wind when prompted.
+Every human player selects **Ready**. Follow the prompts to roll the dice,
+deal and draw on a manual table.
 
 Select a tile in your hand to discard it. Other legal actions appear above the
 hand. Use the arrow to see further choices when they do not fit. Close the
@@ -38,9 +49,8 @@ match pauses and eventually expires. Breaking the table removes the match.
   nearest eligible maid takes an empty seat. Choose the variant first because
   switching variants releases companion seats.
 
-This edition focuses on automatic tables and the six built-in variants. It
-does not include manual tables, separate equipment inventories, free play,
-replay browsing, or the modern loaders' workshop and tutorial integrations.
+This edition does not include free play, replay browsing, or the modern
+loaders' workshop and tutorial integrations.
 
 ## Build
 

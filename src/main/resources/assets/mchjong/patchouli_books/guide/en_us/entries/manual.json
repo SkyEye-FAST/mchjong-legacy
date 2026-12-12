@@ -1,0 +1,20 @@
+{
+  "name": "Mahjong Table",
+  "icon": "mchjong:mahjong_table",
+  "category": "mchjong:table",
+  "pages": [
+    {
+      "type": "crafting",
+      "recipe": "mchjong:mahjong_table"
+    },
+    {
+      "type": "crafting",
+      "recipe": "mchjong:mahjong_box",
+      "recipe2": "mchjong:dice"
+    },
+    {
+      "type": "text",
+      "text": "Right-click the table to insert a mahjong box and two dice. Use three dice for Taiwanese mahjong. Sneak and right-click the idle table with an empty hand to change its equipment. Join the table, draw a wind and select Ready. Follow the prompts to roll, deal and draw."
+    }
+  ]
+}

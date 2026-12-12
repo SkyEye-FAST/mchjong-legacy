@@ -1,0 +1,20 @@
+{
+  "name": "麻將桌",
+  "icon": "mchjong:mahjong_table",
+  "category": "mchjong:table",
+  "pages": [
+    {
+      "type": "crafting",
+      "recipe": "mchjong:mahjong_table"
+    },
+    {
+      "type": "crafting",
+      "recipe": "mchjong:mahjong_box",
+      "recipe2": "mchjong:dice"
+    },
+    {
+      "type": "text",
+      "text": "右鍵點擊麻將桌，放入麻將盒和兩顆骰子。台灣麻將需要三顆骰子。空手潛行時右鍵點擊空桌可以更換用具。加入牌桌後，抽取風牌並選擇準備。按提示擲骰、配牌和摸牌。"
+    }
+  ]
+}

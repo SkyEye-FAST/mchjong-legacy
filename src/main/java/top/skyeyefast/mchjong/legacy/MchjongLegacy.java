@@ -1,6 +1,7 @@
 package top.skyeyefast.mchjong.legacy;
 
 import net.minecraft.block.Block;
+import net.minecraft.creativetab.CreativeTabs;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemBlock;
 import net.minecraft.util.ResourceLocation;
@@ -20,6 +21,13 @@ public final class MchjongLegacy {
     @Mod.Instance(ID) public static MchjongLegacy INSTANCE;
     public static final TableBlock AUTOMATIC = new TableBlock("automatic_mahjong_table");
     public static final TableBlock MANUAL = new TableBlock("mahjong_table");
+    public static final Item BOX = supply("mahjong_box").setMaxStackSize(1);
+    public static final Item DICE = supply("dice");
+
+    private static Item supply(String name) {
+        return new Item().setRegistryName(ID, name).setTranslationKey("mchjong." + name)
+            .setCreativeTab(CreativeTabs.MISC);
+    }
 
     @Mod.EventHandler
     public void preInit(FMLPreInitializationEvent event) {
@@ -38,6 +46,7 @@ public final class MchjongLegacy {
 
     @SubscribeEvent
     public static void registerItems(RegistryEvent.Register<Item> event) {
+        event.getRegistry().registerAll(BOX, DICE);
         for (var block : new TableBlock[] { AUTOMATIC, MANUAL }) {
             event.getRegistry().register(new ItemBlock(block).setRegistryName(block.getRegistryName()));
         }

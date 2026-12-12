@@ -1,0 +1,10 @@
+{
+  "type": "forge:ore_shaped",
+  "pattern": ["PPP", "BCB", "PPP"],
+  "key": {
+    "P": { "type": "forge:ore_dict", "ore": "plankWood" },
+    "B": { "item": "minecraft:bone_block" },
+    "C": { "item": "minecraft:chest" }
+  },
+  "result": { "item": "mchjong:mahjong_box" }
+}
