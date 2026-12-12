@@ -12,10 +12,10 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
 
 public final class TableBlock extends Block {
-    TableBlock() {
+    TableBlock(String name) {
         super(Material.WOOD);
-        setRegistryName(MchjongLegacy.TABLE);
-        setTranslationKey("mchjong.automatic_mahjong_table");
+        setRegistryName(MchjongLegacy.ID, name);
+        setTranslationKey("mchjong." + name);
         setCreativeTab(CreativeTabs.DECORATIONS);
         setHardness(2.5F);
     }

@@ -1,0 +1,9 @@
+{
+  "type": "forge:ore_shaped",
+  "pattern": ["WWW", "PPP", "P P"],
+  "key": {
+    "W": { "item": "minecraft:wool", "data": 13 },
+    "P": { "type": "forge:ore_dict", "ore": "plankWood" }
+  },
+  "result": { "item": "mchjong:mahjong_table" }
+}

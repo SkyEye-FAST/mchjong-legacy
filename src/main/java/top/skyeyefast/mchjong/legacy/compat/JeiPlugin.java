@@ -10,6 +10,7 @@ import top.skyeyefast.mchjong.legacy.MchjongLegacy;
 @JEIPlugin
 public final class JeiPlugin implements IModPlugin {
     @Override public void register(IModRegistry registry) {
-        registry.addIngredientInfo(new ItemStack(MchjongLegacy.ITEM), VanillaTypes.ITEM, "legacy.mchjong.guide.play");
+        registry.addIngredientInfo(new ItemStack(MchjongLegacy.AUTOMATIC), VanillaTypes.ITEM, "legacy.mchjong.guide.play");
+        registry.addIngredientInfo(new ItemStack(MchjongLegacy.MANUAL), VanillaTypes.ITEM, "legacy.mchjong.guide.manual");
     }
 }

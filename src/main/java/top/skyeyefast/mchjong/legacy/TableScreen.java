@@ -8,6 +8,7 @@ import net.minecraft.client.gui.inventory.GuiContainer;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.block.model.ModelResourceLocation;
 import net.minecraft.client.resources.I18n;
+import net.minecraft.item.Item;
 import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.client.event.ModelRegistryEvent;
 import net.minecraftforge.client.model.ModelLoader;
@@ -33,8 +34,10 @@ public final class TableScreen extends GuiContainer {
 
     @SubscribeEvent
     public static void registerModels(ModelRegistryEvent event) {
-        ModelLoader.setCustomModelResourceLocation(MchjongLegacy.ITEM, 0,
-            new ModelResourceLocation(MchjongLegacy.TABLE, "inventory"));
+        for (var block : new TableBlock[] { MchjongLegacy.AUTOMATIC, MchjongLegacy.MANUAL }) {
+            ModelLoader.setCustomModelResourceLocation(Item.getItemFromBlock(block), 0,
+                new ModelResourceLocation(block.getRegistryName(), "inventory"));
+        }
     }
 
     TableScreen(TableContainer container) { super(container); }
@@ -114,6 +117,15 @@ public final class TableScreen extends GuiContainer {
         }
         for (var option : view.controls()) {
             if (option.name().equals("remove_bot")) continue;
+            if (option.name().equals("draw_wind")) {
+                int slot = option.arguments().getFirst();
+                label("action.mchjong.draw_wind", width / 2 - 103, height - 26, IVORY);
+                int x = width / 2 - 20 + slot * 28;
+                boolean hover = target(x, height - 34, 20, 25,
+                    () -> choose(ROOM, view.roomDecision(), option.index()));
+                tile(Tile.HIDDEN, x, height - (hover ? 36 : 33), 16);
+                continue;
+            }
             String key = option.name().equals("ready") && view.members().get(view.viewer()).ready()
                 ? "unready" : option.name();
             button(view.invite() ? 13 : width / 2 - 72, height - 31, 144, I18n.format("action.mchjong." + key), GOLD,
@@ -166,7 +178,18 @@ public final class TableScreen extends GuiContainer {
             tile(id, x, hover ? handY - 3 : handY, tileWidth);
         }
         if (game.seconds() >= 0) fontRenderer.drawStringWithShadow(game.seconds() + "s", width - 112, 14, GOLD);
-        if (game.focus() >= 0) tile(game.focus(), 13, actionY, 13);
+        if (game.handling() != null && game.handling().diceOne() > 0 && game.hand().size() < 13
+                && game.indicators().isEmpty() && game.focus() < 0) {
+            var dice = game.handling();
+            int x = 13;
+            for (int value : new int[] { dice.diceOne(), dice.diceTwo(), dice.diceThree() }) {
+                if (value == 0) continue;
+                GlStateManager.color(1, 1, 1, 1);
+                mc.getTextureManager().bindTexture(new ResourceLocation("mchjong:textures/item/dice_" + value + ".png"));
+                drawModalRectWithCustomSizedTexture(x, actionY + 2, 0, 0, 14, 14, 14, 14);
+                x += 16;
+            }
+        } else if (game.focus() >= 0) tile(game.focus(), 13, actionY, 13);
         else line(game.indicators(), 13, actionY, 52, 12);
         actions(game, actionY);
     }

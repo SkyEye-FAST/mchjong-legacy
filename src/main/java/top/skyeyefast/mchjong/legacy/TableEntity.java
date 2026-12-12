@@ -26,7 +26,7 @@ public final class TableEntity extends TileEntity implements ITickable {
         if (session == null) {
             session = VariantDefinitions.createDefaultSession(UUID.randomUUID(), RANDOM.nextLong());
             session.configureWorld(POLICY);
-            session.configureEquipment(false, session.requiredTiles());
+            session.configureEquipment(getBlockType() == MchjongLegacy.MANUAL, session.requiredTiles());
         }
         UUID id = player.getUniqueID();
         int seat = session.seatOf(id);
@@ -65,8 +65,28 @@ public final class TableEntity extends TileEntity implements ITickable {
                 else if (session.viewerSeat(member.id()) < 0) session.join(member.id(), member.name(), session.seatOf(member.id()));
             }
         }
+        var before = session.seatingStage();
         session.tick();
+        if (before == RoomSeating.Stage.DRAWING && session.seatingStage() == RoomSeating.Stage.POSITIONING)
+            synchronizeSeats();
         if (session.revision() != previous) markDirty();
+    }
+
+    // The engine reassigns seats after the lottery and resets live presence when the variant changes.
+    private void synchronizeSeats() {
+        var seats = new HashMap<UUID, Integer>();
+        for (var member : session.participants()) {
+            if (member.entityBot()) {
+                if (MaidSeats.present(((WorldServer) world).getEntityFromUuid(member.id()), pos))
+                    seats.put(member.id(), session.seatOf(member.id()));
+                continue;
+            }
+            if (member.id() == null || member.bot()) continue;
+            var player = world.getPlayerEntityByUUID(member.id());
+            if (player != null && player.openContainer instanceof TableContainer container
+                    && container.belongsTo(this)) seats.put(member.id(), session.seatOf(member.id()));
+        }
+        session.synchronizeSeats(seats);
     }
 
     void choose(UUID actor, TableNetwork.Choice request) {
@@ -77,31 +97,19 @@ public final class TableEntity extends TileEntity implements ITickable {
         int index = request.index;
         switch (request.kind) {
             case ROOM -> {
+                var before = session.seatingStage();
                 if (!session.actRoom(actor, id, request.incarnation, token, index)) return;
-                // A wind lottery moves the virtual seats while the same players keep their menus open.
-                if (session.lobby() && session.seatingStage() == RoomSeating.Stage.POSITIONING) {
-                    var seats = new HashMap<UUID, Integer>();
-                    for (var member : session.participants()) {
-                        if (member.entityBot()) {
-                            if (MaidSeats.present(((WorldServer) world).getEntityFromUuid(member.id()), pos))
-                                seats.put(member.id(), session.seatOf(member.id()));
-                            continue;
-                        }
-                        if (member.id() == null || member.bot()) continue;
-                        var player = world.getPlayerEntityByUUID(member.id());
-                        if (player != null && player.openContainer instanceof TableContainer container
-                                && container.belongsTo(this)) seats.put(member.id(), session.seatOf(member.id()));
-                    }
-                    session.synchronizeSeats(seats);
-                }
+                if (before != RoomSeating.Stage.POSITIONING && session.seatingStage() == RoomSeating.Stage.POSITIONING)
+                    synchronizeSeats();
             }
             case VARIANT -> {
                 var variants = MahjongVariant.values();
                 if (index < 0 || index >= variants.size()) return;
                 var replacement = session.selectVariant(actor, request.incarnation, token, variants.get(index));
                 if (replacement == null) return;
-                replacement.configureEquipment(false, replacement.requiredTiles());
+                replacement.configureEquipment(session.manual(), replacement.requiredTiles());
                 session = replacement;
+                synchronizeSeats();
             }
             case INVITE -> {
                 if (!session.allowsCompanionPlayers() || session.decision() != token || !session.lobby()

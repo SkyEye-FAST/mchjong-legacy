@@ -16,7 +16,7 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
     record Action(String name, List<Integer> tiles, int suit) {
         Action(Enum<?> type, List<Integer> tiles) { this(type.name().toLowerCase(Locale.ROOT), tiles, -1); }
     }
-    record Game(long decision, int handNumber, int turn, int remaining, int focus, int seconds,
+    record Game(long decision, int handNumber, int turn, int remaining, int focus, int seconds, ManualHandlingView handling,
                 int dealer, List<Integer> winners, List<Long> deltas,
                 List<Integer> indicators, List<Seat> seats, List<Integer> hand, List<Action> actions) {}
 
@@ -32,7 +32,7 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
         for (int i = 0; i < room.actions().size(); i++) {
             var action = room.actions().get(i);
             switch (action.type()) {
-                case FILL_BOTS, BEGIN_SEATING, READY, REMOVE_BOT, RETURN_TO_LOBBY ->
+                case FILL_BOTS, BEGIN_SEATING, DRAW_WIND, READY, REMOVE_BOT, RETURN_TO_LOBBY ->
                     controls.add(new Option(i, action.type().name().toLowerCase(Locale.ROOT), action.arguments()));
                 default -> { }
             }
@@ -65,7 +65,7 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
             case RiichiSession s -> {
                 var v = s.view(actor);
                 yield new Game(v.decision(), v.handNumber(), v.turn(), v.remaining(),
-                    v.focus() == null ? -1 : v.focus().tile(), seconds(v.clocks().get(viewer)),
+                    v.focus() == null ? -1 : v.focus().tile(), seconds(v.clocks().get(viewer)), v.handling(),
                     v.dealer(), v.wins().stream().map(RiichiView.Win::seat).toList(), deltas(v.deltas()),
                     v.wall().stream().filter(tile -> tile >= 0).toList(),
                     v.seats().stream().map(p -> seat(p.points(), p.melds(), p.norths(),
@@ -76,7 +76,7 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
                 var match = s.view(actor);
                 var v = match.game();
                 yield new Game(v.decision(), v.handNumber(), v.turn(), v.remaining(),
-                    v.focus() == null ? -1 : v.focus().tile(), seconds(match.clocks().get(viewer)), v.dealer(),
+                    v.focus() == null ? -1 : v.focus().tile(), seconds(match.clocks().get(viewer)), v.handling(), v.dealer(),
                     v.result() instanceof McrSettlement.Win win ? List.of(win.winner()) : List.of(),
                     v.result() == null ? List.of() : deltas(v.result().deltas()), List.of(),
                     v.seats().stream().map(p -> seat(p.points(), p.melds(), p.flowers(),
@@ -87,7 +87,7 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
                 var match = s.view(actor);
                 var v = match.game();
                 yield new Game(v.decision(), v.handNumber(), v.turn(), v.remaining(),
-                    v.focus() == null ? -1 : v.focus().tile(), seconds(match.clocks().get(viewer)), v.dealer(),
+                    v.focus() == null ? -1 : v.focus().tile(), seconds(match.clocks().get(viewer)), v.handling(), v.dealer(),
                     v.result() == null || v.result().draw() ? List.of() : List.of(v.result().win().winner()),
                     v.result() == null ? List.of() : deltas(v.result().deltas()), List.of(),
                     v.seats().stream().map(p -> seat(p.points(), p.melds(), p.flowers().stream().map(FlowerTile::id).toList(),
@@ -98,7 +98,7 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
                 var match = s.view(actor);
                 var v = match.game();
                 yield new Game(v.decision(), v.handNumber(), v.turn(), v.remaining(),
-                    v.focus() == null ? -1 : v.focus().tile(), seconds(match.clocks().get(viewer)), v.dealer(),
+                    v.focus() == null ? -1 : v.focus().tile(), seconds(match.clocks().get(viewer)), v.handling(), v.dealer(),
                     v.result() == null || v.result().draw() ? List.of() : List.of(v.result().win().winner()),
                     v.result() == null ? List.of() : deltas(v.result().deltas()), List.of(),
                     v.seats().stream().map(p -> seat(p.points(), p.melds(), List.of(),
@@ -112,7 +112,7 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
                 for (var p : v.seats()) seats.add(seat(match.scores().get(seats.size()), p.melds(),
                     p.flowers().stream().map(FlowerTile::id).toList(), p.river()));
                 yield new Game(v.decision(), match.handNumber(), v.turn(), v.drawable(),
-                    v.focus() == null ? -1 : v.focus().tile(), seconds(match.clock()), v.dealer(),
+                    v.focus() == null ? -1 : v.focus().tile(), seconds(match.clock()), v.handling(), v.dealer(),
                     v.result() == null || v.result().winner() == null ? List.of() : List.of(v.result().winner()),
                     v.result() == null ? List.of() : v.result().deltas(), List.of(), seats,
                     v.seats().get(viewer).concealed(), v.actions().stream().map(a -> new Action(a.type(), a.tiles())).toList());
@@ -124,7 +124,7 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
                 for (var p : v.seats()) seats.add(seat(v.scores().get(seats.size()), p.melds(), List.of(),
                     p.river().stream().filter(d -> !d.claimed()).map(SichuanPlayerState.Discard::tile).toList()));
                 yield new Game(v.decision(), v.handNumber(), v.turn(), v.wall().remaining(), v.focus(),
-                    seconds(match.clocks().get(viewer)), v.dealer(),
+                    seconds(match.clocks().get(viewer)), v.handling(), v.dealer(),
                     v.winners().stream().map(SichuanView.Winner::seat).toList(),
                     v.result() == null ? List.of() : deltas(v.result().deltas()), List.of(), seats, v.seats().get(viewer).hand(),
                     v.actions().stream().map(a -> new Action(a.type().name().toLowerCase(Locale.ROOT), a.tiles(), a.suit())).toList());

@@ -18,13 +18,12 @@ import net.minecraftforge.fml.common.registry.GameRegistry;
 public final class MchjongLegacy {
     public static final String ID = "mchjong";
     @Mod.Instance(ID) public static MchjongLegacy INSTANCE;
-    public static final ResourceLocation TABLE = new ResourceLocation(ID, "automatic_mahjong_table");
-    public static final TableBlock BLOCK = new TableBlock();
-    public static final Item ITEM = new ItemBlock(BLOCK).setRegistryName(TABLE);
+    public static final TableBlock AUTOMATIC = new TableBlock("automatic_mahjong_table");
+    public static final TableBlock MANUAL = new TableBlock("mahjong_table");
 
     @Mod.EventHandler
     public void preInit(FMLPreInitializationEvent event) {
-        GameRegistry.registerTileEntity(TableEntity.class, TABLE);
+        GameRegistry.registerTileEntity(TableEntity.class, AUTOMATIC.getRegistryName());
         TableNetwork.register();
         if (Loader.isModLoaded("theoneprobe")) {
             FMLInterModComms.sendFunctionMessage("theoneprobe", "getTheOneProbe",
@@ -34,11 +33,13 @@ public final class MchjongLegacy {
 
     @SubscribeEvent
     public static void registerBlocks(RegistryEvent.Register<Block> event) {
-        event.getRegistry().register(BLOCK);
+        event.getRegistry().registerAll(AUTOMATIC, MANUAL);
     }
 
     @SubscribeEvent
     public static void registerItems(RegistryEvent.Register<Item> event) {
-        event.getRegistry().register(ITEM);
+        for (var block : new TableBlock[] { AUTOMATIC, MANUAL }) {
+            event.getRegistry().register(new ItemBlock(block).setRegistryName(block.getRegistryName()));
+        }
     }
 }
