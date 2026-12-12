@@ -1,0 +1,15 @@
+package top.skyeyefast.mchjong.legacy.compat;
+
+import mezz.jei.api.IModPlugin;
+import mezz.jei.api.IModRegistry;
+import mezz.jei.api.JEIPlugin;
+import mezz.jei.api.ingredients.VanillaTypes;
+import net.minecraft.item.ItemStack;
+import top.skyeyefast.mchjong.legacy.MchjongLegacy;
+
+@JEIPlugin
+public final class JeiPlugin implements IModPlugin {
+    @Override public void register(IModRegistry registry) {
+        registry.addIngredientInfo(new ItemStack(MchjongLegacy.ITEM), VanillaTypes.ITEM, "legacy.mchjong.guide.play");
+    }
+}

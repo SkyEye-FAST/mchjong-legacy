@@ -1,0 +1,19 @@
+{
+  "name": "自動麻將桌",
+  "icon": "mchjong:automatic_mahjong_table",
+  "category": "mchjong:table",
+  "pages": [
+    {
+      "type": "crafting",
+      "recipe": "mchjong:automatic_mahjong_table"
+    },
+    {
+      "type": "text",
+      "text": "右鍵點擊麻將桌入座。房主可以選擇玩法，並讓電腦玩家補齊空位。滿員後由房主分配座位，所有玩家準備後即可開局。"
+    },
+    {
+      "type": "text",
+      "text": "點選手牌出牌。使用手牌上方的按鈕鳴牌或和牌。關閉介面可暫時離席，右鍵點擊原來的麻將桌即可回到尚未結束的對局。"
+    }
+  ]
+}

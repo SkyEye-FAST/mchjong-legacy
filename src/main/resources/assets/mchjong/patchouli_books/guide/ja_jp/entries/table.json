@@ -1,0 +1,19 @@
+{
+  "name": "全自動麻雀卓",
+  "icon": "mchjong:automatic_mahjong_table",
+  "category": "mchjong:table",
+  "pages": [
+    {
+      "type": "crafting",
+      "recipe": "mchjong:automatic_mahjong_table"
+    },
+    {
+      "type": "text",
+      "text": "卓を右クリックして着席します。部屋主はルールを選び、空席にCPUプレイヤーを追加できます。満席になったら部屋主が座席を決め、全員が準備を終えると対局が始まります。"
+    },
+    {
+      "type": "text",
+      "text": "手牌を選んで打牌します。鳴きや和了は手牌の上のボタンで行います。画面を閉じると離席します。対局中に同じ卓を右クリックすると復帰できます。"
+    }
+  ]
+}
