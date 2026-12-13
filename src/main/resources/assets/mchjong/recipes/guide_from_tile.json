@@ -1,0 +1,13 @@
+{
+  "conditions": [{ "type": "forge:mod_loaded", "modid": "patchouli" }],
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    { "item": "minecraft:book" },
+    { "item": "minecraft:dye", "data": 2 },
+    { "item": "mchjong:mahjong_tile" }
+  ],
+  "result": {
+    "item": "patchouli:guide_book",
+    "nbt": { "patchouli:book": "mchjong:guide" }
+  }
+}

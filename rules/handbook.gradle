@@ -1,0 +1,204 @@
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+
+// Both the in-table reader and optional Patchouli use the same localized entries.
+// Patchouli 1.12 needs literal translations, unqualified page types and compact pages.
+def input = layout.buildDirectory.dir('engine/handbook')
+def locales = rootProject.file('src/main/resources/assets/mchjong/lang')
+def output = layout.buildDirectory.dir('generated/handbook')
+def handbook = tasks.register('generateHandbook') {
+    dependsOn tasks.named('unpackEngine')
+    inputs.dir(input)
+    inputs.dir(locales)
+    outputs.dir(output)
+    doLast {
+        def source = input.get().asFile
+        def assets = new File(output.get().asFile, 'assets/mchjong')
+        def write = { String path, object ->
+            def file = new File(assets, path + '.json')
+            file.parentFile.mkdirs()
+            file.setText(JsonOutput.toJson(object) + '\n', 'UTF-8')
+        }
+        def parse = { File f -> new JsonSlurper().parse(f, 'UTF-8') }
+        def english = new File(source, 'patchouli_books/guide/en_us')
+        def variants = ['riichi', 'mcr', 'sichuan', 'taiwan', 'zung_jung', 'hong_kong']
+        def categories = [table: [name: 'legacy.mchjong.guide.name', description: 'legacy.mchjong.guide.intro',
+                                  icon: 'mchjong:automatic_mahjong_table', sortnum: 0]]
+        variants.each { id -> categories[id] = parse(new File(english, 'categories/' + id + '.json')) }
+
+        // These operations differ between versions. Use Legacy's actual controls and 1.12 recipes.
+        def entries = [:]
+        def table = { id, name, icon, List pages ->
+            entries[id] = [name: name, icon: 'mchjong:' + icon, category: 'mchjong:table',
+                           sortnum: entries.size(), pages: pages]
+        }
+        def craft = { id, second = null ->
+            def page = [type: 'patchouli:crafting', recipe: 'mchjong:' + id]
+            if (second) page.recipe2 = 'mchjong:' + second
+            page
+        }
+        def note = { key -> [type: 'patchouli:text', text: 'legacy.mchjong.guide.' + key] }
+        def stock = { key -> [type: key.endsWith('.table') ? 'mchjong:table' : 'patchouli:text',
+                              text: 'manual.mchjong.entry.stock.' + key] }
+        table('table', 'tile.mchjong.automatic_mahjong_table.name', 'automatic_mahjong_table',
+            [craft('automatic_mahjong_table', 'upgrade_table'), note('play'), note('turn')])
+        table('manual', 'tile.mchjong.mahjong_table.name', 'mahjong_table',
+            [craft('mahjong_table', 'mahjong_table_oak'), craft('mahjong_box', 'dice'), note('equipment'), note('manual')])
+        table('controls', 'legacy.mchjong.guide.controls', 'dice', [note('view')])
+        table('printing', 'item.mchjong.mahjong_box.name', 'mahjong_box',
+            [note('print'), craft('blanks_oak', 'blanks_bone'), craft('blanks_quartz', 'blanks_glass'),
+             craft('mahjong_dye', 'table_cloth_blue')])
+        table('stock', 'manual.mchjong.entry.stock.name', 'point_stick',
+            [craft('blank_point_sticks', 'blank_scoring_cards'), stock('sticks'), stock('sticks.table'),
+             stock('cards'), stock('cards.table')])
+        table('calculator', 'item.mchjong.mahjong_calculator.name', 'mahjong_calculator',
+            [note('calculator'), craft('mahjong_calculator', 'calculator_from_scorer')])
+        table('replays', 'replay.mchjong.title', 'scoring_card', [note('replay')])
+        table('free_play', 'variant.mchjong.free_play', 'mahjong_tile', [note('free_play')])
+        table('maid', 'legacy.mchjong.invite', 'dice', [note('maid')])
+        def monitor = parse(new File(english, 'entries/match_monitor.json'))
+        table('match_monitor', monitor.name, 'match_monitor', monitor.pages)
+
+        new File(english, 'entries').listFiles().sort { it.name }.each { file ->
+            def entry = parse(file)
+            if (variants.contains(entry.category.substring('mchjong:'.length()))) {
+                entries[file.name - '.json'] = entry
+            }
+        }
+        def index = categories.collect { id, category ->
+            def ids = entries.keySet().findAll { entries[it].category == 'mchjong:' + id }.toList()
+            if (ids.empty) throw new GradleException('Missing guide section: ' + id)
+            [id: id, entries: ids.sort { entries[it].sortnum }]
+        }
+        write('manual/index', index)
+
+        for (language in ['en_us', 'zh_cn', 'zh_tw', 'ja_jp']) {
+            def folder = 'patchouli_books/guide/' + language + '/'
+            def strings = parse(new File(source, 'lang/' + language + '.json'))
+            new File(locales, language + '.lang').eachLine('UTF-8') { line ->
+                int pos = line.indexOf('=')
+                if (pos > 0 && !line.startsWith('#')) strings[line.substring(0, pos)] = line.substring(pos + 1)
+            }
+            def translate = { key ->
+                if (!strings[key]) throw new GradleException('Missing ' + language + ' guide string: ' + key)
+                strings[key]
+            }
+            categories.each { id, category ->
+                write(folder + 'categories/' + id, category + [name: translate(category.name),
+                                                               description: translate(category.description)])
+            }
+            entries.each { id, entry ->
+                def pages = []
+                def examples = [] as Set
+                entry.pages.each { page ->
+                    int first = pages.size()
+                    switch (page.type) {
+                        case 'patchouli:empty': break // Alignment spacer for a modern two-page example.
+                        case 'patchouli:crafting':
+                            pages << (page + [type: 'crafting'])
+                            break
+                        case 'mchjong:example':
+                            if (!examples.add(page.text)) break
+                            def template = 'example_' + id + '_' + examples.size()
+                            def caption = translate(page.text)
+                            def tiles = page.tiles.tokenize().collectMany { group ->
+                                group.dropRight(1).collect { digit -> digit + group[-1] }
+                            }
+                            def face = page.face.tokenize(':').last()
+                            write(folder + 'templates/' + template, HandbookPages.example(tiles, face, caption))
+                            pages << [type: 'mchjong:' + template, text: caption, tiles: tiles, face: face]
+                            break
+                        case 'mchjong:table':
+                            HandbookPages.table(translate(page.text)).each { pages << [type: 'text', text: it] }
+                            break
+                        case 'patchouli:text':
+                            HandbookPages.split(translate(page.text)).eachWithIndex { text, part ->
+                                pages << [type: 'text', text: text, continuation: part > 0]
+                            }
+                            break
+                        default: throw new GradleException('Unsupported guide page: ' + page.type + ' in ' + id)
+                    }
+                    if (page.anchor && pages.size() > first) pages[first].anchor = page.anchor
+                }
+                write(folder + 'entries/' + id, entry + [name: translate(entry.name), pages: pages])
+            }
+        }
+    }
+}
+sourceSets.main.resources.srcDir(handbook)
+
+class HandbookPages {
+    // Keep each styled span intact and allow room for a title above a 116-pixel-wide column.
+    static int lines(String value) {
+        int rows = 1, x = 0
+        String plain = value.replace('$(br2)', '\n\n').replace('$(br)', '\n')
+            .replace('$(li)', '\n  ').replaceAll(/\$\([^)]*\)/, '')
+        for (String word : plain.findAll(/[!-~]+|\n|./)) {
+            int width = 0
+            for (int i = 0; i < word.length(); ++i) {
+                int ch = word.charAt(i)
+                width += ch > 127 ? 9 : ch == 32 ? 4 : 'il.,!'.indexOf(ch) >= 0 ? 3 : 6
+            }
+            if (word == '\n' || x + width > 110) {
+                rows++
+                x = 0
+            }
+            if (word != '\n') x += width
+        }
+        rows
+    }
+
+    static List split(String value) {
+        if (lines(value) <= 12) return [value]
+        def pages = []
+        String page = ''
+        def tokens = value.findAll(/\$\(l:[^)]+\).*?\$\(\/l\)|\$\(bold\).*?\$\(\)|\$\([^)]*\)|[a-zA-Z0-9,'-]+|./)
+        for (String token : tokens) {
+            if (page && lines(page + token) > 12) {
+                pages << page.trim()
+                page = ''
+            }
+            if (!page && (token.isBlank() || token in ['$(br)', '$(br2)'])) continue
+            page += token
+        }
+        if (page) pages << page.trim()
+        pages
+    }
+
+    // Repeat the headings across page breaks; never split a row between two pages.
+    static List table(String text) {
+        def pages = []
+        for (String group : text.split('\n\n')) {
+            def rows = group.readLines()
+            String title = rows[0].contains('|') ? '' : rows.remove(0) + '$(br)'
+            String header = title + '$(bold)' + rows.remove(0).replace('|', ' / ') + '$()'
+            String page = header
+            for (String row : rows) {
+                String line = '$(br)' + row.replace('|', ' / ')
+                if (page != header && lines(page + line) > 11) {
+                    pages << page
+                    page = header
+                }
+                page += line
+            }
+            pages << page
+        }
+        pages
+    }
+
+    // The legacy template API can layer the actual regional engravings over the tile texture.
+    static Map example(List tiles, String face, String caption) {
+        def components = []
+        int columns = (tiles.size() + 1).intdiv(2)
+        tiles.eachWithIndex { tile, i ->
+            int x = (116 - 12 * columns).intdiv(2) + (i % columns) * 12
+            int y = 12 + i.intdiv(columns) * 20
+            for (String path : ['gui/sprites/material/bone', 'tile_faces/' + face + '/tiles/' + tile]) {
+                components << [type: 'image', image: 'mchjong:textures/' + path + '.png', x: x, y: y,
+                               width: 11, height: 17, texture_width: 11, texture_height: 17]
+            }
+        }
+        components << [type: 'text', x: 0, y: 60, text: caption]
+        [components: components]
+    }
+}

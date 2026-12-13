@@ -38,6 +38,7 @@ dependencies {
     implementation "top.skyeyefast:taiwan-mahjong:${taiwan_mahjong_version}"
     implementation "top.skyeyefast:zung-jung-mahjong:${zung_jung_mahjong_version}"
     implementation "top.skyeyefast:hong-kong-mahjong:${hong_kong_mahjong_version}"
+    implementation "com.electronwill.night-config:toml:${night_config_version}"
     compileOnly "com.google.code.gson:gson:${gson_version}"
     compileOnly "org.slf4j:slf4j-api:${slf4j_version}"
 }
@@ -56,6 +57,13 @@ def unpack = tasks.register('unpackEngine', Sync) {
         include '*/common/src/main/java/top/skyeyefast/mchjong/replay/ReplayStore.java'
         include '*/common/src/main/java/top/skyeyefast/mchjong/stats/StatisticsStore.java'
         include '*/common/src/main/java/top/skyeyefast/mchjong/stats/StatisticsIndex.java'
+        include '*/common/src/main/java/top/skyeyefast/mchjong/config/VorbisClip.java'
+        include '*/common/src/main/java/top/skyeyefast/mchjong/config/TomlFiles.java'
+        include '*/common/src/main/resources/assets/mchjong/sounds.json'
+        include '*/common/src/main/resources/assets/mchjong/sounds/table/*.ogg'
+        include '*/common/src/main/resources/assets/mchjong/textures/preset/back/*.png*'
+        include '*/common/src/main/resources/assets/mchjong/textures/preset/stick/*.png*'
+        include '*/common/src/main/resources/assets/mchjong/textures/item/riichi_stick.png'
         include '*/common/src/main/resources/assets/mchjong/textures/point_stick/*.png'
         include '*/common/src/main/resources/assets/mchjong/textures/scoring_card/*.png'
         include '*/common/src/main/resources/assets/mchjong/textures/gui/sprites/**/*.png'
@@ -73,7 +81,7 @@ def unpack = tasks.register('unpackEngine', Sync) {
         include '*/common/src/main/resources/assets/mchjong/models/item/mahjong_calculator.json'
         for (supply in ['mahjong_tile', 'table_cloth', 'point_stick', 'scoring_card', 'mahjong_dye',
                        'creative_mahjong_dye', 'red_dora_dye', 'undo_dye', 'shuffling_mechanism',
-                       'tile_elevator', 'electronic_scorer']) {
+                       'tile_elevator', 'electronic_scorer', 'box_magazine']) {
             include "*/common/src/main/resources/assets/mchjong/models/item/${supply}.json"
             include "*/common/src/main/resources/assets/mchjong/textures/item/${supply}.png"
         }
@@ -92,11 +100,42 @@ def unpack = tasks.register('unpackEngine', Sync) {
         }
         includeEmptyDirs = false
     }
-    // Compile the main mod's client geometry in the Cleanroom project, separate from the engine jar.
+    // The save path is provided by the overworld in 1.12; keep the main mod's TOML schema and defaults.
+    from({ zipTree(archive.singleFile) }) {
+        include '*/common/src/main/java/top/skyeyefast/mchjong/world/WorldSettings.java'
+        eachFile { path = 'table/top/skyeyefast/mchjong/legacy/LegacyWorldSettings.java' }
+        includeEmptyDirs = false
+        filteringCharset = 'UTF-8'
+        filter { String line ->
+            line.replace('top.skyeyefast.mchjong.world;', 'top.skyeyefast.mchjong.legacy;')
+                .replace('com.electronwill.nightconfig.', 'top.skyeyefast.mchjong.internal.nightconfig.')
+                .replace('import net.minecraft.world.level.storage.LevelResource;', '')
+                .replace('world.getWorldPath(LevelResource.ROOT)', 'world.getWorld(0).getSaveHandler().getWorldDirectory().toPath()')
+                .replace('WorldSettings', 'LegacyWorldSettings')
+        }
+    }
+    // Presets keep their main-mod ZIP schema. Legacy has ResourceLocation but no Mojang Codec.
+    from({ zipTree(archive.singleFile) }) {
+        for (name in ['config/PresetArchives', 'config/BuiltinPresets', 'config/PresetDirectory', 'item/TileFacePreset'])
+            include "*/common/src/main/java/top/skyeyefast/mchjong/${name}.java"
+        eachFile { path = 'table/' + relativePath.segments.drop(5).join('/') }
+        includeEmptyDirs = false
+        filteringCharset = 'UTF-8'
+        filter { String line ->
+            if (line.contains('com.mojang.serialization.Codec') || line.contains('Codec<TileFacePreset>')) return ''
+            line.replace('com.electronwill.nightconfig.', 'top.skyeyefast.mchjong.internal.nightconfig.')
+                .replace('net.minecraft.resources.ResourceLocation', 'net.minecraft.util.ResourceLocation')
+                .replace('top.skyeyefast.mchjong.world.MahjongSounds', 'top.skyeyefast.mchjong.legacy.MahjongSounds')
+                .replace('ResourceLocation.fromNamespaceAndPath(', 'top.skyeyefast.mchjong.legacy.PresetFiles.id(')
+                .replace('if (entry.isDirectory()) continue;', 'if (entry.isDirectory()) { if (zip.read() != -1) throw new IOException("Invalid ZIP directory"); continue; }')
+                .replace('if (path.startsWith("/")', 'if (path.length() > 512 || path.startsWith("/")')
+        }
+    }
+    // Compile the main mod's client geometry and audio comparisons separately from the engine jar.
     from({ zipTree(archive.singleFile) }) {
         for (name in ['SeatedCameraState', 'MeldLayout', 'ChineseMeldLayout', 'ChineseRiverLayout',
                      'ChineseTableLayout', 'ChineseTableModel', 'ChineseTableScene', 'TiltedWallLayout',
-                     'RiichiTableScene', 'ImmersiveMotion', 'TableDeal']) {
+                     'RiichiTableScene', 'ImmersiveMotion', 'TableDeal', 'RiichiAudioEvents']) {
             include "*/common/src/main/java/top/skyeyefast/mchjong/client/${name}.java"
         }
         eachFile { path = "table/top/skyeyefast/mchjong/legacy/${name}" }
@@ -109,8 +148,41 @@ def unpack = tasks.register('unpackEngine', Sync) {
                 .replaceAll(/\bVec3\b/, 'Vec3d').replace('.dot(', '.dotProduct(')
         }
     }
+    // The bot wire protocol, position filtering and asynchronous queues are platform-neutral.
+    from({ zipTree(archive.singleFile) }) {
+        include '*/common/src/main/java/top/skyeyefast/mchjong/world/BotServiceClient.java'
+        include '*/common/src/main/java/top/skyeyefast/mchjong/world/BotServiceState.java'
+        eachFile { path = 'table/top/skyeyefast/mchjong/legacy/' + name }
+        includeEmptyDirs = false
+        filteringCharset = 'UTF-8'
+        filter { String line -> line.replace('package top.skyeyefast.mchjong.world;', 'package top.skyeyefast.mchjong.legacy;') }
+    }
+    // Keep the main implementation's digest + bit-mask validation; adapt only the buffer API.
+    from({ zipTree(archive.singleFile) }) {
+        include '*/common/src/main/java/top/skyeyefast/mchjong/network/YakuSelectionRequest.java'
+        eachFile { path = 'table/top/skyeyefast/mchjong/legacy/' + name }
+        includeEmptyDirs = false
+        filteringCharset = 'UTF-8'
+        filter { String line -> line
+            .replace('package top.skyeyefast.mchjong.network;', 'package top.skyeyefast.mchjong.legacy;')
+            .replace('RegistryFriendlyByteBuf', 'PacketBuffer')
+            .replace('.readUtf(', '.readString(')
+            .replace('.writeUtf(id, 128)', '.writeString(id)')
+            .replace('.writeUtf(choice.digest(), 64)', '.writeString(choice.digest())')
+        }
+    }
+    // Translate the pinned manual for 1.12; never ship the modern JSON as game resources.
+    from({ zipTree(archive.singleFile) }) {
+        include '*/common/src/main/resources/assets/mchjong/patchouli_books/guide/en_us/entries/*.json'
+        include '*/common/src/main/resources/assets/mchjong/patchouli_books/guide/en_us/categories/*.json'
+        include '*/common/src/main/resources/assets/mchjong/lang/*.json'
+        eachFile { path = 'handbook/' + relativePath.segments.drop(7).join('/') }
+        includeEmptyDirs = false
+    }
     into layout.buildDirectory.dir('engine')
 }
+
+apply from: 'handbook.gradle'
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 kotlin.jvmToolchain(25)
@@ -129,7 +201,7 @@ shadowJar {
     addMultiReleaseAttribute = false
     duplicatesStrategy = DuplicatesStrategy.INCLUDE
     for (pkg in ['mahjongutils', 'kotlin', 'kotlinx', 'top.skyeyefast.mcr', 'top.skyeyefast.taiwan',
-                 'top.skyeyefast.zungjung', 'top.skyeyefast.hongkong']) {
+                 'top.skyeyefast.zungjung', 'top.skyeyefast.hongkong', 'com.electronwill.nightconfig']) {
         relocate pkg, 'top.skyeyefast.mchjong.internal.' + pkg.tokenize('.').last()
     }
     dependencies { exclude(dependency('com.google.code.gson:gson')) }

@@ -266,6 +266,18 @@ final class MahjongUi extends Gui {
         };
     }
 
+    /** Use the full-size vanilla figures for score displays, then restore the language's normal font immediately. */
+    static void withAsciiNumbers(Runnable action) {
+        var font = Minecraft.getMinecraft().fontRenderer;
+        boolean unicode = font.getUnicodeFlag();
+        try {
+            if (unicode) font.setUnicodeFlag(false);
+            action.run();
+        } finally {
+            if (unicode) font.setUnicodeFlag(true);
+        }
+    }
+
     static void centered(String text, int x, int y, int space, int color) {
         if (space <= 0) return;
         var font = Minecraft.getMinecraft().fontRenderer;
@@ -280,8 +292,14 @@ final class MahjongUi extends Gui {
 
     static final class Button extends GuiButton {
         private Icon icon;
+        private Style active = Style.TILE;
 
         Button(int id, int x, int y, int w, int h, String text) { super(id, x, y, w, h, text); }
+
+        Button(int id, int x, int y, int w, int h, String text, Style active) {
+            this(id, x, y, w, h, text);
+            this.active = active;
+        }
 
         Button(int id, int x, int y, int w, int h, Icon icon) {
             this(id, x, y, w, h, "");
@@ -291,7 +309,7 @@ final class MahjongUi extends Gui {
         @Override public void drawButton(Minecraft client, int mouseX, int mouseY, float partialTicks) {
             hovered = mousePressed(client, mouseX, mouseY);
             if (!visible) return;
-            Style style = enabled ? Style.TILE : Style.DISABLED;
+            Style style = enabled ? active : Style.DISABLED;
             if (icon != null) iconButton(x, y, width, height, icon, style, hovered);
             else button(x, y, width, height, displayString, style, hovered);
         }
