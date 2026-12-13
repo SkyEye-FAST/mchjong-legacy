@@ -23,10 +23,12 @@ import top.skyeyefast.mchjong.engine.ReplayCodec;
 import top.skyeyefast.mchjong.engine.ReplayMatch;
 import top.skyeyefast.mchjong.engine.VariantDefinitions;
 import top.skyeyefast.mchjong.replay.ReplayStore;
+import top.skyeyefast.mchjong.stats.PlayerProfiles;
 
 final class ReplayCommand extends CommandBase {
     private static final Logger LOG = LogManager.getLogger("mchjong");
     private final ReplayStore store;
+    private final PlayerProfiles profiles;
     private final ExecutorService reader = Executors.newSingleThreadExecutor();
     private final Set<UUID> pending = new HashSet<>();
     private final TableInvitations invitations = new TableInvitations();
@@ -34,13 +36,20 @@ final class ReplayCommand extends CommandBase {
     ReplayCommand(MinecraftServer server) {
         var root = server.getWorld(0).getSaveHandler().getWorldDirectory().toPath();
         store = new ReplayStore(root.resolve("data/mchjong/replays"));
+        profiles = new PlayerProfiles(root.resolve("data/mchjong/statistics"));
     }
 
-    void close() { reader.shutdownNow(); }
+    void close() { reader.shutdown(); }
 
     boolean archive(ReplayMatch match) {
         try {
             store.save(match);
+            reader.execute(() -> {
+                try { profiles.record(match); }
+                catch (IOException | RuntimeException failure) {
+                    LOG.error("Cannot update statistics for {}", match.id(), failure);
+                }
+            });
         } catch (ReplayStore.Oversized oversized) {
             LOG.warn("Skipping oversized replay {}", match.id());
         } catch (IOException | RuntimeException failure) {
@@ -51,6 +60,25 @@ final class ReplayCommand extends CommandBase {
     }
 
     @Override public String getName() { return "mchjong"; }
+
+    void profile(EntityPlayerMP player, TableContainer table) {
+        UUID id = player.getUniqueID();
+        var server = player.getServerWorld().getMinecraftServer();
+        String name = player.getName();
+        if (!table.inLobby() || !pending.add(id)) return;
+        reader.execute(() -> {
+            TableNetwork.Profile result = null;
+            try { result = new TableNetwork.Profile(table.windowId, profiles.load(id, name, store)); }
+            catch (IOException | RuntimeException failure) { LOG.error("Cannot load statistics for {}", id, failure); }
+            var response = result;
+            server.addScheduledTask(() -> {
+                pending.remove(id);
+                if (player.openContainer != table || !table.inLobby() || server.getPlayerList().getPlayerByUUID(id) != player) return;
+                if (response != null) TableNetwork.sendProfile(player, response);
+                else player.sendMessage(new TextComponentTranslation("message.mchjong.replay_unavailable"));
+            });
+        });
+    }
     @Override public String getUsage(ICommandSender sender) {
         return "/mchjong replays [page [newest|oldest all|<variant> all|finished|ongoing [search]]]";
     }

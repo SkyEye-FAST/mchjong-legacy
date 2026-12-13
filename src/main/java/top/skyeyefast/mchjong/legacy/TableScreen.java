@@ -52,6 +52,14 @@ public final class TableScreen extends GuiContainer {
 
     TableScreen(TableContainer container) { super(container); }
 
+    static void receiveProfile(int window, top.skyeyefast.mchjong.engine.stats.ProfileView profile) {
+        Minecraft client = Minecraft.getMinecraft();
+        client.addScheduledTask(() -> {
+            if (client.currentScreen instanceof TableScreen screen && screen.inventorySlots.windowId == window
+                    && screen.lobby != null && screen.archive == null) screen.lobby.profile(profile);
+        });
+    }
+
     static void receive(int window, TableView update) {
         Minecraft client = Minecraft.getMinecraft();
         client.addScheduledTask(() -> {

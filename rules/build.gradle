@@ -54,6 +54,8 @@ def unpack = tasks.register('unpackEngine', Sync) {
     from({ zipTree(archive.singleFile) }) {
         include '*/engine/src/main/**'
         include '*/common/src/main/java/top/skyeyefast/mchjong/replay/ReplayStore.java'
+        include '*/common/src/main/java/top/skyeyefast/mchjong/stats/StatisticsStore.java'
+        include '*/common/src/main/java/top/skyeyefast/mchjong/stats/StatisticsIndex.java'
         include '*/common/src/main/resources/assets/mchjong/textures/point_stick/*.png'
         include '*/common/src/main/resources/assets/mchjong/textures/scoring_card/*.png'
         include '*/common/src/main/resources/assets/mchjong/textures/gui/sprites/felt.png'

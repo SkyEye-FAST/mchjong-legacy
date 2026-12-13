@@ -23,6 +23,7 @@ final class RoomLobby extends LobbyUi {
     private int first, page, sidebar, links, left, span, footer;
     private GuiTextField reserve, move;
     private RulesEditor editor;
+    private LobbyProfile profile;
     private String ruleName;
 
     RoomLobby(TableScreen screen) { super(screen); }
@@ -64,7 +65,8 @@ final class RoomLobby extends LobbyUi {
         left = 26 + sidebar;
         span = w - 16 - left;
         footer = h - 40;
-        if (inviting) invitations();
+        if (profile != null) profile.draw();
+        else if (inviting) invitations();
         else if (editor != null) editor.draw();
         else if (reserve != null) clock();
         else {
@@ -146,7 +148,14 @@ final class RoomLobby extends LobbyUi {
             ">", () -> settings = !settings);
         row(16, links + 23, sidebar, format("ui.mchjong.invite"), ">", () -> { inviting = true; invitePage = 0; });
         row(16, links + 45, sidebar, format("replay.mchjong.title"), ">", () -> mc.player.sendChatMessage("/mchjong replays"));
-        row(16, links + 67, sidebar, format("profile.mchjong.title"), ">", null);
+        row(16, links + 67, sidebar, format("profile.mchjong.title"), ">",
+            () -> screen.choose(STATISTICS, view.roomDecision(), 0));
+    }
+
+    void profile(top.skyeyefast.mchjong.engine.stats.ProfileView data) {
+        if (editor != null || inviting || reserve != null || menuOpen()) return;
+        screen.clearTargets();
+        profile = new LobbyProfile(this, data, view.members().get(view.viewer()), () -> profile = null);
     }
 
     private void invitations() {
@@ -226,7 +235,7 @@ final class RoomLobby extends LobbyUi {
         return x + font.getStringWidth(label) + 10;
     }
 
-    private void portrait(TableView.Member member, int x, int y, int size) {
+    void portrait(TableView.Member member, int x, int y, int size) {
         GlStateManager.color(1, 1, 1, 1);
         if (member.bot()) {
             mc.getTextureManager().bindTexture(BOT);
@@ -388,6 +397,13 @@ final class RoomLobby extends LobbyUi {
 
     boolean keyTyped(char character, int key) {
         if (menuKey(key)) return true;
+        if (profile != null) {
+            if (key == Keyboard.KEY_ESCAPE) {
+                profile = null;
+                screen.clearTargets();
+            }
+            return true;
+        }
         if (inviting) {
             if (key == Keyboard.KEY_ESCAPE) {
                 inviting = false;
@@ -417,6 +433,7 @@ final class RoomLobby extends LobbyUi {
 
     void scroll(int x, int y, int delta) {
         if (menuOpen()) scrollMenu(delta);
+        else if (profile != null) profile.scroll(delta);
         else if (inviting) invitePage += delta;
         else if (editor != null) editor.scroll(delta);
         else if (reserve == null && x >= 16 && x < 16 + sidebar && y >= 45 && y < links - 6) {

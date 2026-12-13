@@ -19,6 +19,7 @@ import net.minecraftforge.fml.common.network.simpleimpl.SimpleNetworkWrapper;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
 import top.skyeyefast.mchjong.replay.ReplayStore;
+import top.skyeyefast.mchjong.engine.stats.ProfileView;
 
 public final class TableNetwork implements IGuiHandler {
     static final int PLAY_TABLE = 0;
@@ -43,6 +44,10 @@ public final class TableNetwork implements IGuiHandler {
             ReplayScreen.receive(packet);
             return null;
         }, Replay.class, 2, Side.CLIENT);
+        CHANNEL.registerMessage((Profile packet, MessageContext ctx) -> {
+            TableScreen.receiveProfile(packet.window, packet.view);
+            return null;
+        }, Profile.class, 3, Side.CLIENT);
     }
 
     @Override
@@ -73,9 +78,31 @@ public final class TableNetwork implements IGuiHandler {
     }
 
     enum Kind { ROOM, VARIANT, PLAY, NEXT, EXIT, AGREE, DECLINE, INVITE, PROFILE, FREE_PLAY, PAYMENT, HINTS, RULES,
-        CLOCK, MANUAL_TIMEOUT, VISIBILITY, OPEN_HANDS }
+        CLOCK, MANUAL_TIMEOUT, VISIBILITY, OPEN_HANDS, STATISTICS }
 
     static void sendReplay(EntityPlayerMP player, Replay replay) { CHANNEL.sendTo(replay, player); }
+    static void sendProfile(EntityPlayerMP player, Profile profile) { CHANNEL.sendTo(profile, player); }
+
+    public static final class Profile implements IMessage {
+        // The engine represents a rate without a sample (for example, no draws) with NaN.
+        private static final Gson CODEC = JSON.newBuilder().serializeSpecialFloatingPointValues().create();
+        int window;
+        ProfileView view;
+
+        public Profile() {}
+        Profile(int window, ProfileView view) { this.window = window; this.view = view; }
+
+        @Override public void toBytes(ByteBuf buf) {
+            buf.writeInt(window);
+            buf.writeBytes(CODEC.toJson(view).getBytes(StandardCharsets.UTF_8));
+        }
+
+        @Override public void fromBytes(ByteBuf buf) {
+            window = buf.readInt();
+            if (buf.readableBytes() > ReplayStore.MAX_BYTES) throw new IllegalArgumentException("Oversized profile");
+            view = CODEC.fromJson(buf.readCharSequence(buf.readableBytes(), StandardCharsets.UTF_8).toString(), ProfileView.class);
+        }
+    }
 
     public static final class Replay implements IMessage {
         int window;

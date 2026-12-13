@@ -1,11 +1,16 @@
 package top.skyeyefast.mchjong.legacy;
 
 import com.google.gson.Gson;
+import java.io.IOException;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import top.skyeyefast.mchjong.engine.*;
+import top.skyeyefast.mchjong.replay.ReplayStore;
+import top.skyeyefast.mchjong.stats.PlayerProfiles;
 
 /** Headless checks against the same embedded engine used by the mod. */
 final class LobbyTest {
@@ -18,6 +23,24 @@ final class LobbyTest {
 
     @Test void automaticSeating() { opening(false); }
     @Test void manualWindDraw() { opening(true); }
+
+    @Test void profileIncludesPrivateHistoryOnce(@TempDir Path root) throws IOException {
+        var s = room(MahjongVariant.MCR, false);
+        act(s, "fill_bots");
+        act(s, "begin_seating");
+        s.synchronizeSeats(Map.of(HOST, s.seatOf(HOST)));
+        act(s, "ready");
+        for (int i = 0; i < 24000 && s.pendingReplays().isEmpty(); i++) s.tick();
+        var match = s.pendingReplays().getFirst();
+        var replays = new ReplayStore(root.resolve("replays"));
+        replays.save(match);
+        var profiles = new PlayerProfiles(root.resolve("statistics"));
+        var before = profiles.load(HOST, "Host", replays);
+        require(before.totalMatches() == 1 && !before.entries().isEmpty(), "previously saved replay");
+        profiles.record(match);
+        require(before.equals(profiles.load(HOST, "Host", replays)), "no duplicate on archive retry");
+        require(profiles.load(UUID.randomUUID(), "Other", replays).totalMatches() == 0, "private history");
+    }
 
     private static TableSession room(MahjongVariant variant, boolean manual) {
         var s = VariantDefinitions.createDefaultSession(UUID.randomUUID(), 42);
