@@ -18,7 +18,10 @@ final class ImmersiveTable {
     private final double ratio;
     ImmersiveTable(TileDimensions dimensions) { this.dimensions = dimensions; ratio = dimensions.ratio(); }
     double thickness(double width) { return width * dimensions.depth() / dimensions.width(); }
-    private static final int backColor = 0xffd89a37, bodyColor = 0xffe7deca;
+    static final int BONE_COLOR = 0xffe7dfca;
+    private static final int backColor = BONE_COLOR, bodyColor = BONE_COLOR;
+    private static final ResourceLocation BONE = new ResourceLocation("mchjong:textures/tile_material/bone.png");
+    private static final ResourceLocation BACK = new ResourceLocation("mchjong:textures/tile/back.png");
     private static final ResourceLocation CLOTH = new ResourceLocation("mchjong:textures/furniture/cloth_pattern.png");
     record Vertex(double x, double z, double h) {}
     record Face(Vertex[] vertices, ResourceLocation texture, float u0, float v0, float u1, float v1, int color, boolean contact) {
@@ -161,11 +164,11 @@ final class ImmersiveTable {
         contact(side, x, z, w, d);
         if (showBack) {
             box(side, x, z, w, d, h, h + bottomLayer, bottomColor, bottomColor);
-            box(side, x, z, w, d, h + bottomLayer, h + bottomLayer + bodyLayer, bodyColor, bodyColor);
-            box(side, x, z, w, d, h + bottomLayer + bodyLayer, top, topColor, topColor);
+            texturedBox(side, x, z, w, d, h + bottomLayer, h + bottomLayer + bodyLayer, BONE, bodyColor, width);
+            texturedBox(side, x, z, w, d, h + bottomLayer + bodyLayer, top, BONE, topColor, width);
         } else {
-            box(side, x, z, w, d, h, h + bottomLayer, bottomColor, bottomColor);
-            box(side, x, z, w, d, h + bottomLayer, h + bottomLayer + bodyLayer, bodyColor, bodyColor);
+            texturedBox(side, x, z, w, d, h, h + bottomLayer, BONE, bottomColor, width);
+            texturedBox(side, x, z, w, d, h + bottomLayer, h + bottomLayer + bodyLayer, BONE, bodyColor, width);
             box(side, x, z, w, d, h + bottomLayer + bodyLayer, top, topColor, topColor);
         }
         Vertex[] face = rectangle(side, x - w / 2 + 1, z - d / 2 + 1, x + w / 2 - 1, z + d / 2 - 1, top + .2);
@@ -178,8 +181,8 @@ final class ImmersiveTable {
         double scale = thickness(w) / TileDimensions.CANONICAL.depth();
         double coreBack = (-.011f) * scale, coreFront = .0255f * scale;
         contact(side, x, z, w, d);
-        box(side, x, z + (coreBack - d / 2) / 2, w, coreBack + d / 2, 0, h, backColor, backColor);
-        box(side, x, z + (coreBack + coreFront) / 2, w, coreFront - coreBack, 0, h, bodyColor, bodyColor);
+        texturedBox(side, x, z + (coreBack - d / 2) / 2, w, coreBack + d / 2, 0, h, BONE, backColor, w);
+        texturedBox(side, x, z + (coreBack + coreFront) / 2, w, coreFront - coreBack, 0, h, BONE, bodyColor, w);
         // Keep the opaque face plate closed so its rear is visible through glass.
         box(side, x, z + (coreFront + d / 2) / 2, w, d / 2 - coreFront, 0, h, 0xfff4f0e5, 0xfff4f0e5);
         artwork(new Vertex[]{vertex(side, x + w / 2.0 - 1, z - d / 2 - .1, h - 2),
@@ -200,16 +203,32 @@ final class ImmersiveTable {
     }
 
     void box(int side, double x, double z, double w, double d, double bottom, double top, int body, int cap) {
+        box(side, x, z, w, d, bottom, top, body, cap, null, 0);
+    }
 
+    private void texturedBox(int side, double x, double z, double w, double d, double bottom, double top,
+                             ResourceLocation texture, int color, double tileWidth) {
+        box(side, x, z, w, d, bottom, top, color, color, texture, tileWidth);
+    }
+
+    private void box(int side, double x, double z, double w, double d, double bottom, double top, int body, int cap,
+                     ResourceLocation texture, double tileWidth) {
         Vertex[] low = rectangle(side, x - w / 2, z - d / 2, x + w / 2, z + d / 2, bottom);
         Vertex[] high = rectangle(side, x - w / 2, z - d / 2, x + w / 2, z + d / 2, top);
+        float vSide = texture == null ? 0 : (float) Math.min(1, (top - bottom) / (tileWidth * ratio));
         for (int i = 0; i < 4; i++) {
             int j = (i + 1) % 4;
             Vertex[] quad = {low[i], low[j], high[j], high[i]};
             int shaded = shade(body, i == 0 || i == 3 ? .74 : .9);
-            solid(quad, shaded);
+            if (texture == null) solid(quad, shaded);
+            else {
+                float uSide = (float) Math.min(1, (i % 2 == 0 ? w : d) / tileWidth);
+                faces.add(new Face(quad, texture, 0, 0, uSide, vSide, shaded, false));
+            }
         }
-        solid(high, cap);
+        if (texture == null) solid(high, cap);
+        else faces.add(new Face(high, texture, 0, 0, (float) Math.min(1, w / tileWidth),
+            (float) Math.min(1, d / (tileWidth * ratio)), cap, false));
     }
 
     static int shade(int color, double scale) {
@@ -229,7 +248,8 @@ final class ImmersiveTable {
     }
     private void artwork(Vertex[] vertices, int tile, boolean back, boolean dim, float aspect) {
         if (back || tile < 0) {
-            solid(vertices, backColor);
+            faces.add(new Face(vertices, BONE, 0, 0, 1, 1, backColor, false));
+            faces.add(new Face(vertices, BACK, 0, 0, 1, 1, 0xffffffff, false));
             return;
         }
         float crop = Math.max(0, (1 - aspect / 1.5f) / 2);

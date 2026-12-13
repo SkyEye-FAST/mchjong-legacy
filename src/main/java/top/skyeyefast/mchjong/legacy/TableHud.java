@@ -78,7 +78,7 @@ final class TableHud extends Gui {
             if (i < indicators.size()) TableScreen.tile(indicators.get(i), left, y + 6, 11);
             else {
                 drawRect(left, y + 6, left + 10, y + 22, IVORY);
-                drawRect(left, y + 6, left + 10, y + 19, 0xffd89a37);
+                drawRect(left, y + 6, left + 10, y + 19, ImmersiveTable.BONE_COLOR);
             }
         }
         deposits(state, x + (width - sticks) / 2, y + 26, 16, 6);

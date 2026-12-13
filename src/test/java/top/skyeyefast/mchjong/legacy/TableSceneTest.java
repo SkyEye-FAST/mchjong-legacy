@@ -5,6 +5,28 @@ import static org.junit.jupiter.api.Assertions.*;
 import org.junit.jupiter.api.Test;
 
 final class TableSceneTest {
+    @Test void bothTablesFitTheMainModelsFootprintAndFeltPlane() {
+        for (boolean automatic : new boolean[]{true, false}) {
+            var furniture = new FurnitureMesh(automatic, !automatic);
+            var cloth = furniture.surfaces.get("cloth");
+            assertEquals(4, cloth.size());
+            for (var corner : cloth) {
+                assertEquals(21 / 16.0, Math.abs(corner.pos().x));
+                assertEquals(21 / 16.0, Math.abs(corner.pos().z));
+                assertEquals(15 / 16.0, corner.pos().y);
+            }
+            assertEquals(automatic, furniture.surfaces.containsKey("steel"));
+            assertTrue(furniture.surfaces.containsKey("brass"));
+            for (var surface : furniture.surfaces.values()) {
+                assertEquals(0, surface.size() % 4);
+                for (var vertex : surface) {
+                    assertTrue(Math.abs(vertex.pos().x) <= TableGeometry.OUTER_HALF_WIDTH);
+                    assertTrue(Math.abs(vertex.pos().z) <= TableGeometry.OUTER_HALF_WIDTH);
+                }
+            }
+        }
+    }
+
     @Test void seatedEyeFollowsPhysicalSideAndResets() {
         var camera = new SeatedCameraState(2, 2.10);
         for (int i = 0; i < 4; i++) {

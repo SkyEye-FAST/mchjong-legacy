@@ -45,6 +45,10 @@ public final class TableEntity extends TileEntity implements ITickable {
 
     public TableSession session() { return session; }
 
+    @Override public net.minecraft.util.math.AxisAlignedBB getRenderBoundingBox() {
+        return new net.minecraft.util.math.AxisAlignedBB(getPos()).grow(1, .25, 1);
+    }
+
     TableView snapshot(UUID actor, boolean calculator) {
         return TableView.of(session, actor, drawers == null ? null : drawers.view(), calculator);
     }

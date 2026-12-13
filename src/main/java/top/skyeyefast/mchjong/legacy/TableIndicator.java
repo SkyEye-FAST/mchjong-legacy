@@ -7,13 +7,19 @@ final class TableIndicator {
     private static final int LAMP = 0xffffd58a, DIGIT = 0xffb9efcf;
     private static final int[] DIGITS = {0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f};
 
-    static void render(ImmersiveTable mesh, TableBoardState view) {
+    static void housing(ImmersiveTable mesh, int seats, int turn) {
         double top = CONSOLE_HEIGHT * 320;
-        mesh.box(0, 0, 0, 170, 170, 0, top, 0xff101d23, 0xff52666b);
-        mesh.flat(0, -77, -77, 77, 77, top + .1, 0xff101f29);
+        mesh.box(0, 0, 0, HALF_WIDTH * 640, HALF_WIDTH * 640, 0, top - 1.28, 0xff243c40, 0xff243c40);
+        mesh.box(0, 0, 0, 160, 160, top - 1.28, top, 0xff101e23, 0xff101e23);
+        for (int seat = 0; seat < seats; seat++) {
+            mesh.flat(seat, -48, 53.12, 48, 78.08, top + .32, 0xff22383d);
+            panel(mesh, seat, -.14f, .237f, .14f, .242f, seat == turn ? LAMP : 0xff405052);
+        }
+    }
+
+    static void render(ImmersiveTable mesh, TableBoardState view) {
+        housing(mesh, view.players(), view.turn());
         for (int seat = 0; seat < view.players(); seat++) {
-            mesh.flat(seat, -48, 53, 48, 78, top + .32, 0xff22383d);
-            panel(mesh, seat, -.14f, .237f, .14f, .242f, seat == view.turn() ? LAMP : 0xff405052);
             number(mesh, seat, view.seats().get(seat).points(), .032f, .176f, .048f, .214f, DIGIT);
         }
         int side = view.viewerSeat();

@@ -25,6 +25,9 @@ public final class TableBlock extends Block {
     @Override public TileEntity createTileEntity(World world, IBlockState state) { return new TableEntity(); }
     @Override public boolean isOpaqueCube(IBlockState state) { return false; }
     @Override public boolean isFullCube(IBlockState state) { return false; }
+    @Override public net.minecraft.util.EnumBlockRenderType getRenderType(IBlockState state) {
+        return net.minecraft.util.EnumBlockRenderType.ENTITYBLOCK_ANIMATED;
+    }
 
     @Override
     public boolean onBlockActivated(World world, BlockPos pos, IBlockState state, EntityPlayer player,

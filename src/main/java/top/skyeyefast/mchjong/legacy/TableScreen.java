@@ -44,6 +44,7 @@ public final class TableScreen extends GuiContainer {
 
     @SubscribeEvent
     public static void registerModels(ModelRegistryEvent event) {
+        net.minecraftforge.fml.client.registry.ClientRegistry.bindTileEntitySpecialRenderer(TableEntity.class, new MahjongTableRenderer());
         for (var item : new Item[] { MchjongLegacy.BOX, MchjongLegacy.DICE, MchjongLegacy.CALCULATOR }) {
             ModelLoader.setCustomModelResourceLocation(item, 0, new ModelResourceLocation(item.getRegistryName(), "inventory"));
         }

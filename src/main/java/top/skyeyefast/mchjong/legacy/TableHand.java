@@ -169,7 +169,7 @@ final class TableHand {
             }
             if (selected.test(tile)) Gui.drawRect(x - 2, y - 3, x + tileWidth + 1, y + tileHeight + depth + 2, MahjongUi.GOLD);
             Gui.drawRect(x, y, x + tileWidth - 1, y + tileHeight + depth, 0xffb5a789);
-            Gui.drawRect(x, y, x + tileWidth - 1, y + depth / 2, 0xffd89a37);
+            Gui.drawRect(x, y, x + tileWidth - 1, y + depth / 2, ImmersiveTable.BONE_COLOR);
             Gui.drawRect(x + 1, y + depth, x + tileWidth - 2, y + depth + tileHeight - 1, 0xfff4f0e5);
             if (tile >= 0) TableScreen.artwork(tile, x + 1, y + depth, tileWidth - 3, tileHeight - 1);
         }

@@ -43,6 +43,10 @@ public final class TableRenderer {
 
     boolean live() { return board != null; }
 
+    boolean hasDrawers(BlockPos pos) {
+        return controller.pos.equals(pos) && view != null && view.drawers() != null;
+    }
+
     void update(TableView next, List<FreePlayView.HandTile> ordered) {
         view = next;
         world = null;
@@ -113,9 +117,6 @@ public final class TableRenderer {
         var state = board.state;
         long now = Minecraft.getSystemTime();
         world = new ImmersiveTable(TileDimensions.of(state.seats().getFirst().variant()));
-        world.box(0, 0, 0, 920, 920, -80, 0, 0xff67452d, 0xff906341);
-        world.flat(0, -420, -420, 420, 420, .25, 0xff20584f);
-        world.cloth(0, -420, -420, 420, 420, .3);
         if (console) TableIndicator.render(world, state);
         for (var piece : board.pieces) {
             if (piece.area() == ChineseTableScene.Area.RIVER && !controller.settings.showRiver) continue;

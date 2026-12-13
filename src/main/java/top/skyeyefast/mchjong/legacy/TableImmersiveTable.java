@@ -100,7 +100,7 @@ final class TableImmersiveTable {
         }
         // The frame and cloth use exactly the same camera as the tile geometry.
         mesh.box(0, 0, 0, 1060, 890, -20, -5, 0xff0e252a, 0xff263f43);
-        int felt = 0xff20584f;
+        int felt = ClothTexture.CYAN;
         mesh.flat(0, -510, -425, 510, 425, 0, felt);
         mesh.cloth(0, -510, -425, 510, 425, .05);
         mesh.flat(0, -508, -423, 508, -420, .1, shade(felt, .82));
