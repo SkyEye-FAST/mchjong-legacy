@@ -20,10 +20,12 @@ import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
 import top.skyeyefast.mchjong.replay.ReplayStore;
 import top.skyeyefast.mchjong.engine.stats.ProfileView;
+import top.skyeyefast.mchjong.engine.stats.LeaderboardView;
 
 public final class TableNetwork implements IGuiHandler {
     static final int PLAY_TABLE = 0;
     static final int EQUIPMENT = 1;
+    static final int MATCH_MONITOR = 6;
     private static final SimpleNetworkWrapper CHANNEL = NetworkRegistry.INSTANCE.newSimpleChannel(MchjongLegacy.ID);
     private static final Gson JSON = new Gson();
 
@@ -45,15 +47,31 @@ public final class TableNetwork implements IGuiHandler {
             return null;
         }, Replay.class, 2, Side.CLIENT);
         CHANNEL.registerMessage((Profile packet, MessageContext ctx) -> {
-            TableScreen.receiveProfile(packet.window, packet.view);
+            if (packet.window == 0) StatisticsScreen.receive(packet.view);
+            else TableScreen.receiveProfile(packet.window, packet.view);
             return null;
         }, Profile.class, 3, Side.CLIENT);
+        CHANNEL.registerMessage((Leaderboard packet, MessageContext ctx) -> {
+            StatisticsScreen.receive(packet.view);
+            return null;
+        }, Leaderboard.class, 8, Side.CLIENT);
+        CalculatorUse.register(CHANNEL, 9);
+        TableSeats.register(CHANNEL, 10);
+        PresetNetwork.register(CHANNEL);
+        BotAdvice.register(CHANNEL, 14);
+        AwardNetwork.register(CHANNEL, 19);
+        PublicTables.register(CHANNEL, 18);
+        TableLeave.register(CHANNEL, 16);
     }
 
     @Override
     public Object getServerGuiElement(int id, EntityPlayer player, World world, int x, int y, int z) {
+        if (id == MATCH_MONITOR && world.getTileEntity(new BlockPos(x, y, z)) instanceof MatchMonitor.MonitorEntity monitor)
+            return new MonitorMenu(monitor);
+        if (id == Equipment.BOX_GUI) return BoxContainer.open(player, x);
         if (!(world.getTileEntity(new BlockPos(x, y, z)) instanceof TableEntity table)) return null;
-        if (id == EQUIPMENT && table.canEquip()) return new EquipmentContainer(table, player);
+        if (id == EQUIPMENT && table.canEquip(player) && player.world == world && player.getDistanceSq(table.getPos()) <= 64)
+            return new EquipmentContainer(table, player);
         if (id == PLAY_TABLE && table.session() != null && table.session().viewerSeat(player.getUniqueID()) >= 0)
             return new TableContainer(table, player);
         return null;
@@ -62,6 +80,9 @@ public final class TableNetwork implements IGuiHandler {
     @Override
     @SideOnly(Side.CLIENT)
     public Object getClientGuiElement(int id, EntityPlayer player, World world, int x, int y, int z) {
+        if (id == MATCH_MONITOR && world.getTileEntity(new BlockPos(x, y, z)) instanceof MatchMonitor.MonitorEntity monitor)
+            return new MonitorMenu.Screen(new MonitorMenu(monitor));
+        if (id == Equipment.BOX_GUI) return new BoxScreen(new BoxContainer(player, x));
         if (!(world.getTileEntity(new BlockPos(x, y, z)) instanceof TableEntity table)) return null;
         return switch (id) {
             case EQUIPMENT -> new EquipmentScreen(new EquipmentContainer(table, player));
@@ -78,10 +99,31 @@ public final class TableNetwork implements IGuiHandler {
     }
 
     enum Kind { ROOM, VARIANT, PLAY, NEXT, EXIT, AGREE, DECLINE, INVITE, PROFILE, FREE_PLAY, PAYMENT, HINTS, RULES,
-        CLOCK, MANUAL_TIMEOUT, VISIBILITY, OPEN_HANDS, STATISTICS }
+        CLOCK, MANUAL_TIMEOUT, VISIBILITY, OPEN_HANDS, STATISTICS, AUTOMATION, RIICHI_CONTROL, RIICHI_REORDER }
 
     static void sendReplay(EntityPlayerMP player, Replay replay) { CHANNEL.sendTo(replay, player); }
     static void sendProfile(EntityPlayerMP player, Profile profile) { CHANNEL.sendTo(profile, player); }
+
+    static void sendLeaderboard(EntityPlayerMP player, LeaderboardView view) {
+        CHANNEL.sendTo(new Leaderboard(view), player);
+    }
+
+    public static final class Leaderboard implements IMessage {
+        private LeaderboardView view;
+
+        public Leaderboard() {}
+        Leaderboard(LeaderboardView view) { this.view = view; }
+
+        @Override public void toBytes(ByteBuf buf) {
+            buf.writeBytes(JSON.toJson(view).getBytes(StandardCharsets.UTF_8));
+        }
+
+        @Override public void fromBytes(ByteBuf buf) {
+            int length = buf.readableBytes();
+            if (length > 256 * 1024) throw new IllegalArgumentException("Oversized leaderboard");
+            view = JSON.fromJson(buf.readCharSequence(length, StandardCharsets.UTF_8).toString(), LeaderboardView.class);
+        }
+    }
 
     public static final class Profile implements IMessage {
         // The engine represents a rate without a sample (for example, no draws) with NaN.
@@ -164,7 +206,8 @@ public final class TableNetwork implements IGuiHandler {
             int limit = switch (kind) {
                 case FREE_PLAY -> 4;
                 case PAYMENT -> 2;
-                case CLOCK -> 1;
+                case CLOCK, AUTOMATION, RIICHI_CONTROL -> 1;
+                case RIICHI_REORDER -> 3;
                 case RULES -> top.skyeyefast.mchjong.engine.RiichiRuleOption.values().length;
                 default -> 0;
             };
@@ -176,17 +219,26 @@ public final class TableNetwork implements IGuiHandler {
     }
 
     public static final class Snapshot implements IMessage {
+        // Preserve the old wire format for small snapshots; frozen award definitions may need a third length byte.
+        private static final int LIMIT = 512 * 1024;
+        private static final Gson CODEC = new Gson();
         int window;
         TableView view;
 
         @Override public void toBytes(ByteBuf buf) {
+            byte[] data = CODEC.toJson(view).getBytes(StandardCharsets.UTF_8);
+            if (data.length > LIMIT) throw new IllegalArgumentException("Oversized table snapshot");
             buf.writeInt(window);
-            ByteBufUtils.writeUTF8String(buf, JSON.toJson(view));
+            ByteBufUtils.writeVarInt(buf, data.length, 3);
+            buf.writeBytes(data);
         }
 
         @Override public void fromBytes(ByteBuf buf) {
             window = buf.readInt();
-            view = JSON.fromJson(ByteBufUtils.readUTF8String(buf), TableView.class);
+            int length = ByteBufUtils.readVarInt(buf, 3);
+            if (length < 0 || length > LIMIT || length != buf.readableBytes())
+                throw new IllegalArgumentException("Invalid table snapshot length");
+            view = CODEC.fromJson(buf.readCharSequence(length, StandardCharsets.UTF_8).toString(), TableView.class);
         }
     }
 }

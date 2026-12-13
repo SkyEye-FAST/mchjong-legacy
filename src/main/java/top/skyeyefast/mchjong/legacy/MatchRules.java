@@ -6,9 +6,23 @@ import java.util.List;
 import java.util.UUID;
 import top.skyeyefast.mchjong.engine.*;
 
-/** Only the editable values cross the wire. The engine validates and rebuilds the full rules. */
-record MatchRules(MahjongVariant variant, int preset, List<Integer> values) {
-    MatchRules { values = List.copyOf(values); }
+/** Display snapshots retain frozen awards; client proposals carry only their switches and digests. */
+record MatchRules(MahjongVariant variant, int preset, List<Integer> values, YakuSelection selection) {
+    MatchRules {
+        values = List.copyOf(values);
+        if (variant == MahjongVariant.RIICHI || variant == MahjongVariant.TAIWAN) {
+            if (selection == null) selection = YakuSelection.defaults(variant);
+            else if (selection.variant() != variant) throw new IllegalArgumentException("Mismatched award variant");
+        } else if (selection != null) throw new IllegalArgumentException("Unexpected award selection");
+    }
+
+    MatchRules(MahjongVariant variant, int preset, List<Integer> values) {
+        this(variant, preset, values, null);
+    }
+
+    MatchRules withSelection(YakuSelection selected) {
+        return new MatchRules(variant, preset, values, selected);
+    }
 
     static MatchRules current(TableSession session) {
         return of(session.variant(), switch (session) {
@@ -23,7 +37,7 @@ record MatchRules(MahjongVariant variant, int preset, List<Integer> values) {
     static MatchRules of(MahjongVariant variant, Object rules) {
         return switch (rules) {
             case RiichiRules r -> new MatchRules(variant, r.preset().ordinal(),
-                Arrays.stream(RiichiRuleOption.values()).map(r::get).toList());
+                Arrays.stream(RiichiRuleOption.values()).map(r::get).toList(), r.yakuSelection());
             case SichuanRules r -> new MatchRules(variant, 0,
                 Arrays.stream(SichuanRuleOption.values()).map(o -> o.get(r)).toList());
             case HongKongRules r -> new MatchRules(variant, 0, List.of(r.flowers() ? 1 : 0));
@@ -33,7 +47,7 @@ record MatchRules(MahjongVariant variant, int preset, List<Integer> values) {
                     .findFirst().orElseThrow();
                 var p = r.payment();
                 yield new MatchRules(variant, base.ordinal(), List.of(r.reserve().ordinal(),
-                    Math.toIntExact(p.base()), Math.toIntExact(p.perTai()), p.dealerTai(), p.repeatTai()));
+                    Math.toIntExact(p.base()), Math.toIntExact(p.perTai()), p.dealerTai(), p.repeatTai()), r.yakuSelection());
             }
             case null, default -> new MatchRules(variant, 0, List.of());
         };
@@ -44,7 +58,7 @@ record MatchRules(MahjongVariant variant, int preset, List<Integer> values) {
                 && preset >= 0 && preset < RiichiPreset.values().length) {
             var options = new EnumMap<RiichiRuleOption, Integer>(RiichiRuleOption.class);
             for (var o : RiichiRuleOption.values()) options.put(o, values.get(o.ordinal()));
-            return new RiichiRules(RiichiPreset.values()[preset], options, YakuSelection.defaults(variant));
+            return new RiichiRules(RiichiPreset.values()[preset], options, selection);
         }
         if (variant == MahjongVariant.SICHUAN && preset == 0 && values.size() == SichuanRuleOption.values().length) {
             var draft = SichuanPreset.SBR_2025.config();
@@ -56,7 +70,7 @@ record MatchRules(MahjongVariant variant, int preset, List<Integer> values) {
             var r = TaiwanGameState.Rules.of(TaiwanPreset.values()[preset].rules());
             var payment = new TaiwanRules.Payment(values.get(1), values.get(2), values.get(3), values.get(4));
             return new TaiwanGameState.Rules(r.name(), r.values(), r.exclusions(), r.sources(), r.flowers(), r.flowerSets(),
-                r.pinfu(), r.replacements(), r.taiLimit(), TaiwanRules.Reserve.values()[values.getFirst()], payment, r.yakuSelection());
+                r.pinfu(), r.replacements(), r.taiLimit(), TaiwanRules.Reserve.values()[values.getFirst()], payment, selection);
         }
         if (variant == HongKongDefinition.HONG_KONG && preset == 0 && values.size() == 1
                 && (values.getFirst() == 1 || values.getFirst() == 0)) return new HongKongRules(values.getFirst() == 1);

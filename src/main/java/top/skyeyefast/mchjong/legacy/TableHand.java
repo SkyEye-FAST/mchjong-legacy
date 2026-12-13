@@ -1,7 +1,9 @@
 package top.skyeyefast.mchjong.legacy;
 
 import java.util.List;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
+import net.minecraft.util.ResourceLocation;
 import net.minecraft.client.renderer.GlStateManager;
 import top.skyeyefast.mchjong.engine.Tile;
 
@@ -24,7 +26,19 @@ final class TableHand {
     private final TileDimensions tileDimensions;
     private final TileFaces faceset;
 
-    TableHand(TableBoardState board, int height) {
+    private static final ResourceLocation PLAIN = new ResourceLocation("mchjong:textures/tile/plain.png");
+    private static final ResourceLocation BACK = new ResourceLocation("mchjong:textures/tile/back.png");
+    private final TableAppearance appearance;
+    private final ResourceLocation bodyTexture, backTexture;
+
+    TableHand(TableBoardState board, int height, TableAppearance appearance) {
+        this(board, height, appearance, TileFaces.of(board.seats().get(board.viewerSeat()).variant(), appearance));
+    }
+
+    TableHand(TableBoardState board, int height, TableAppearance appearance, TileFaces faces) {
+        this.appearance = appearance;
+        bodyTexture = TileMesh.material(appearance.material());
+        backTexture = appearance.back() >= 0 && appearance.material() != Equipment.Material.GLASS ? PLAIN : bodyTexture;
         var player = board.seats().get(board.viewerSeat());
         int width = 1280, maxTileWidth = IMMERSIVE_TILE_WIDTH, leftClearance = 0;
         int drawn = player.drawn();
@@ -37,7 +51,7 @@ final class TableHand {
         this.owner = board.viewerSeat();
         this.concealedHandSize = concealedHandSize;
         this.tileDimensions = tileDimensions;
-        faceset = TileFaces.of(player.variant());
+        faceset = faces;
         this.melds = List.copyOf(melds);
         this.bonusTiles = bonusTiles;
         this.perspective = true;
@@ -158,23 +172,55 @@ final class TableHand {
     }
 
     void draw(java.util.function.IntPredicate selected, int hovered, TableDeal deal, long now) {
+        GlStateManager.disableDepth();
+        int start = tiles.isEmpty() && melds.isEmpty() && bonusTiles.isEmpty() ? rowLeft + rowSpan / 2 : rowLeft;
+        int railLeft = Math.max(leftClearance, start - 24);
+        int railRight = Math.min(right + 8, (start == rowLeft ? rowLeft + rowSpan : start) + 26);
+        int baseline = y + tileHeight;
+        Gui.drawRect(railLeft + 8, baseline + 5, railRight + 10, baseline + 20, 0x66000000);
+        Gui.drawRect(railLeft, baseline - 1, railRight, baseline + 12, 0xff081d20);
+        Gui.drawRect(railLeft + 3, baseline - 1, railRight - 3, baseline + 3, 0xff31575a);
+        Gui.drawRect(railLeft + 4, baseline - 2, railRight - 4, baseline - 1, 0xff638083);
         renderPublicTiles();
         GlStateManager.disableDepth();
-        int depth = standingDepth(tileWidth);
         for (int i = 0; i < tiles.size(); i++) {
             int tile = tiles.get(i);
-            int x = x(i), y = y(i, tile, selected, hovered);
+            int x = x(i), top = y(i, tile, selected, hovered);
             if (deal != null) {
                 double fraction = deal.dealProgress(owner, i, now);
                 if (fraction <= 0) continue;
-                y += (int) Math.round((800 - y) * (1 - ImmersiveMotion.smooth(fraction)));
+                top += (int) Math.round((800 - top) * (1 - ImmersiveMotion.smooth(fraction)));
             }
-            if (selected.test(tile)) Gui.drawRect(x - 2, y - 3, x + tileWidth + 1, y + tileHeight + depth + 2, MahjongUi.GOLD);
-            Gui.drawRect(x, y, x + tileWidth - 1, y + tileHeight + depth, 0xffb5a789);
-            Gui.drawRect(x, y, x + tileWidth - 1, y + depth / 2, ImmersiveTable.BONE_COLOR);
-            Gui.drawRect(x + 1, y + depth, x + tileWidth - 2, y + depth + tileHeight - 1, 0xfff4f0e5);
-            if (tile >= 0) faceset.draw(tile, x + 1, y + depth, tileWidth - 3, tileHeight - 1);
+            // The near edge (not the far edge) exposes a narrow strip of material and the dyed back.
+            int bottom = top + tileHeight, end = x + tileWidth;
+            int depth = standingDepth(tileWidth), rear = Math.max(1, depth / 3);
+            strip(bodyTexture, x, bottom, depth - rear, ImmersiveTable.shade(appearance.bodyTint(), .92));
+            strip(backTexture, x, bottom + depth - rear, rear, appearance.backTint());
+            if (tile >= 0) {
+                Gui.drawRect(x, top, end, bottom, 0xfff4eedb);
+                faceset.draw(tile, x + 1, top + 1, tileWidth - 2, tileHeight - 2);
+            } else {
+                strip(backTexture, x, top, tileHeight, appearance.backTint());
+                strip(ClientPresets.back(BACK), x, top, tileHeight, 0xffffffff);
+            }
+            Gui.drawRect(x + 1, top + 1, end - 1, top + 2, 0x55ffffff);
+            Gui.drawRect(x + 1, top + 2, x + 2, bottom - 1, 0x33ffffff);
+            Gui.drawRect(end - 2, top + 2, end - 1, bottom - 1, 0x33000000);
+            Gui.drawRect(x + 2, bottom - 2, end - 1, bottom - 1, 0x44000000);
+            MahjongUi.outline(x, top, tileWidth, tileHeight, selected.test(tile) ? MahjongUi.GOLD : 0xffa99c80);
         }
+    }
+
+    private void strip(ResourceLocation texture, int x, int y, int height, int color) {
+        if (height <= 0) return;
+        GlStateManager.enableBlend();
+        GlStateManager.color((color >> 16 & 255) / 255f, (color >> 8 & 255) / 255f,
+            (color & 255) / 255f, (color >>> 24) / 255f);
+        Minecraft.getMinecraft().getTextureManager().bindTexture(texture);
+        Gui.drawScaledCustomSizeModalRect(x, y, 0, 0, 16, Math.clamp(Math.round(16f * height / tileHeight), 1, 16),
+            tileWidth, height, 16, 16);
+        GlStateManager.color(1, 1, 1, 1);
+        GlStateManager.disableBlend();
     }
 
     private static int meldWidth(MeldLayout layout, int tileWidth) {
@@ -183,7 +229,7 @@ final class TableHand {
 
     private void renderPublicTiles() {
         if (melds.isEmpty() && bonusTiles.isEmpty()) return;
-        var mesh = new ImmersiveTable(dimensions(), faceset);
+        var mesh = new ImmersiveTable(dimensions(), faceset, appearance);
         int x = chinesePublicArea ? rowLeft : rowLeft + rowSpan;
         double z = -tileWidth * (double) dimensions().ratio() / 2;
         for (var meld : melds) {

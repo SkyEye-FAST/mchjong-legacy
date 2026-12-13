@@ -9,11 +9,10 @@ import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.util.ResourceLocation;
 import top.skyeyefast.mchjong.engine.PaymentMedium;
-import top.skyeyefast.mchjong.engine.VariantDefinitions;
 
 final class DrawerPanel extends Gui {
     private final TableScreen screen;
-    private int column;
+    private int column = -1;
     private int quantity = 1;
 
     DrawerPanel(TableScreen screen) { this.screen = screen; }
@@ -28,20 +27,18 @@ final class DrawerPanel extends Gui {
         var mc = Minecraft.getMinecraft();
         var font = mc.fontRenderer;
         var drawer = view.drawers();
-        var table = view.freePlay();
-        var medium = VariantDefinitions.freePlayProfile(table.profileId()).orElseThrow().medium();
+        var medium = drawer.medium();
         boolean sticks = medium == PaymentMedium.POINT_STICKS;
         int width = screen.width, height = screen.height;
         int columns = drawer.values().size();
         int cell = (width - 24) / columns;
-        int start = view.viewer() * columns;
-        if (column >= columns) column = 0;
-        int available = drawer.counts().get(start + column);
+        if (column < 0 || column >= columns) column = drawer.values().getFirst() < 0 && columns > 1 ? 1 : 0;
+        int available = drawer.counts().get(column);
         quantity = Math.max(1, Math.min(quantity, available));
         drawCenteredString(font, I18n.format(sticks ? "sticks.mchjong.title" : "cards.mchjong.drawer",
             view.viewer() + 1), width / 2, 13, GOLD);
         for (int i = 0; i < columns; i++) {
-            int slot = i, x = 12 + i * cell, amount = drawer.counts().get(start + i);
+            int slot = i, x = 12 + i * cell, amount = drawer.counts().get(i);
             int value = drawer.values().get(i);
             boolean hover = screen.target(x, 31, cell - 2, 43, () -> { column = slot; quantity = 1; });
             groove(x, 31, cell - 2, 43, column == i, hover);
@@ -57,18 +54,21 @@ final class DrawerPanel extends Gui {
         if (quantity < available) screen.button(mid + 89, 79, 23, "+", Style.TILE, () -> quantity++);
         drawCenteredString(font, I18n.format("legacy.mchjong.payment",
             drawer.values().get(column) * Math.min(quantity, available)), mid, 84, GOLD);
-        int rows = table.seatCount() + (sticks ? 1 : 0);
+        if (drawer.reserve() && drawer.values().get(column) == medium.reserveValue())
+            screen.button(width - 91, 79, 75, I18n.format("legacy.mchjong.claim"), Style.TILE,
+                () -> send(view, view.viewer(), column, 1));
+        int rows = drawer.holdings().size() + (sticks ? 1 : 0);
         int row = Math.min(32, (height - 134) / rows);
         for (int i = 0; i < rows; i++) {
             int target = i, y = 102 + i * row;
-            boolean centre = i == table.seatCount();
+            boolean centre = i == drawer.holdings().size();
             boolean own = i == view.viewer();
-            long balance = centre ? 1000L * table.centreSticks() : medium.displayScore(table.holdings().get(i));
+            long balance = centre ? 1000L * drawer.centre() : medium.displayScore(drawer.holdings().get(i));
             String label = centre ? I18n.format("free_play.mchjong.drawer_centre") : screen.name(i);
             groove(12, y, width - 24, row - 1, own, false);
             font.drawStringWithShadow(font.trimStringToWidth(label, mid - 36), 17, y + row / 2 - 4, IVORY);
             font.drawStringWithShadow(Long.toString(balance), mid - 13, y + row / 2 - 4, GOLD);
-            if (centre && table.centreSticks() > 0) {
+            if (centre && drawer.centre() > 0) {
                 screen.button(width - 91, height - 29, 75, I18n.format("legacy.mchjong.claim"), Style.TILE,
                     () -> send(view, view.viewer(), drawer.values().indexOf(1000), 1));
             }

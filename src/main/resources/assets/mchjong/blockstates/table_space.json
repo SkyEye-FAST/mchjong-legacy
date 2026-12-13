@@ -1,0 +1,28 @@
+{
+  "variants": {
+    "edge=0": {
+      "model": "mchjong:table_space"
+    },
+    "edge=1": {
+      "model": "mchjong:table_space"
+    },
+    "edge=2": {
+      "model": "mchjong:table_space"
+    },
+    "edge=3": {
+      "model": "mchjong:table_space"
+    },
+    "edge=4": {
+      "model": "mchjong:table_space"
+    },
+    "edge=5": {
+      "model": "mchjong:table_space"
+    },
+    "edge=6": {
+      "model": "mchjong:table_space"
+    },
+    "edge=7": {
+      "model": "mchjong:table_space"
+    }
+  }
+}

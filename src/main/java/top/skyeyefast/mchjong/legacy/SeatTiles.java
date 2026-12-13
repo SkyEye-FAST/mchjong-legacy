@@ -12,7 +12,7 @@ import top.skyeyefast.mchjong.engine.Tile;
 final class SeatTiles {
     private SeatTiles() {}
 
-    static void draw(TableView.Seat seat, int owner, int viewer, int players, String variant,
+    static int draw(TableView.Seat seat, int owner, int viewer, int players, String variant,
                      int x, int y, int space, int size, boolean reveal) {
         var game = MahjongVariant.valueOf(variant.toUpperCase(java.util.Locale.ROOT));
         boolean stacked = game == MahjongVariant.RIICHI || game == MahjongVariant.SICHUAN;
@@ -42,12 +42,12 @@ final class SeatTiles {
             int direction = Math.floorMod(side(meld.fromSeat(), viewer, players) - side(owner, viewer, players), 4);
             x = meld(meld, direction, stacked, reveal, x, top, w, game) + gap;
         }
+        return x;
     }
 
     // In three-player games the seat across from the viewer is vacant.
     static int side(int seat, int viewer, int players) {
-        int relative = Math.floorMod(seat - Math.max(viewer, 0), players);
-        return players == 3 && relative == 2 ? 3 : relative;
+        return TableBoard.side(seat, viewer, players);
     }
 
     private static int meld(Meld meld, int direction, boolean stacked, boolean reveal, int x, int y, int w,

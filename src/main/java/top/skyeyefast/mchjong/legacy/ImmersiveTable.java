@@ -19,17 +19,28 @@ final class ImmersiveTable {
     private final TileFaces faceset;
 
     ImmersiveTable(TileDimensions dimensions, TileFaces faceset) {
+        this(dimensions, faceset, TableAppearance.EMPTY);
+    }
+
+    ImmersiveTable(TileDimensions dimensions, TileFaces faceset, TableAppearance appearance) {
+        this.appearance = appearance;
+        bodyColor = appearance.bodyTint();
+        backColor = appearance.backTint();
+        bodyTexture = TileMesh.material(appearance.material());
+        backTexture = appearance.back() >= 0 && appearance.material() != Equipment.Material.GLASS
+            ? new ResourceLocation("mchjong:textures/tile/plain.png") : bodyTexture;
         this.dimensions = dimensions;
         this.faceset = faceset;
         ratio = dimensions.ratio();
     }
 
     double thickness(double width) { return width * dimensions.depth() / dimensions.width(); }
-    static final int BONE_COLOR = 0xffe7dfca;
-    private static final int backColor = BONE_COLOR, bodyColor = BONE_COLOR;
-    private static final ResourceLocation BONE = new ResourceLocation("mchjong:textures/tile_material/bone.png");
+    private final TableAppearance appearance;
+    private final int backColor, bodyColor;
+    private final ResourceLocation bodyTexture, backTexture;
     private static final ResourceLocation BACK = new ResourceLocation("mchjong:textures/tile/back.png");
-    private static final ResourceLocation CLOTH = new ResourceLocation("mchjong:textures/furniture/cloth_pattern.png");
+    private static final ResourceLocation CLOTH_PATTERN = new ResourceLocation("mchjong:textures/furniture/cloth_pattern.png");
+
     record Vertex(double x, double z, double h) {}
     record Face(Vertex[] vertices, ResourceLocation texture, float u0, float v0, float u1, float v1, int color, boolean contact) {
         double depth() {
@@ -53,8 +64,9 @@ final class ImmersiveTable {
     }
 
     void cloth(int side, double x0, double z0, double x1, double z1, double h) {
+        // The immersive projection uses solid felt with only the pack's transparent artwork on top.
         faces.add(new Face(rectangle(side, x0, z0, x1, z1, h),
-            CLOTH, 0, 0, 1, 1, 0xffffffff, false));
+            CLOTH_PATTERN, 0, 0, 1, 1, 0xffffffff, false));
     }
 
     void paint() {
@@ -129,11 +141,11 @@ final class ImmersiveTable {
         contact(side, x, z, w, d);
         if (showBack) {
             box(side, x, z, w, d, h, h + bottomLayer, bottomColor, bottomColor);
-            texturedBox(side, x, z, w, d, h + bottomLayer, h + bottomLayer + bodyLayer, BONE, bodyColor, width);
-            texturedBox(side, x, z, w, d, h + bottomLayer + bodyLayer, top, BONE, topColor, width);
+            texturedBox(side, x, z, w, d, h + bottomLayer, h + bottomLayer + bodyLayer, bodyTexture, bodyColor, width);
+            texturedBox(side, x, z, w, d, h + bottomLayer + bodyLayer, top, backTexture, topColor, width);
         } else {
-            texturedBox(side, x, z, w, d, h, h + bottomLayer, BONE, bottomColor, width);
-            texturedBox(side, x, z, w, d, h + bottomLayer, h + bottomLayer + bodyLayer, BONE, bodyColor, width);
+            texturedBox(side, x, z, w, d, h, h + bottomLayer, backTexture, bottomColor, width);
+            texturedBox(side, x, z, w, d, h + bottomLayer, h + bottomLayer + bodyLayer, bodyTexture, bodyColor, width);
             box(side, x, z, w, d, h + bottomLayer + bodyLayer, top, topColor, topColor);
         }
         Vertex[] face = rectangle(side, x - w / 2 + 1, z - d / 2 + 1, x + w / 2 - 1, z + d / 2 - 1, top + .2);
@@ -146,8 +158,8 @@ final class ImmersiveTable {
         double scale = thickness(w) / TileDimensions.CANONICAL.depth();
         double coreBack = (-.011f) * scale, coreFront = .0255f * scale;
         contact(side, x, z, w, d);
-        texturedBox(side, x, z + (coreBack - d / 2) / 2, w, coreBack + d / 2, 0, h, BONE, backColor, w);
-        texturedBox(side, x, z + (coreBack + coreFront) / 2, w, coreFront - coreBack, 0, h, BONE, bodyColor, w);
+        texturedBox(side, x, z + (coreBack - d / 2) / 2, w, coreBack + d / 2, 0, h, backTexture, backColor, w);
+        texturedBox(side, x, z + (coreBack + coreFront) / 2, w, coreFront - coreBack, 0, h, bodyTexture, bodyColor, w);
         // Keep the opaque face plate closed so its rear is visible through glass.
         box(side, x, z + (coreFront + d / 2) / 2, w, d / 2 - coreFront, 0, h, 0xfff4f0e5, 0xfff4f0e5);
         artwork(new Vertex[]{vertex(side, x + w / 2.0 - 1, z - d / 2 - .1, h - 2),
@@ -169,6 +181,17 @@ final class ImmersiveTable {
 
     void box(int side, double x, double z, double w, double d, double bottom, double top, int body, int cap) {
         box(side, x, z, w, d, bottom, top, body, cap, null, 0);
+    }
+
+    void stick(int side, double z, double length, double width, double bottom, double height, ResourceLocation texture) {
+        var low = rectangle(side, -length / 2, z - width / 2, length / 2, z + width / 2, bottom);
+        var high = rectangle(side, -length / 2, z - width / 2, length / 2, z + width / 2, bottom + height);
+        for (int i = 0; i < 4; i++) {
+            int j = (i + 1) % 4;
+            faces.add(new Face(new Vertex[]{low[i], low[j], high[j], high[i]}, texture,
+                0, 0, i % 2 == 0 ? 1 : .08f, .15f, 0xffb8b8b8, false));
+        }
+        faces.add(new Face(high, texture, 0, 0, 1, 1, 0xffffffff, false));
     }
 
     private void texturedBox(int side, double x, double z, double w, double d, double bottom, double top,
@@ -213,8 +236,8 @@ final class ImmersiveTable {
     }
     private void artwork(Vertex[] vertices, int tile, boolean back, boolean dim, float aspect) {
         if (back || tile < 0) {
-            faces.add(new Face(vertices, BONE, 0, 0, 1, 1, backColor, false));
-            faces.add(new Face(vertices, BACK, 0, 0, 1, 1, 0xffffffff, false));
+            faces.add(new Face(vertices, backTexture, 0, 0, 1, 1, backColor, false));
+            faces.add(new Face(vertices, ClientPresets.back(BACK), 0, 0, 1, 1, 0xffffffff, false));
             return;
         }
         var crop = TileFaces.crop(aspect);

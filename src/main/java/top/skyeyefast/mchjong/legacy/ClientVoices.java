@@ -1,0 +1,146 @@
+package top.skyeyefast.mchjong.legacy;
+
+import java.io.IOException;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.network.NetHandlerPlayClient;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
+import net.minecraftforge.fml.common.network.FMLNetworkEvent;
+import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
+import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
+import net.minecraftforge.fml.relauncher.Side;
+import org.apache.logging.log4j.LogManager;
+import top.skyeyefast.mchjong.config.PresetArchives.Kind;
+
+/** Discovery is passive. Permission, downloads and other players' choices stay on one connection. */
+@Mod.EventBusSubscriber(modid = MchjongLegacy.ID, value = Side.CLIENT)
+public final class ClientVoices {
+    private static final PresetDownloads downloads = new PresetDownloads();
+    private static NetHandlerPlayClient connection;
+    private static PresetNetwork.Notice manifest;
+    private static String voice = VoicePresets.DEFAULT, stick = VoicePresets.DEFAULT;
+
+    private ClientVoices() {}
+
+    static void receive(MessageContext context, IMessage message) {
+        var source = context.getClientHandler();
+        var mc = Minecraft.getMinecraft();
+        mc.addScheduledTask(() -> {
+            if (source != mc.getConnection()) return;
+            if (source != connection) {
+                reset();
+                connection = source;
+                var settings = new TableSettings();
+                voice = settings.voicePreset;
+                stick = settings.stickPreset;
+            }
+            if (message instanceof PresetNetwork.Notice notice) {
+                if (notice.player != null) {
+                    downloads.choice(notice);
+                    if (notice.generation.equals(downloads.installed(Kind.STICK))) ClientPresets.refresh();
+                    return;
+                }
+                if (notice.kind == Kind.VOICE) {
+                    if (manifest != null && notice.generation.equals(manifest.generation)) return;
+                    clear();
+                    manifest = notice;
+                    request();
+                } else if (manifest != null) offer(notice);
+            } else if (message instanceof PresetNetwork.Part part) receive(part);
+        });
+    }
+
+    static boolean available() { return manifest != null && connection == Minecraft.getMinecraft().getConnection(); }
+    static boolean enabled() { return downloads.enabled() && available(); }
+
+    static void enable(boolean allow) {
+        if (!available() || enabled() == allow) return;
+        if (!allow) {
+            PresetNetwork.send(new PresetNetwork.Request(manifest.generation, "-"));
+            clear();
+        }
+        downloads.enable(allow);
+        if (allow) request();
+    }
+
+    private static void request() {
+        if (!enabled()) return;
+        PresetNetwork.send(new PresetNetwork.Request(manifest.generation, "+"));
+        offer(manifest);
+    }
+
+    private static void offer(PresetNetwork.Notice notice) {
+        if (downloads.offer(notice)) PresetNetwork.send(new PresetNetwork.Request(notice.generation, null));
+    }
+
+    private static void receive(PresetNetwork.Part part) {
+        VoiceTransfer transfer;
+        try { transfer = downloads.accept(part); }
+        catch (IOException failure) {
+            LogManager.getLogger(MchjongLegacy.ID).warn("Discarding malformed preset transfer", failure);
+            return;
+        }
+        if (transfer == null) return;
+        CompletableFuture.supplyAsync(() -> {
+            try { return transfer.finish(); }
+            catch (IOException failure) { throw new CompletionException(failure); }
+        }).whenComplete((loaded, failure) -> Minecraft.getMinecraft().addScheduledTask(() -> {
+            if (!enabled()) return;
+            if (failure != null) {
+                LogManager.getLogger(MchjongLegacy.ID).warn("Cannot install shared presets", failure);
+                return;
+            }
+            if (!downloads.install(transfer, loaded)) return;
+            Kind kind = transfer.notice.kind;
+            ClientPresets.remote(kind, loaded);
+            if (kind == Kind.VOICE) select(voice);
+            else if (kind == Kind.STICK) selectStick(stick);
+        }));
+    }
+
+    static void select(String id) {
+        voice = id;
+        publish(Kind.VOICE, id);
+    }
+
+    static void selectStick(String id) {
+        stick = id;
+        publish(Kind.STICK, id);
+    }
+
+    private static void publish(Kind kind, String id) {
+        var generation = downloads.installed(kind);
+        if (enabled() && generation != null)
+            PresetNetwork.send(new PresetNetwork.Request(generation,
+                ClientPresets.shared(kind, id) ? id : VoicePresets.DEFAULT));
+    }
+
+    static String forPlayer(String name) { return forPlayer(Kind.VOICE, name); }
+
+    static String forPlayer(Kind kind, String name) {
+        String id = downloads.forPlayer(kind, name);
+        return id != null && ClientPresets.shared(kind, id) ? id : VoicePresets.DEFAULT;
+    }
+
+    @SubscribeEvent public static void disconnect(FMLNetworkEvent.ClientDisconnectionFromServerEvent event) {
+        var manager = event.getManager();
+        Minecraft.getMinecraft().addScheduledTask(() -> {
+            if (connection != null && connection.getNetworkManager() == manager) reset();
+        });
+    }
+
+    private static void clear() {
+        downloads.clear();
+        ClientPresets.clearRemote();
+    }
+
+    private static void reset() {
+        clear();
+        downloads.enable(false);
+        connection = null;
+        manifest = null;
+        voice = stick = VoicePresets.DEFAULT;
+    }
+}

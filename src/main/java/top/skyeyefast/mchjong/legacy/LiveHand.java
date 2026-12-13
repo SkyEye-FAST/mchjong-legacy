@@ -21,6 +21,10 @@ record LiveHand(MatchRules rules, List<Integer> concealed, List<Meld> melds,
             input.doraIndicators(), input.uraIndicators(), input.flowers(), input.norths(), input.situation(), input.seen());
     }
 
+    LiveHand withRules(MatchRules value) {
+        return new LiveHand(value, concealed, melds, winningTile, dora, ura, flowers, norths, situation, seen);
+    }
+
     CalculatorInput input() {
         return new CalculatorInput(rules.variant(), rules.calculatorRules(), concealed, melds, winningTile,
             dora, ura, flowers, norths, situation, seen);

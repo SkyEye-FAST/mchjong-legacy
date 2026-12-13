@@ -3,71 +3,261 @@ package top.skyeyefast.mchjong.legacy;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.UUID;
 import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.network.NetworkManager;
+import net.minecraft.network.play.server.SPacketUpdateTileEntity;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.ITickable;
 import net.minecraft.util.text.TextComponentTranslation;
 import net.minecraft.world.WorldServer;
 import net.minecraftforge.fml.common.Loader;
-import net.minecraftforge.items.ItemStackHandler;
 import top.skyeyefast.mchjong.engine.*;
 import top.skyeyefast.mchjong.legacy.compat.MaidSeats;
 
 public final class TableEntity extends TileEntity implements ITickable {
     private static final SecureRandom RANDOM = new SecureRandom();
-    private static final WorldPolicy POLICY = new WorldPolicy(true, false, false, 0, true, true,
-        Loader.isModLoaded("touhou_little_maid"), true, null);
     private TableSession session;
+    final PublicTables publicTables = new PublicTables();
+    private byte[] unreadableSession;
+    private int[] unreadableDrawers;
+    private String queuedDebugRig;
+    private TableLeave.Pending leavePrompt;
+    private TableSession preparedSession;
+    private LegacyWorldSettings.Policy preparedPolicy;
+    private long preparedRevision;
+    private boolean preparedLobby;
     private PaymentDrawers drawers;
-    private long retryArchive;
-    final ItemStackHandler equipment = new ItemStackHandler(4) {
-        @Override public int getSlotLimit(int slot) { return 1; }
-        @Override public boolean isItemValid(int slot, ItemStack stack) {
-            return stack.getItem() == (slot == 0 ? MchjongLegacy.BOX : MchjongLegacy.DICE);
-        }
-        @Override protected void onContentsChanged(int slot) {
-            if (world != null && !world.isRemote) markDirty();
-        }
-    };
+    private PreparationProblem equipmentProblem;
+    private boolean observedHand, observedDeal;
+    private UUID observedMatch;
+    private boolean physicalMatch, verifyStock;
 
-    public boolean canEquip() { return getBlockType() == MchjongLegacy.MANUAL && session == null; }
+    long drawerRevision() { return drawers == null ? -1 : drawers.revision(); }
+    private long retryArchive;
+    final LegacyBots bots = new LegacyBots();
+    final TableEquipment equipment = new TableEquipment(this);
+
+    private long equipmentRevision;
+
+    public boolean canEquip() { return unreadableSession == null && (session == null || session.lobby()); }
+
+    boolean canEquip(EntityPlayer player) {
+        return !player.isSpectator() && player.isEntityAlive() && canEquip()
+            && (session == null || session.host() < 0 || session.seatOf(player.getUniqueID()) >= 0);
+    }
+
+    long equipmentRevision() { return equipmentRevision; }
+
+    void equipmentChanged() {
+        preparedRevision = -1;
+        equipmentRevision++;
+        markDirty();
+    }
+
+    private boolean paymentDrawersEnabled() {
+        return session instanceof FreePlaySession || physicalMatch && (session.manual() || equipment.manualPayments());
+    }
+
+    TableAppearance appearance() { return equipment.appearance(); }
+
+    boolean configureEquipment(TableSession candidate) {
+        boolean automatic = getBlockType() == MchjongLegacy.AUTOMATIC;
+        var problem = equipment.prepare(candidate, automatic);
+        if (candidate == session) equipmentProblem = problem;
+        // Some rulesets report false for unchanged stock; check the resulting state, not the change flag.
+        candidate.configureEquipment(!automatic, problem == null ? candidate.requiredTiles() : java.util.List.of());
+        return problem == null && candidate.manual() == !automatic && candidate.equipped();
+    }
 
     public boolean hasSupplies(int dice) {
-        if (equipment.getStackInSlot(0).getItem() != MchjongLegacy.BOX) return false;
-        for (int slot = 1; slot < equipment.getSlots(); slot++) {
-            if (equipment.getStackInSlot(slot).getItem() == MchjongLegacy.DICE) dice--;
-        }
-        return dice <= 0;
+        return getBlockType() == MchjongLegacy.AUTOMATIC || equipment.supplied(dice);
     }
 
     public TableSession session() { return session; }
+
+    // A player may still belong to a scored hand while away from its table.
+    static TableEntity memberTable(MinecraftServer server, UUID id) {
+        for (var level : server.worlds) {
+            if (level == null) continue;
+            for (var entity : level.loadedTileEntityList) {
+                if (entity instanceof TableEntity table && !table.isInvalid() && table.session != null
+                        && table.session.seatOf(id) >= 0 && level.isBlockLoaded(table.pos)
+                        && level.getTileEntity(table.pos) == table) return table;
+            }
+        }
+        return null;
+    }
+
+    private void applyWorldPolicy() {
+        var level = (WorldServer) world;
+        var policy = LegacyWorldSettings.of(level.getMinecraftServer()).policy();
+        long previous = session.revision();
+        session.configureDebug(TableDebugCommands.settings(level.getMinecraftServer()));
+        bots.prepare(session);
+        if (session.revision() != previous) markDirty();
+        if (preparedSession == session && preparedPolicy == policy && preparedLobby == session.lobby()
+                && (!preparedLobby || preparedRevision == session.revision())) return;
+        if (preparedSession != session) MahjongAdvancements.observe(level, session);
+        session.configureWorld(gamePolicy(policy));
+        // A forced preset can change the number of seats and the required tile set.
+        if (session.lobby()) configureEquipment(session);
+        preparedSession = session;
+        preparedPolicy = policy;
+        preparedRevision = session.revision();
+        preparedLobby = session.lobby();
+        if (preparedRevision != previous) markDirty();
+    }
+
+    private static WorldPolicy gamePolicy(LegacyWorldSettings.Policy policy) {
+        var rules = policy.gamePolicy();
+        if (rules.allowCompanionPlayers() && !Loader.isModLoaded("touhou_little_maid"))
+            rules = new WorldPolicy(rules.allowConvenienceHints(), rules.allowExperienceRewards(),
+                rules.deductNegativeExperience(), rules.maxExperienceChange(), rules.replaysEnabled(),
+                rules.allowBots(), false, rules.allowCustomRules(), rules.forcedPreset());
+        return rules;
+    }
+
+    boolean queueDebugRig(String scenario) {
+        if (unreadableSession != null) return false;
+        if (session != null) return session.queueDebugRig(scenario);
+        // An unused table has no room to retain the rig until a later start command.
+        var empty = VariantDefinitions.createDefaultSession(UUID.randomUUID(), RANDOM.nextLong());
+        empty.configureWorld(gamePolicy(LegacyWorldSettings.of(world.getMinecraftServer()).policy()));
+        if (!empty.queueDebugRig(scenario)) return false;
+        queuedDebugRig = scenario;
+        return true;
+    }
+
+    void startDebugMatch(MahjongVariant variant, String preset, boolean botsOnly) throws net.minecraft.command.CommandException {
+        if (unreadableSession != null) throw new net.minecraft.command.CommandException("message.mchjong.table_unavailable");
+        if (session != null && !session.lobby() && !botsOnly) throw TableDebugCommands.error("start_lobby");
+        var previous = session != null ? session
+            : VariantDefinitions.createDefaultSession(UUID.randomUUID(), RANDOM.nextLong());
+        if (session != null) {
+            applyWorldPolicy();
+            synchronizeSeats();
+            flushExperience();
+            flushReplays();
+            if (session.hasPendingSideEffects()) throw TableDebugCommands.error("pending");
+        }
+        var server = world.getMinecraftServer();
+        var policy = gamePolicy(LegacyWorldSettings.of(server).policy());
+        var next = VariantDefinitions.createDebugSession(previous.tableId(), RANDOM.nextLong(), variant, preset);
+        String unavailable = botsOnly ? "botmatch_unavailable" : "start_unavailable";
+        if (!next.permitsDebugPreset(policy)) throw TableDebugCommands.error(unavailable);
+        next.configureDebug(TableDebugCommands.settings(server));
+        next.configureWorld(policy);
+        next.inheritDebugRig(previous);
+        if (queuedDebugRig != null && !next.queueDebugRig(queuedDebugRig)) throw TableDebugCommands.error("rig_rules");
+        boolean started = false;
+        try {
+            if (!configureEquipment(next)) throw TableDebugCommands.error(unavailable);
+            if (botsOnly) {
+                if (!next.canStartBotMatch()) throw TableDebugCommands.error(unavailable);
+                if (session != null && !session.lobby()) {
+                    closeRoomMatch();
+                    if (session.hasPendingSideEffects()) throw TableDebugCommands.error("pending");
+                }
+                next.followRoom(previous);
+                started = next.startBotMatch();
+            } else started = next.startSeatedMatch(previous);
+            if (!started) throw TableDebugCommands.error(unavailable);
+        } finally {
+            if (!started && session != null && session.lobby()) configureEquipment(session);
+        }
+        queuedDebugRig = null;
+        session = next;
+        equipmentProblem = null;
+        applyWorldPolicy();
+        syncDrawers();
+        markDirty();
+    }
+
+    boolean closeRoomMatch() {
+        if (session == null || session.lobby()) return false;
+        applyWorldPolicy();
+        session.closeMatch();
+        syncDrawers();
+        flushReplays();
+        markDirty();
+        return true;
+    }
+
+    boolean removeLobbyPlayer(UUID player) {
+        if (session == null || !session.lobby()) return false;
+        applyWorldPolicy();
+        if (!session.removeLobbyPlayer(player)) return false;
+        markDirty();
+        return true;
+    }
 
     @Override public net.minecraft.util.math.AxisAlignedBB getRenderBoundingBox() {
         return new net.minecraft.util.math.AxisAlignedBB(getPos()).grow(1, .25, 1);
     }
 
-    TableView snapshot(UUID actor, boolean calculator) {
-        return TableView.of(session, actor, drawers == null ? null : drawers.view(), calculator);
+    TableView snapshot(UUID actor, boolean calculator, LegacyWorldSettings.Policy policy, boolean canEditWorld) {
+        return TableView.of(session, actor, drawers == null ? null : drawers.view(session.viewerSeat(actor)), calculator, equipmentProblem,
+            bots.state(session), policy, canEditWorld);
     }
 
     private void syncDrawers() {
-        if (session instanceof FreePlaySession free && !free.lobby()) {
-            if (drawers == null) drawers = new PaymentDrawers(free, new int[0]);
+        if (session.lobby()) {
+            observedMatch = null;
+            drawers = null;
+            physicalMatch = verifyStock = false;
+            return;
+        }
+        if (verifyStock) {
+            verifyStock = false;
+            if (physicalMatch && (!equipment.physical()
+                    || equipment.prepare(session, getBlockType() == MchjongLegacy.AUTOMATIC) != null)) {
+                // A restored physical match must not resume using virtual stock or fabricate its missing items.
+                session.closeMatch();
+                drawers = null;
+                physicalMatch = false;
+                markDirty();
+                return;
+            }
+        }
+        if (!session.incarnation().equals(observedMatch)) physicalMatch = equipment.physical();
+        boolean playing = session.handInPlay();
+        boolean dealing = session.dealing();
+        if (session.incarnation().equals(observedMatch) && getBlockType() == MchjongLegacy.AUTOMATIC
+                && (session instanceof FreePlaySession ? dealing && !observedDeal : playing && !observedHand)
+                && equipment.rotate(session) && session instanceof FreePlaySession free) free.clearUndo();
+        observedMatch = session.incarnation();
+        observedHand = playing;
+        observedDeal = dealing;
+        if (paymentDrawersEnabled()) {
+            if (drawers == null) drawers = new PaymentDrawers(session, new int[0]);
         } else drawers = null;
     }
 
-    boolean join(EntityPlayer player) {
+    boolean join(EntityPlayer player, int preferredSeat) {
+        UUID id = player.getUniqueID();
+        var existing = memberTable(((WorldServer) world).getMinecraftServer(), id);
+        if (existing != null && existing != this) {
+            player.sendStatusMessage(new TextComponentTranslation("legacy.mchjong.unavailable"), true);
+            return false;
+        }
         if (session == null) {
+            if (unreadableSession != null) {
+                player.sendStatusMessage(new TextComponentTranslation("message.mchjong.table_unavailable"), true);
+                return false;
+            }
             if (getBlockType() == MchjongLegacy.MANUAL && !hasSupplies(2)) return false;
             session = VariantDefinitions.createDefaultSession(UUID.randomUUID(), RANDOM.nextLong());
-            session.configureWorld(POLICY);
-            session.configureEquipment(getBlockType() == MchjongLegacy.MANUAL, session.requiredTiles());
+            if (queuedDebugRig != null) {
+                session.queueDebugRig(queuedDebugRig);
+                queuedDebugRig = null;
+            }
         }
-        UUID id = player.getUniqueID();
-        int seat = session.seatOf(id);
+        applyWorldPolicy();
+        int seat = preferredSeat >= 0 ? preferredSeat : session.seatOf(id);
         if (seat < 0) {
             seat = 0;
             while (seat < session.capacity() && session.occupied(seat)) seat++;
@@ -80,42 +270,106 @@ public final class TableEntity extends TileEntity implements ITickable {
         return true;
     }
 
-    void leave(UUID id) {
+    void stoodUp(UUID id, boolean voluntary) {
         if (session == null) return;
-        session.unseat(id, false);
+        session.unseat(id, voluntary);
+        leavePrompt = null;
+        if (voluntary && session.leaveDecision(id)
+                && world.getPlayerEntityByUUID(id) instanceof net.minecraft.entity.player.EntityPlayerMP player)
+            leavePrompt = TableLeave.ask(player, this);
+        markDirty();
+    }
+
+    void answerLeave(UUID actor, UUID token, boolean retain) {
+        if (leavePrompt == null || !leavePrompt.accepts(session, actor, token, world.getTotalWorldTime())) return;
+        leavePrompt = null;
+        if (!session.resolveLeave(actor, retain)) return;
+        syncDrawers();
+        flushReplays();
         markDirty();
     }
 
     @Override
     public void update() {
-        if (world.isRemote || session == null) return;
+        if (world.isRemote) return;
+        if (session == null) {
+            publicTables.clear(this);
+            return;
+        }
+        boolean restored = preparedSession != session;
+        applyWorldPolicy();
+        flushExperience();
         if (world.getTotalWorldTime() >= retryArchive) flushReplays();
-        if (session.lobby() && session.host() < 0 && session.pendingReplays().isEmpty()) {
+        if (session.lobby() && session.host() < 0 && !session.hasPendingSideEffects()) {
+            publicTables.clear(this);
             session = null;
+            bots.prepare(null);
+            preparedSession = null;
             markDirty();
             return;
         }
         long previous = session.revision();
-        if (world.getTotalWorldTime() % 20 == 0) {
+        if (restored || world.getTotalWorldTime() % 20 == 0) {
             for (var member : session.participants()) {
                 if (!member.entityBot()) continue;
                 var maid = ((WorldServer) world).getEntityFromUuid(member.id());
                 if (!MaidSeats.present(maid, pos)) session.leaveEntityBot(member.id());
-                else if (session.viewerSeat(member.id()) < 0) session.join(member.id(), member.name(), session.seatOf(member.id()));
             }
+            synchronizeSeats();
         }
         var before = session.seatingStage();
         session.tick();
+        bots.tick(session);
+        discardDebugEffects();
         syncDrawers();
         if (before == RoomSeating.Stage.DRAWING && session.seatingStage() == RoomSeating.Stage.POSITIONING)
             synchronizeSeats();
         if (session.revision() != previous) markDirty();
+        publicTables.sync(this);
+    }
+
+    // Consume results while the per-match debug flag still belongs to this hand. It clears on lobby return.
+    private void discardDebugEffects() {
+        if (!LegacyDebug.tainted(session) || !session.hasPendingSideEffects()) return;
+        for (var match : session.pendingReplays()) session.acknowledgeReplay(match.id());
+        for (var id : session.pendingExperience().keySet()) session.takeExperience(id);
+        markDirty();
+    }
+
+    private void flushExperience() {
+        var players = ((WorldServer) world).getMinecraftServer().getPlayerList();
+        for (var id : session.pendingExperience().keySet()) {
+            var player = players.getPlayerByUUID(id);
+            if (LegacyDebug.tainted(session)) {
+                session.takeExperience(id);
+                markDirty();
+                continue;
+            }
+            if (player == null) continue;
+            int amount = session.takeExperience(id);
+            if (amount > 0) player.addExperience(amount);
+            if (amount < 0) deductExperience(player, -amount);
+            markDirty();
+        }
+    }
+
+    // 1.12 addExperience cannot borrow from previous levels. The total counter can also be
+    // stale after enchanting, so use the displayed level and bar as the spendable balance.
+    static void deductExperience(EntityPlayer player, int cost) {
+        int points = Math.round(player.experience * player.xpBarCap()) - cost;
+        while (points < 0 && player.experienceLevel > 0) {
+            player.addExperienceLevel(-1);
+            points += player.xpBarCap();
+        }
+        player.experience = Math.max(0, points) / (float) player.xpBarCap();
+        player.experienceTotal = Math.max(0, player.experienceTotal - cost);
+        player.addExperienceLevel(0); // invalidate the multiplayer XP cache even if the counter was already zero
     }
 
     void flushReplays() {
         if (session == null) return;
         for (var match : session.pendingReplays()) {
-            if (!MchjongLegacy.replays.archive(match)) {
+            if (!LegacyDebug.tainted(session) && !MchjongLegacy.replays.archive(match)) {
                 retryArchive = world.getTotalWorldTime() + 1200;
                 markDirty();
                 return;
@@ -127,24 +381,39 @@ public final class TableEntity extends TileEntity implements ITickable {
 
     // The engine reassigns seats after the lottery and resets live presence when the variant changes.
     private void synchronizeSeats() {
+        TableSeats.reassign(this);
         var seats = new HashMap<UUID, Integer>();
+        var connected = new HashSet<UUID>();
+        var players = ((WorldServer) world).getMinecraftServer().getPlayerList();
         for (var member : session.participants()) {
             if (member.entityBot()) {
-                if (MaidSeats.present(((WorldServer) world).getEntityFromUuid(member.id()), pos))
+                var maid = ((WorldServer) world).getEntityFromUuid(member.id());
+                if (MaidSeats.present(maid, pos) && (!TableSeats.physical(this) || TableSeats.mounted(maid, this)))
                     seats.put(member.id(), session.seatOf(member.id()));
                 continue;
             }
             if (member.id() == null || member.bot()) continue;
-            var player = world.getPlayerEntityByUUID(member.id());
-            if (player != null && player.openContainer instanceof TableContainer container
-                    && container.belongsTo(this)) seats.put(member.id(), session.seatOf(member.id()));
+            var player = players.getPlayerByUUID(member.id());
+            if (player == null) continue;
+            connected.add(member.id());
+            if (TableSeats.isSeated(player, this)) seats.put(member.id(), session.seatOf(member.id()));
         }
-        session.synchronizeSeats(seats);
+        session.synchronizeSeats(seats, connected);
+    }
+
+    void proposeRules(UUID actor, AwardNetwork.Proposal request) {
+        if (session == null || !session.lobby() || !session.incarnation().equals(request.incarnation)
+                || session.viewerSeat(actor) < 0) return;
+        applyWorldPolicy();
+        if (!request.apply(session, actor, LegacyAwards.current())) return;
+        configureEquipment(session);
+        markDirty();
     }
 
     void choose(UUID actor, TableNetwork.Choice request) {
         if (session == null || !session.incarnation().equals(request.incarnation)
                 || session.viewerSeat(actor) < 0) return;
+        applyWorldPolicy();
         var id = session.tableId();
         long token = request.decision;
         int index = request.index;
@@ -156,7 +425,7 @@ public final class TableEntity extends TileEntity implements ITickable {
                     synchronizeSeats();
             }
             case VARIANT -> {
-                if (!session.pendingReplays().isEmpty()) return;
+                if (session.hasPendingSideEffects()) return;
                 var variants = MahjongVariant.values();
                 if (index < 0 || index >= variants.size()) return;
                 var replacement = session.selectVariant(actor, request.incarnation, token, variants.get(index));
@@ -167,8 +436,8 @@ public final class TableEntity extends TileEntity implements ITickable {
                         replacement.diceCount()), false);
                     return;
                 }
-                replacement.configureEquipment(session.manual(), replacement.requiredTiles());
                 session = replacement;
+                applyWorldPolicy();
                 synchronizeSeats();
             }
             case INVITE -> {
@@ -201,6 +470,7 @@ public final class TableEntity extends TileEntity implements ITickable {
             }
             case RULES -> {
                 if (!new MatchRules(session.variant(), index, request.arguments).apply(session, actor, token)) return;
+                configureEquipment(session);
             }
             case PROFILE -> {
                 if (!(session instanceof FreePlaySession free)) return;
@@ -209,7 +479,7 @@ public final class TableEntity extends TileEntity implements ITickable {
                 var profile = profiles.get(index);
                 if (free.manual() && !hasSupplies(profile.dice())) return;
                 if (!free.configureRules(actor, token, new FreePlayRules(profile.id()))) return;
-                free.configureEquipment(free.manual(), free.requiredTiles());
+                configureEquipment(free);
             }
             case FREE_PLAY -> {
                 if (!(session instanceof FreePlaySession free)) return;
@@ -219,12 +489,17 @@ public final class TableEntity extends TileEntity implements ITickable {
                     return;
             }
             case PAYMENT -> {
-                if (!(session instanceof FreePlaySession free) || drawers == null || free.lobby()
-                        || request.arguments.size() != 2) return;
-                var view = free.view(actor);
-                if (view.paused() || view.table().dealWaitTicks() != 0 || view.table().proposal() != null) return;
-                if (!drawers.transfer(free, free.viewerSeat(actor), token, index,
+                if (drawers == null || session.lifecycle() != TableSession.Lifecycle.PLAYING || session.dealing()
+                        || session.paused() || request.arguments.size() != 2) return;
+                var room = session.roomView(actor);
+                if (room.viewerSeat() < 0 || room.exitVote() != null || room.settlement() != null) return;
+                if (session instanceof FreePlaySession free) {
+                    var table = free.view(actor).table();
+                    if (table.dealWaitTicks() != 0 || table.proposal() != null) return;
+                } else if (!paymentDrawersEnabled() || !session.handInPlay()) return;
+                if (!drawers.transfer(room.viewerSeat(), token, index,
                         request.arguments.get(0), request.arguments.get(1))) return;
+                drawers.publish(session);
             }
             case PLAY -> {
                 if (session.lobby() || session instanceof FreePlaySession) return;
@@ -234,12 +509,42 @@ public final class TableEntity extends TileEntity implements ITickable {
                     session.act(actor, id, request.incarnation, token, index);
                 }
             }
-            case NEXT -> session.confirmNextHand(actor, id, request.incarnation, token);
+            case AUTOMATION -> {
+                var options = MatchAutomation.Option.values();
+                if (session instanceof FreePlaySession || index < 0 || index >= options.length
+                        || request.arguments.size() != 1) return;
+                int value = request.arguments.getFirst();
+                if (value < 0 || value > 1 || !session.configureAutomation(actor, id, request.incarnation,
+                        token, options[index], value == 1)) return;
+            }
+            case RIICHI_CONTROL, RIICHI_REORDER -> {
+                if (!(session instanceof RiichiSession riichi) || session.manual() || session.lobby()
+                        || session.paused() || riichi.game() == null) return;
+                if (request.kind == TableNetwork.Kind.RIICHI_CONTROL) {
+                    var options = RiichiAutoPlay.Option.values();
+                    if (index < 0 || index >= options.length || request.arguments.size() != 1) return;
+                    int value = request.arguments.getFirst();
+                    if (value < 0 || value > 1 || !riichi.game().configureAutoPlay(actor, token, options[index], value == 1))
+                        return;
+                } else {
+                    if (index != 0 || request.arguments.size() != 3) return;
+                    int after = request.arguments.get(2);
+                    if (after < 0 || after > 1 || !riichi.game().reorderHand(actor, token, request.arguments.get(0),
+                            request.arguments.get(1), after == 1)) return;
+                }
+            }
+            case NEXT -> {
+                if (index < 0 || index > 1) return;
+                // Legacy draws the result directly. Clicking Next also acknowledges its presentation.
+                session.acknowledgeSettlement(actor, id, request.incarnation, token);
+                if (index == 0) session.confirmNextHand(actor, id, request.incarnation, token);
+            }
             case EXIT -> {
                 if (session.decision() == token) session.requestExit(actor);
             }
             case AGREE, DECLINE -> session.answerExit(actor, token, request.kind == TableNetwork.Kind.AGREE);
         }
+        discardDebugEffects();
         syncDrawers();
         markDirty();
     }
@@ -248,8 +553,12 @@ public final class TableEntity extends TileEntity implements ITickable {
     public NBTTagCompound writeToNBT(NBTTagCompound tag) {
         super.writeToNBT(tag);
         tag.setTag("Equipment", equipment.serializeNBT());
+        if (physicalMatch) tag.setBoolean("PhysicalEquipment", true);
         if (drawers != null) tag.setIntArray("Drawers", drawers.save());
-        if (session != null) {
+        if (unreadableSession != null) {
+            tag.setByteArray("Session", unreadableSession);
+            if (unreadableDrawers != null) tag.setIntArray("Drawers", unreadableDrawers);
+        } else if (session != null) {
             tag.setByteArray("Session", TableSessionCodec.save(session).getBytes(StandardCharsets.UTF_8));
         }
         return tag;
@@ -259,14 +568,57 @@ public final class TableEntity extends TileEntity implements ITickable {
     public void readFromNBT(NBTTagCompound tag) {
         super.readFromNBT(tag);
         if (tag.hasKey("Equipment", 10)) equipment.deserializeNBT(tag.getCompoundTag("Equipment"));
-        session = tag.hasKey("Session", 7)
-            ? TableSessionCodec.restore(new String(tag.getByteArray("Session"), StandardCharsets.UTF_8)) : null;
-        if (session != null) session.configureWorld(POLICY);
-        drawers = session instanceof FreePlaySession free && !free.lobby()
-            ? new PaymentDrawers(free, tag.getIntArray("Drawers")) : null;
+        session = null;
+        unreadableSession = null;
+        unreadableDrawers = null;
+        queuedDebugRig = null;
+        leavePrompt = null;
+        if (tag.hasKey("Session", 7)) {
+            byte[] bytes = tag.getByteArray("Session");
+            try { session = TableSessionCodec.restore(new String(bytes, StandardCharsets.UTF_8)); }
+            catch (RuntimeException invalid) {
+                unreadableSession = bytes;
+                if (tag.hasKey("Drawers", 11)) unreadableDrawers = tag.getIntArray("Drawers");
+                org.apache.logging.log4j.LogManager.getLogger("mchjong").error(
+                    "Cannot read mahjong session at {}; preserving the original save", pos, invalid);
+            }
+        }
+        preparedSession = null; // the server world may not yet be assigned during NBT loading
+        physicalMatch = tag.getBoolean("PhysicalEquipment");
+        observedMatch = null;
+        verifyStock = session != null && !session.lobby();
+        drawers = null;
+        if (verifyStock && paymentDrawersEnabled()) {
+            try {
+                drawers = new PaymentDrawers(session, tag.getIntArray("Drawers"));
+            } catch (IllegalArgumentException invalidCounts) {
+                // Never trust an imbalanced ledger. Rebuild from untouched original kits after stock verification.
+                drawers = null;
+            }
+        }
     }
 
     // Chunk tracking must never send the private session, even to seated players.
-    @Override public NBTTagCompound getUpdateTag() { return super.writeToNBT(new NBTTagCompound()); }
+    @Override public NBTTagCompound getUpdateTag() {
+        var tag = super.writeToNBT(new NBTTagCompound());
+        tag.setLong("PublicInstance", publicTables.instance);
+        tag.setTag("Appearance", appearance().write());
+        return tag;
+    }
+
+    @Override public void handleUpdateTag(NBTTagCompound tag) {
+        super.readFromNBT(tag);
+        publicTables.instance = tag.getLong("PublicInstance");
+        equipment.acceptAppearance(tag.getCompoundTag("Appearance"));
+    }
+
+    @Override public SPacketUpdateTileEntity getUpdatePacket() {
+        return new SPacketUpdateTileEntity(pos, 0, getUpdateTag());
+    }
+
+    @Override public void onDataPacket(NetworkManager network, SPacketUpdateTileEntity packet) {
+        publicTables.instance = packet.getNbtCompound().getLong("PublicInstance");
+        equipment.acceptAppearance(packet.getNbtCompound().getCompoundTag("Appearance"));
+    }
     @Override public boolean restrictNBTCopy() { return true; }
 }

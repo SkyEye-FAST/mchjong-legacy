@@ -2,15 +2,25 @@ package top.skyeyefast.mchjong.legacy;
 
 import java.awt.image.BufferedImage;
 import java.io.IOException;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.texture.TextureUtil;
 import net.minecraft.client.resources.IResourceManager;
 import net.minecraft.util.ResourceLocation;
 
-/** The default cyan cloth, composed in ARGB from the active pack's felt and artwork. */
+/** One cached texture per dye color, composed in ARGB from the active pack's felt and artwork. */
 final class ClothTexture extends AbstractTexture {
-    static final int CYAN = 0xff169c9c;
-    static final ResourceLocation ID = new ResourceLocation("mchjong:dynamic/cloth_cyan");
+    private static final ResourceLocation[] IDS = new ResourceLocation[16];
+    private final int rgb;
+
+    private ClothTexture(int dye) { rgb = Equipment.tint(dye); }
+
+    static ResourceLocation get(int dye) {
+        var textures = Minecraft.getMinecraft().getTextureManager();
+        if (IDS[dye] == null) IDS[dye] = new ResourceLocation("mchjong:dynamic/cloth_" + dye);
+        if (textures.getTexture(IDS[dye]) == null) textures.loadTexture(IDS[dye], new ClothTexture(dye));
+        return IDS[dye];
+    }
 
     @Override public void loadTexture(IResourceManager resources) throws IOException {
         var pattern = read(resources, "cloth_pattern");
@@ -18,7 +28,6 @@ final class ClothTexture extends AbstractTexture {
         int width = Math.max(256, pattern.getWidth()), height = Math.max(256, pattern.getHeight());
         var image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
         float spanX = 2.625f, spanZ = 2.625f;
-        int rgb = CYAN;
         for (int y = 0; y < height; y++) for (int x = 0; x < width; x++) {
             int fx = Math.floorMod((int) Math.floor((x / (float) width - .5f) * spanX * felt.getWidth()), felt.getWidth());
             int fy = Math.floorMod((int) Math.floor((y / (float) height - .5f) * spanZ * felt.getHeight()), felt.getHeight());

@@ -130,6 +130,12 @@ final class FreePlayPanel extends Gui {
         return false;
     }
 
+    boolean handVisible() {
+        return active && !showDrawers && !showWall && table != null && (table.opened() || table.diceHeld() || table.dice().getFirst() == 0);
+    }
+
+    boolean modal() { return showDrawers || showWall; }
+
     void pick(int id) {
         if (!active || showDrawers || showWall || table == null) return;
         for (var t : table.seats().get(table.viewerSeat()).hand()) {

@@ -5,67 +5,109 @@ import java.util.Arrays;
 import java.util.List;
 import top.skyeyefast.mchjong.engine.FreePlaySession;
 import top.skyeyefast.mchjong.engine.PaymentMedium;
+import top.skyeyefast.mchjong.engine.TableSession;
 
-/** A match owns its kit. The last row holds only deposits of 1,000-point sticks. */
+/**
+ * Each count is a claim on a physical stick/card in a locked case. The original named stacks stay in that
+ * case throughout the match: ending, unloading or breaking a table can never mint another copy of the kit.
+ * Pre-equipment free-play saves keep their existing virtual kit and serialized row format.
+ */
 final class PaymentDrawers {
-    record View(long revision, List<Integer> values, List<Integer> counts) {}
+    record View(long revision, List<Integer> values, List<Integer> counts, PaymentMedium medium,
+                List<Long> holdings, int centre, boolean reserve) {}
 
+    private final PaymentMedium medium;
     private final List<Integer> values;
     private final int[] counts;
-    private final int seats;
+    private final int seats, reserveStart;
+    private final boolean reserve;
     private long revision;
 
-    PaymentDrawers(FreePlaySession session, int[] saved) {
-        var kit = session.paymentMedium().startingKit(session.startingPaymentBalance(), false);
-        values = kit.keySet().stream().sorted().toList();
-        seats = session.capacity();
-        counts = new int[(seats + 1) * values.size()];
-        if (saved.length == 0) {
-            for (int i = 0; i < seats * values.size(); i++) counts[i] = kit.get(values.get(i % values.size()));
-        } else {
-            if (saved.length != counts.length) throw new IllegalArgumentException("Incorrect payment drawer size");
-            for (int i = 0; i < values.size(); i++) {
-                long total = 0;
-                for (int slot = i; slot < counts.length; slot += values.size()) {
-                    if (saved[slot] < 0 || slot / values.size() == seats && values.get(i) != 1000 && saved[slot] != 0)
-                        throw new IllegalArgumentException("Invalid payment stack");
-                    total += saved[slot];
-                }
-                if (total != (long) seats * kit.get(values.get(i)))
-                    throw new IllegalArgumentException("Unbalanced payment drawers");
-            }
-            System.arraycopy(saved, 0, counts, 0, counts.length);
-        }
+    PaymentDrawers(TableSession session, int[] saved) {
+        this(session.paymentMedium(), session.startingPaymentBalance(), session.capacity(),
+            !(session instanceof FreePlaySession) && session.requiresPaymentReserve(), saved);
         publish(session);
+    }
+
+    PaymentDrawers(PaymentMedium medium, int balance, int seats, boolean reserve, int[] saved) {
+        this.medium = medium;
+        this.seats = seats;
+        this.reserve = reserve;
+        var kit = medium.startingKit(balance, reserve);
+        values = kit.keySet().stream().sorted().toList();
+        reserveStart = (seats + 1) * values.size();
+        counts = new int[reserveStart + (reserve ? seats : 0)];
+        if (saved.length == 0) {
+            for (int i = 0; i < seats * values.size(); i++) {
+                int value = values.get(i % values.size());
+                if (value > 0) counts[i] = kit.get(value);
+            }
+            if (reserve) Arrays.fill(counts, reserveStart, counts.length, 1);
+            return;
+        }
+        if (saved.length != counts.length) throw new IllegalArgumentException("Incorrect payment drawer size");
+        for (int i = 0; i < values.size(); i++) {
+            long total = 0;
+            for (int slot = i; slot < reserveStart; slot += values.size()) {
+                if (saved[slot] < 0 || slot / values.size() == seats && values.get(i) != 1000 && saved[slot] != 0)
+                    throw new IllegalArgumentException("Invalid payment stack");
+                total += saved[slot];
+            }
+            if (values.get(i) < 0) for (int slot = reserveStart; slot < counts.length; slot++) {
+                if (saved[slot] < 0 || saved[slot] > 1) throw new IllegalArgumentException("Invalid payment reserve");
+                total += saved[slot];
+            }
+            if (total != (long) seats * kit.get(values.get(i)))
+                throw new IllegalArgumentException("Unbalanced payment drawers");
+        }
+        System.arraycopy(saved, 0, counts, 0, counts.length);
     }
 
     int[] save() { return counts.clone(); }
+    long revision() { return revision; }
 
-    View view() { return new View(revision, values, Arrays.stream(counts).boxed().toList()); }
+    View view(int viewer) {
+        // Opponents' balances are public, their exact denominations are not.
+        int[] visible = new int[values.size()];
+        boolean seated = viewer >= 0 && viewer < seats;
+        if (seated) System.arraycopy(counts, viewer * values.size(), visible, 0, visible.length);
+        return new View(revision, values, Arrays.stream(visible).boxed().toList(), medium, balances(), centre(),
+            seated && reserve && counts[reserveStart + viewer] != 0);
+    }
 
-    boolean transfer(FreePlaySession session, int actor, long expected, int target, int column, int count) {
+    boolean transfer(int actor, long expected, int target, int column, int count) {
         if (expected != revision || actor < 0 || actor >= seats || target < 0 || target > seats
                 || column < 0 || column >= values.size() || count <= 0) return false;
-        // Selecting one's own seat withdraws from the shared centre.
-        int source = target == actor ? seats : actor;
-        if ((source == seats || target == seats) && values.get(column) != 1000) return false;
-        int from = source * values.size() + column;
-        if (counts[from] < count) return false;
+        int value = values.get(column);
+        int from = actor * values.size() + column;
+        if (target == actor) {
+            if (value == 1000) from = seats * values.size() + column;
+            else if (reserve && value == medium.reserveValue()) from = reserveStart + actor;
+            else return false;
+        }
+        if (target == seats && value != 1000 || counts[from] < count) return false;
         counts[from] -= count;
         counts[target * values.size() + column] += count;
         revision++;
-        publish(session);
         return true;
     }
 
-    private void publish(FreePlaySession session) {
+    private int centre() {
+        return medium == PaymentMedium.POINT_STICKS ? counts[seats * values.size() + values.indexOf(1000)] : 0;
+    }
+
+    private List<Long> balances() {
         var balances = new ArrayList<Long>();
         for (int seat = 0; seat < seats; seat++) {
             long amount = 0;
             for (int i = 0; i < values.size(); i++) amount += (long) counts[seat * values.size() + i] * values.get(i);
             balances.add(amount);
         }
-        session.updateHoldings(balances, session.paymentMedium() == PaymentMedium.POINT_STICKS
-            ? counts[seats * values.size() + values.indexOf(1000)] : 0);
+        return balances;
+    }
+
+    void publish(TableSession session) {
+        // Scored games own their points. Manual payments must never override an engine result.
+        if (session instanceof FreePlaySession free) free.updateHoldings(balances(), centre());
     }
 }

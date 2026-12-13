@@ -14,20 +14,61 @@ import top.skyeyefast.mchjong.engine.RiichiView;
 import top.skyeyefast.mchjong.engine.Tile;
 
 import static top.skyeyefast.mchjong.legacy.MahjongUi.*;
+import static top.skyeyefast.mchjong.legacy.TableSettings.Information.*;
 
 /** The seated header and seat strip, and the immersive corner and portrait plates. */
 final class TableHud extends Gui {
-    private static final String[] WINDS = {"east", "south", "west", "north"};
+    private static final String[] WIND_KEYS = {"east", "south", "west", "north"};
+    private static final ResourceLocation BACK = new ResourceLocation("mchjong:textures/tile/back.png");
     private final TableScreen screen;
     private final FontRenderer font = Minecraft.getMinecraft().fontRenderer;
 
     TableHud(TableScreen screen) { this.screen = screen; }
 
-    static String wind(int index) { return I18n.format("wind.mchjong." + WINDS[index]); }
+    static String wind(int index) { return I18n.format("wind.mchjong." + WIND_KEYS[index]); }
 
     static String round(TableBoardState state) {
         return I18n.format("ui.mchjong.round.short", wind(Math.clamp(state.round() / state.players(), 0, 3)),
             Math.floorMod(state.round(), state.players()) + 1);
+    }
+
+    static String score(TableBoardState state, int seat, TableSettings settings) {
+        var parts = new ArrayList<String>(3);
+        var points = state.seats().get(seat).points();
+        if (settings.show(WINDS)) parts.add(I18n.format("wind.mchjong."
+            + WIND_KEYS[Math.floorMod(seat - state.dealer(), state.players())] + ".short"));
+        if (settings.show(POINTS)) parts.add(Long.toString(points));
+        return String.join("  ", parts);
+    }
+
+    private void details(TableBoardState state, int seat, String name) {
+        var settings = screen.renderer.controller.settings;
+        var parts = new ArrayList<String>(3);
+        if (!name.isEmpty()) parts.add(name);
+        if (settings.show(WINDS)) parts.add(wind(Math.floorMod(seat - state.dealer(), state.players())));
+        long points = state.seats().get(seat).points();
+        if (settings.show(POINTS)) parts.add(I18n.format("ui.mchjong.points." + (points == 1 ? "one" : "other"), points));
+        if (settings.show(RANKS)) parts.add(I18n.format("ui.mchjong.rank",
+            1 + state.seats().stream().filter(other -> other.points() > points).count()));
+        if (!parts.isEmpty()) screen.hint(String.join("  ", parts));
+    }
+
+    /** A compact physical tile, not the jade button texture. A hidden indicator has no face to resolve. */
+    static void riichiTile(TableAppearance appearance, int id, int x, int y, int width, int depth, boolean marked) {
+        int h = Math.round(width * TileDimensions.LARGE.ratio());
+        if (depth > 1) drawRect(x, y + h, x + width, y + h + depth - 1, appearance.bodyTint());
+        if (depth > 0) drawRect(x, y + h + depth - 1, x + width, y + h + depth, appearance.backTint());
+        if (id < 0) {
+            drawRect(x + 1, y + 1, x + width - 1, y + h - 1, appearance.backTint());
+            GlStateManager.color(1, 1, 1, 1);
+            Minecraft.getMinecraft().getTextureManager().bindTexture(ClientPresets.back(BACK));
+            GlStateManager.enableBlend();
+            drawModalRectWithCustomSizedTexture(x + 1, y + 1, 0, 0, width - 2, h - 2, width - 2, h - 2);
+            GlStateManager.disableBlend();
+        } else {
+            TileFaces.of(MahjongVariant.RIICHI, appearance).draw(id, x + 1, y + 1, width - 2, h - 2);
+        }
+        outline(x, y, width, h, marked ? 0xffffbd51 : 0xffa99c80);
     }
 
     private static void stick(int x, int y, boolean riichi, int width) {
@@ -38,13 +79,18 @@ final class TableHud extends Gui {
         drawModalRectWithCustomSizedTexture(x, y, 0, 0, width, 2, width, 2);
     }
 
-    private void deposits(TableBoardState state, int x, int y, int width, int gap) {
+    private int countWidth(int count) {
+        // 1.12's Unicode digits are narrower. Keep the two counters aligned with their stick sprites.
+        return Math.max(12, font.getStringWidth("×" + count));
+    }
+
+    private void deposits(TableBoardState state, int x, int y, int width, int gap, int inset) {
         String honba = "×" + state.honba();
         stick(x, y + 3, false, width);
-        font.drawStringWithShadow(honba, x + width + 2, y, IVORY);
-        x += width + 2 + font.getStringWidth(honba) + gap;
+        font.drawStringWithShadow(honba, x + width + inset, y, IVORY);
+        x += width + inset + countWidth(state.honba()) + gap;
         stick(x, y + 3, true, width);
-        font.drawStringWithShadow("×" + state.riichiSticks(), x + width + 2, y, IVORY);
+        font.drawStringWithShadow("×" + state.riichiSticks(), x + width + inset, y, IVORY);
     }
 
     /** Public indicators are ordered from the far end of the wall, with ura directly underneath. */
@@ -63,16 +109,20 @@ final class TableHud extends Gui {
     }
 
     private void seatedHeader(TableBoardState state, int available, List<Integer> indicators) {
-        String title = round(state);
-        String remaining = I18n.format("ui.mchjong.remaining." + (state.remaining() == 1 ? "one" : "other"), state.remaining());
+        var settings = screen.renderer.controller.settings;
+        String title = settings.show(ROUND) ? round(state) : "";
+        String remaining = settings.show(REMAINING)
+            ? I18n.format("ui.mchjong.remaining." + (state.remaining() == 1 ? "one" : "other"), state.remaining()) : "";
         int label = Math.max(font.getStringWidth(title), font.getStringWidth(remaining));
-        boolean sticks = state.honba() >= 0;
-        int count = font.getStringWidth("×" + state.honba()) + font.getStringWidth("×" + state.riichiSticks()) + 4;
-        int preferred = label + 14 + (sticks ? count + 72 : 0) + (indicators.isEmpty() ? 0 : 4 + indicators.size() * 14);
+        boolean sticks = state.honba() >= 0 && settings.show(DEPOSITS);
+        if (label == 0 && !sticks && indicators.isEmpty()) return;
+        int count = countWidth(state.honba()) + countWidth(state.riichiSticks()) + 6;
+        int labels = Math.max(font.getStringWidth(title), font.getStringWidth(remaining) + (sticks ? count + 72 : 0));
+        int preferred = labels + 14 + (indicators.isEmpty() ? 0 : 4 + indicators.size() * 14);
         if (sticks) preferred = Math.max(160, preferred);
         int width = Math.min(preferred, available);
         boolean compact = preferred > available;
-        if (compact) remaining = I18n.format("ui.mchjong.remaining.short", state.remaining());
+        if (compact && !remaining.isEmpty()) remaining = I18n.format("ui.mchjong.remaining.short", state.remaining());
         int tile = compact ? Math.clamp((width - 18 - Math.max(font.getStringWidth(remaining), font.getStringWidth(title)))
             / Math.max(1, indicators.size()), 6, 8) : 14;
         int right = width - indicators.size() * tile;
@@ -83,53 +133,61 @@ final class TableHud extends Gui {
         if (sticks) {
             int w = compact ? Math.clamp((width - 18 - count) / 2, 6, 20) : 30;
             int gap = compact ? 4 : 8;
-            deposits(state, (compact ? width : 14 + textWidth) - 2 * w - count - gap, compact ? 26 : 22, w, gap);
+            deposits(state, (compact ? width : 14 + textWidth) - 2 * w - count - gap, compact ? 26 : 22, w, gap, 3);
         }
         for (int id : indicators) {
-            TableScreen.tile(id, right, 12, tile, MahjongVariant.RIICHI);
+            riichiTile(screen.renderer.appearance(), id, right, 12, tile, 2, false);
             right += tile;
         }
     }
 
     private void corner(TableBoardState state, List<Integer> indicators, int x, int y) {
-        int sticks = 42 + font.getStringWidth("×" + state.honba()) + font.getStringWidth("×" + state.riichiSticks());
-        int width = Math.max(55, sticks) + 12;
-        panel(x, y, width, 40);
-        for (int i = 0; i < 5; i++) {
+        var settings = screen.renderer.controller.settings;
+        boolean dora = settings.show(DORA), deposits = settings.show(DEPOSITS);
+        if (!dora && !deposits) return;
+        int sticks = deposits ? 42 + countWidth(state.honba()) + countWidth(state.riichiSticks()) : 0;
+        int width = Math.max(dora ? 55 : 0, sticks) + 12;
+        panel(x, y, width, dora && deposits ? 40 : dora ? 28 : 20);
+        for (int i = 0; dora && i < 5; i++) {
             int left = x + (width - 55) / 2 + 11 * i;
-            TableScreen.tile(i < indicators.size() ? indicators.get(i) : Tile.HIDDEN, left, y + 6, 11, MahjongVariant.RIICHI);
+            riichiTile(screen.renderer.appearance(), i < indicators.size() ? indicators.get(i) : Tile.HIDDEN, left, y + 6, 11, 2, false);
         }
-        deposits(state, x + (width - sticks) / 2, y + 26, 16, 6);
+        if (deposits) deposits(state, x + (width - sticks) / 2, y + (dora ? 26 : 6), 16, 6, 2);
     }
 
     void render(TableView view, TableBoardState state, int toolbarLeft) {
         var renderer = screen.renderer;
         boolean immersive = renderer.controller.immersive();
-        var indicators = view.riichi() != null ? indicators(view.riichi(), false) : List.<Integer>of();
+        var settings = renderer.controller.settings;
+        var indicators = view.riichi() != null && settings.show(DORA) ? indicators(view.riichi(), false) : List.<Integer>of();
         if (!immersive) seatedHeader(state, toolbarLeft - 12, indicators);
-        else if (state.honba() >= 0) corner(state, indicators, renderer.margin(), renderer.top());
+        else if (state.honba() >= 0) corner(state, indicators, renderer.margin() + 4, renderer.top() + 4);
         int w = (screen.width - 16 - (state.players() - 1) * 4) / state.players();
         for (int seat = 0; seat < state.players(); seat++) {
             var member = view.members().get(seat);
             var player = state.seats().get(seat);
-            boolean own = seat == state.viewerSeat(), turn = seat == state.turn();
-            String name = member.bot() ? I18n.format("ui.mchjong.bot.short", seat + 1) : member.name();
-            if (!member.seated()) name = "(" + name + ")";
-            String score = wind(Math.floorMod(seat - state.dealer(), state.players())) + " " + player.points();
+            boolean own = seat == state.viewerSeat(), turn = settings.show(TURN) && seat == state.turn();
+            String name = member.externalBotId() != null ? view.botName(member)
+                : member.bot() ? I18n.format("ui.mchjong.bot.short", seat + 1) : member.name();
+            if (!member.seated() && settings.show(STATUS)) name = "(" + name + ")";
+            if (!settings.show(NAMES)) name = "";
+            String score = score(state, seat, settings);
             if (immersive) {
                 int side = TableBoard.side(seat, state.viewerSeat(), state.players());
-                immersiveSeat(member, side, name, score, turn, toolbarLeft);
+                if (immersiveSeat(member, side, name, score, turn, toolbarLeft)) details(state, seat, name);
                 continue;
             }
             int x = 8 + seat * (w + 4), y = 40;
-            var groups = player.meldLayouts(seat);
+            var groups = settings.show(MELDS) ? player.meldLayouts(seat) : List.<MeldLayout>of();
+            boolean declared = settings.show(STATUS) && view.riichi() != null && view.riichi().seats().get(seat).riichi();
+            if (name.isEmpty() && score.isEmpty() && !turn && !declared && groups.isEmpty()) continue;
             int h = groups.isEmpty() ? 22 : 38;
+            if (screen.hovering(x, y, w, h)) details(state, seat, name);
             groove(x, y, w, h, own, false);
             if (turn) outline(x - 1, y - 1, w + 2, h + 2, BRASS);
-            RoomLobby.portrait(member, x + 5, y + 2, 10);
+            if (!name.isEmpty()) RoomLobby.portrait(member, x + 5, y + 2, 10);
             font.drawStringWithShadow(font.trimStringToWidth(name, w - 23), x + 17, y + 3,
-                member.presence() == PlayerPresence.DISCONNECTED ? NEGATIVE : IVORY);
-            boolean declared = view.riichi() != null && view.riichi().seats().get(seat).riichi();
+                settings.show(STATUS) && member.presence() == PlayerPresence.DISCONNECTED ? NEGATIVE : IVORY);
             int bar = declared ? Math.clamp(w - 14 - font.getStringWidth(score), 12, 24) : 0;
             fit(score, x + 5, y + 12, w - 10 - (declared ? bar + 4 : 0), turn ? GOLD : MUTED);
             if (declared) stick(x + w - bar - 5, y + 14, true, bar);
@@ -150,10 +208,15 @@ final class TableHud extends Gui {
         }
     }
 
-    private void immersiveSeat(TableView.Member member, int side, String name, String score, boolean turn, int toolbarLeft) {
+    static int leftSeatTop(TableRenderer renderer, boolean labels) {
+        return renderer.top() + (labels ? Math.max(44, (int) (142 * renderer.scale())) : (int) (162 * renderer.scale()));
+    }
+
+    private boolean immersiveSeat(TableView.Member member, int side, String name, String score, boolean turn, int toolbarLeft) {
         var renderer = screen.renderer;
         int margin = renderer.margin(), top = renderer.top();
-        boolean row = side == 0 || side == 2, labels = renderer.controller.settings.faceViewer;
+        boolean row = side == 0 || side == 2, labels = renderer.controller.settings.faceViewer && !score.isEmpty();
+        if (name.isEmpty() && !labels && !turn) return false;
         double scale = renderer.scale();
         int x = switch (side) {
             case 1 -> screen.width - margin - 34;
@@ -164,13 +227,13 @@ final class TableHud extends Gui {
         int y = top + switch (side) {
             case 1 -> labels ? 28 : 30;
             case 2 -> 4;
-            case 3 -> labels ? Math.max(44, (int) (142 * scale)) : (int) (162 * scale);
+            case 3 -> leftSeatTop(renderer, labels) - top;
             default -> (int) (626 * scale) - 16;
         };
-        if (side == 2 && x + 16 > toolbarLeft) return;
-        RoomLobby.portrait(member, row ? x : x - 8, y, 16);
+        if (side == 2 && x + 16 > toolbarLeft) return false;
+        if (!name.isEmpty()) RoomLobby.portrait(member, row ? x : x - 8, y, 16);
         int available = side == 2 ? toolbarLeft - x - 22 : row ? 104 : 58;
-        if (available < 12) return;
+        if (available < 12) return false;
         int scoreWidth = labels ? Math.min(font.getStringWidth(score), available - 6) : 0;
         String label = font.trimStringToWidth(name, Math.max(0, available - 6 - (row && labels ? scoreWidth + 4 : 0)));
         int nameWidth = font.getStringWidth(label);
@@ -178,8 +241,10 @@ final class TableHud extends Gui {
         int left = row ? x + 18 : x - width / 2, strip = row ? y + 3 : y + 18;
         int bottom = strip + (labels && !row ? 20 : 10);
         drawRect(left, strip, left + width, bottom, side == 0 ? 0xd85c2219 : 0xc80e2822);
-        font.drawStringWithShadow(label, left + 3, strip + 1, member.presence() == PlayerPresence.DISCONNECTED ? NEGATIVE : IVORY);
+        font.drawStringWithShadow(label, left + 3, strip + 1, renderer.controller.settings.show(STATUS)
+            && member.presence() == PlayerPresence.DISCONNECTED ? NEGATIVE : IVORY);
         if (labels) fit(score, row ? left + width - 3 - scoreWidth : left + 3, strip + (row ? 1 : 11), scoreWidth, MUTED);
         if (turn) drawRect(left, bottom, left + width, bottom + 1, BRASS);
+        return screen.hovering(left, strip, width, bottom - strip) || screen.hovering(row ? x : x - 8, y, 16, 16);
     }
 }

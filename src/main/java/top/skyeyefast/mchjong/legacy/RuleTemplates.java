@@ -51,9 +51,10 @@ final class RuleTemplates {
         for (var entry : read().entrySet()) {
             MatchRules candidate = null;
             try {
-                var rules = StrictJson.decode(JSON.toJson(entry.getValue()), type, 262144);
+                // Validate compact JSON, not the potentially much larger indented representation.
+                var rules = StrictJson.decode(entry.getValue().toString(), type, 262144);
                 var compact = MatchRules.of(variant, rules);
-                // Never silently discard an unsupported award set or a custom scoring table.
+                // A template keeps frozen awards. Recheck catalog membership when it is applied.
                 if (rules.equals(compact.restore())) candidate = compact;
             } catch (RuntimeException invalid) {
                 // Keep the name visible so an unreadable entry can still be removed.

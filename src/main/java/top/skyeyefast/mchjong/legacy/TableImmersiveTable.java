@@ -42,12 +42,18 @@ final class TableImmersiveTable {
     private record RiverPose(int side, double x, double z, boolean standing) {}
     private final Map<Integer, RiverPose> rivers = new HashMap<>();
     private final int viewer, players;
-    TableImmersiveTable(TableBoardState view) {
+    private final TableAppearance appearance;
+    TableImmersiveTable(TableBoardState view, TableAppearance appearance) {
+        this(view, appearance, TileFaces.of(view.seats().getFirst().variant(), appearance));
+    }
+
+    TableImmersiveTable(TableBoardState view, TableAppearance appearance, TileFaces faces) {
+        this.appearance = appearance;
         dimensions = dimensions(view.seats().getFirst().variant());
         ratio = dimensions.ratio();
         tileWidth = dimensions.width() * WORLD_SCALE;
         riverStart = riverStart(tileWidth);
-        mesh = new ImmersiveTable(dimensions, TileFaces.of(view.seats().getFirst().variant()));
+        mesh = new ImmersiveTable(dimensions, faces, appearance);
         viewer = view.viewerSeat();
         players = view.players();
     }
@@ -59,6 +65,11 @@ final class TableImmersiveTable {
     private int side(int seat) { return TableBoard.side(seat, viewer, players); }
 
     void render(TableBoardState view, int suppressed, TableDeal deal, long now, boolean foregroundHand, boolean showRiver) {
+        render(view, suppressed, deal, now, foregroundHand, showRiver, true);
+    }
+
+    void render(TableBoardState view, int suppressed, TableDeal deal, long now, boolean foregroundHand,
+                boolean showRiver, boolean showTurn) {
         rivers.clear(); publicAreas.clear(); riverPositions.clear();
         if (ClientVariantDefinitions.get(view.seats().getFirst().variant()).usesChinesePublicArea()) {
             var occupied = new ArrayList<ChineseTableLayout.Bounds>();
@@ -100,7 +111,7 @@ final class TableImmersiveTable {
         }
         // The frame and cloth use exactly the same camera as the tile geometry.
         mesh.box(0, 0, 0, 1060, 890, -20, -5, 0xff0e252a, 0xff263f43);
-        int felt = ClothTexture.CYAN;
+        int felt = appearance.cloth() < 0 ? 0xff20584f : Equipment.tint(appearance.cloth());
         mesh.flat(0, -510, -425, 510, 425, 0, felt);
         mesh.cloth(0, -510, -425, 510, 425, .05);
         mesh.flat(0, -508, -423, 508, -420, .1, shade(felt, .82));
@@ -111,7 +122,8 @@ final class TableImmersiveTable {
         mesh.flat(0, -half + 8, -half + 8, half - 8, half - 8, 8.1, 0xff30464c);
         mesh.flat(0, -72, -69, 72, 69, 8.2, 0xff101f29);
         mesh.paint();
-        if (view.turn() >= 0)
+        RiichiDeposits.render(mesh, view, true, true);
+        if (showTurn && view.turn() >= 0)
             mesh.flat(side(view.turn()), -57, 81, 57, 88, 8.5, MahjongUi.GOLD);
         for (int seat = 0; seat < players; seat++) {
             if (seat != viewer) outer(view.seats().get(seat), seat, view.layHandsOpen(), deal, now);

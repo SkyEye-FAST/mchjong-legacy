@@ -4,12 +4,17 @@ import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.creativetab.CreativeTabs;
+import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.item.ItemStack;
 import net.minecraft.inventory.InventoryHelper;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.EnumHand;
+import net.minecraft.util.NonNullList;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.RayTraceResult;
+import net.minecraft.world.IBlockAccess;
 import net.minecraft.world.World;
 
 public final class TableBlock extends Block {
@@ -19,6 +24,10 @@ public final class TableBlock extends Block {
         setTranslationKey("mchjong." + name);
         setCreativeTab(CreativeTabs.DECORATIONS);
         setHardness(2.5F);
+    }
+
+    @Override public boolean canPlaceBlockAt(World world, BlockPos pos) {
+        return super.canPlaceBlockAt(world, pos) && TableSpace.canReserve(world, pos);
     }
 
     @Override public boolean hasTileEntity(IBlockState state) { return true; }
@@ -32,23 +41,66 @@ public final class TableBlock extends Block {
     @Override
     public boolean onBlockActivated(World world, BlockPos pos, IBlockState state, EntityPlayer player,
                                     EnumHand hand, EnumFacing side, float x, float y, float z) {
-        if (world.isRemote || player.isSpectator() || !(world.getTileEntity(pos) instanceof TableEntity table)) return true;
-        if (table.canEquip() && (player.isSneaking() || !table.hasSupplies(2))) {
-            player.openGui(MchjongLegacy.INSTANCE, TableNetwork.EQUIPMENT, world, pos.getX(), pos.getY(), pos.getZ());
-        } else if (table.join(player)) {
-            player.openGui(MchjongLegacy.INSTANCE, TableNetwork.PLAY_TABLE, world, pos.getX(), pos.getY(), pos.getZ());
+        if (world.isRemote || !(world.getTileEntity(pos) instanceof TableEntity table)) return true;
+        if (table.session() != null && !table.session().lobby()
+                && (player.isSpectator() || table.session().seatOf(player.getUniqueID()) < 0)) {
+            player.sendStatusMessage(new net.minecraft.util.text.TextComponentTranslation("message.mchjong.watch_in_world"), true);
+            return true;
         }
+        if (player.isSpectator()) return true;
+        if (table.canEquip() && (player.isSneaking() || !table.hasSupplies(2))) {
+            if (!table.canEquip(player)) {
+                player.sendStatusMessage(new net.minecraft.util.text.TextComponentTranslation(
+                    "message.mchjong.equipment_members_only"), true);
+                return true;
+            }
+            player.openGui(MchjongLegacy.INSTANCE, TableNetwork.EQUIPMENT, world, pos.getX(), pos.getY(), pos.getZ());
+        } else TableSeats.open(player, table);
         return true;
+    }
+
+    @Override public void onBlockPlacedBy(World world, BlockPos pos, IBlockState state, EntityLivingBase placer, ItemStack stack) {
+        if (!world.isRemote && world.getTileEntity(pos) instanceof TableEntity table) {
+            table.equipment.placed(stack);
+            TableSpace.reserve(world, pos);
+        }
+    }
+
+    private ItemStack furniture(IBlockAccess world, BlockPos pos) {
+        return Equipment.table(this, world.getTileEntity(pos) instanceof TableEntity table
+            ? table.appearance().wood() : Equipment.Material.OAK);
+    }
+
+    @Override public ItemStack getPickBlock(IBlockState state, RayTraceResult target, World world, BlockPos pos, EntityPlayer player) {
+        return furniture(world, pos);
+    }
+
+    @Override public void getDrops(NonNullList<ItemStack> drops, IBlockAccess world, BlockPos pos, IBlockState state, int fortune) {
+        drops.add(furniture(world, pos));
+    }
+
+    // Retain the block entity until getDrops reads the wood. Contents still drop separately in breakBlock.
+    @Override public boolean removedByPlayer(IBlockState state, World world, BlockPos pos, EntityPlayer player, boolean harvest) {
+        return harvest || super.removedByPlayer(state, world, pos, player, false);
+    }
+
+    @Override public void harvestBlock(World world, EntityPlayer player, BlockPos pos, IBlockState state,
+                                       TileEntity table, ItemStack tool) {
+        super.harvestBlock(world, player, pos, state, table, tool);
+        world.setBlockToAir(pos);
     }
 
     @Override public void breakBlock(World world, BlockPos pos, IBlockState state) {
         if (!world.isRemote && world.getTileEntity(pos) instanceof TableEntity table) {
             table.flushReplays();
+            if (table.session() != null && MchjongLegacy.replays != null)
+                MchjongLegacy.replays.retainOnRemoval(table.session().pendingReplays());
             for (int slot = 0; slot < table.equipment.getSlots(); slot++) {
                 var stack = table.equipment.extractItem(slot, 1, false);
                 if (!stack.isEmpty()) InventoryHelper.spawnItemStack(world, pos.getX(), pos.getY(), pos.getZ(), stack);
             }
         }
+        if (!world.isRemote) TableSpace.clearEdges(world, pos);
         super.breakBlock(world, pos, state);
     }
 }

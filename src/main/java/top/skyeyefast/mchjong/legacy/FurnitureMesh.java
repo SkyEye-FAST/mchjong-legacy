@@ -1,6 +1,6 @@
 package top.skyeyefast.mchjong.legacy;
 
-/** The oak manual and automatic tables from FurnitureMesh.table. */
+/** Shared manual and automatic table geometry from FurnitureMesh.table. */
 final class FurnitureMesh extends FurnitureShape {
     private static final int WHITE = 0xffffffff, SHADE = 0xffb7aca0;
 
@@ -47,7 +47,7 @@ final class FurnitureMesh extends FurnitureShape {
             box("brass", felt + .03125f, 1, felt + .03125f, felt + .09375f, 1.002f, felt + .09375f, WHITE);
         }
         if (cloth) {
-            box("felt", -felt, .925f, -felt, felt, .9375f, felt, ClothTexture.CYAN, false, false);
+            box("felt", -felt, .925f, -felt, felt, .9375f, felt, WHITE, false, false);
             clothTop(felt);
         }
     }

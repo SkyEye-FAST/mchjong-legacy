@@ -24,6 +24,7 @@ final class TableViewController {
     TableViewController(BlockPos pos) { this.pos = pos; }
 
     boolean immersive() { return immersive; }
+    float lean() { return active() ? Math.clamp(camera.pitch(), 0, 75) : 0; }
     boolean active() { return eye != null && client.getRenderViewEntity() == eye; }
 
     void toggle() {
@@ -56,7 +57,10 @@ final class TableViewController {
             previous = client.getRenderViewEntity();
             eye = new EntityOtherPlayerMP(client.world, client.player.getGameProfile());
         }
-        var offset = camera.eye(seat);
+        // 1.12 EntityRenderer.orientCamera pushes the first-person view .05 blocks forward.
+        // Offset only the proxy; the logical eye remains the origin for the picking ray.
+        var forward = Vec3d.fromPitchYaw(camera.pitch(), camera.yaw(seat));
+        var offset = camera.eye(seat).subtract(forward.scale(.05));
         eye.setPosition(pos.getX() + .5 + offset.x, pos.getY() + offset.y - eye.getEyeHeight(), pos.getZ() + .5 + offset.z);
         eye.prevPosX = eye.lastTickPosX = eye.posX;
         eye.prevPosY = eye.lastTickPosY = eye.posY;
@@ -114,6 +118,23 @@ final class TableViewController {
         sync();
     }
 
+    /** Project the same physical centre and camera axes used by pick() for before/after insertion. */
+    double handCenter(TableBoard board, int tile, int width, int height) {
+        if (active()) {
+            var origin = camera.eye(seat);
+            var forward = eye.getLookVec();
+            var right = Vec3d.fromPitchYaw(0, eye.rotationYaw + 90);
+            double focal = height / (2 * Math.tan(Math.toRadians(fov) / 2));
+            for (var piece : board.pieces) {
+                if (piece.seat() != seat || piece.area() != ChineseTableScene.Area.HAND || piece.tile() != tile) continue;
+                var offset = SeatedLean.center(piece, lean()).subtract(origin);
+                double depth = offset.dotProduct(forward);
+                if (depth > 0) return width / 2.0 + focal * offset.dotProduct(right) / depth;
+            }
+        }
+        return width / 2.0;
+    }
+
     int pick(TableBoard board, int x, int y, int width, int height) {
         if (!active()) return Tile.ABSENT;
         double focal = height / (2 * Math.tan(Math.toRadians(fov) / 2));
@@ -128,13 +149,12 @@ final class TableViewController {
         for (var p : board.pieces) {
             if (p.seat() != seat || p.area() != ChineseTableScene.Area.HAND || p.tile() < 0) continue;
             var size = p.dimensions();
-            double w = size.width() / 2, h = (p.flat() ? size.depth() : size.height()) / 2;
-            double d = (p.flat() ? size.height() : size.depth()) / 2;
-            var center = p.position();
-            var bounds = new AxisAlignedBB(-w, -h, -d, w, h, d).offset(center.x, center.y, center.z);
-            var hit = bounds.calculateIntercept(origin, end);
-            if (hit == null || hit.hitVec.squareDistanceTo(origin) >= nearest) continue;
-            nearest = hit.hitVec.squareDistanceTo(origin);
+            double w = size.width() / 2, h = size.height() / 2, d = size.depth() / 2;
+            var bounds = new AxisAlignedBB(-w, -h, -d, w, h, d);
+            var start = SeatedLean.local(origin, p, lean());
+            var hit = bounds.calculateIntercept(start, SeatedLean.local(end, p, lean()));
+            if (hit == null || hit.hitVec.squareDistanceTo(start) >= nearest) continue;
+            nearest = hit.hitVec.squareDistanceTo(start);
             result = p.tile();
         }
         return result;

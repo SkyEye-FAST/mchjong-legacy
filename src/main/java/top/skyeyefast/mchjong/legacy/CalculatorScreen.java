@@ -3,9 +3,11 @@ package top.skyeyefast.mchjong.legacy;
 import static top.skyeyefast.mchjong.legacy.MahjongUi.*;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.IntConsumer;
+import java.util.function.Supplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.resources.I18n;
@@ -18,16 +20,46 @@ final class CalculatorScreen extends GuiScreen {
     private final List<Hit> hits = new ArrayList<>();
     private final GuiScreen parent;
     private final List<CalculatorInput> wins;
+    private CalculatorInput imported;
+    private List<Long> importedPoints;
     private List<HandCalculator.Preset> presets;
     private int winner;
     private List<String> tooltip = List.of();
     private CalculatorDraft draft;
     private boolean invalidArrangement;
-    private CompletableFuture<CalculatorResult> result;
+    private record Evaluation(CalculatorResult result, NextHan next, FuBreakdown fu) {}
+    private CompletableFuture<Evaluation> result;
+    private List<Long> points;
+    private CalculatorStandingsPanel standings;
+    private CalculatorReceipt receipt;
     private int variant, preset, page = -1;
     private int left, span, mouseX, mouseY;
 
-    static void open() { Minecraft.getMinecraft().displayGuiScreen(new CalculatorScreen(null, List.of())); }
+    static void open() { Minecraft.getMinecraft().displayGuiScreen(new CalculatorScreen((GuiScreen) null, List.of())); }
+
+    static void open(CalculatorInput input, List<Long> points) {
+        Minecraft.getMinecraft().displayGuiScreen(new CalculatorScreen(input, points));
+    }
+
+    private CalculatorScreen(CalculatorInput input, List<Long> points) {
+        parent = null;
+        wins = List.of();
+        imported = input;
+        importedPoints = points == null ? null : List.copyOf(points);
+        load(input);
+        variant = HandCalculators.all().indexOf(draft.calculator);
+        presets = presets(draft.calculator);
+        for (int i = 0; i < presets.size(); i++) if (presets.get(i).rules().equals(input.rules())) preset = i;
+    }
+
+    private List<HandCalculator.Preset> presets(HandCalculator calculator) {
+        var options = calculator.presets();
+        if (imported == null || imported.variant() != calculator.variant()
+                || options.stream().anyMatch(p -> p.rules().equals(imported.rules()))) return options;
+        var expanded = new ArrayList<>(options);
+        expanded.addFirst(new HandCalculator.Preset("table", "calculator.mchjong.rules.table", imported.rules()));
+        return expanded;
+    }
 
     CalculatorScreen(GuiScreen parent, List<CalculatorInput> wins) {
         this.parent = parent;
@@ -44,6 +76,7 @@ final class CalculatorScreen extends GuiScreen {
 
     private void load(CalculatorInput input) {
         hits.clear();
+        if (draft != null && input.variant() != draft.calculator.variant()) points = null;
         draft = CalculatorDraft.fromInput(input);
         page = -1;
         evaluate();
@@ -66,10 +99,44 @@ final class CalculatorScreen extends GuiScreen {
     }
 
     @Override protected void keyTyped(char character, int key) {
+        if (standings != null || receipt != null) {
+            if (key == Keyboard.KEY_ESCAPE) closePage();
+            else if (standings != null) standings.keyTyped(character, key);
+            else receipt.keyTyped(key);
+            return;
+        }
         if (key == Keyboard.KEY_ESCAPE) {
             if (page >= 0) showPage(-1);
             else close();
+        } else if (key == Keyboard.KEY_BACK && page == -1) {
+            if (!draft.hand.isEmpty()) draft.remove(draft.hand.getLast());
+            else if (!draft.melds.isEmpty()) draft.remove(draft.melds.getLast().tiles().getFirst());
+            else return;
+            evaluate();
         }
+    }
+
+    @Override public void updateScreen() {
+        if (standings != null) standings.tick();
+    }
+
+    void closePage() {
+        standings = null;
+        receipt = null;
+        hits.clear();
+    }
+
+    private void openStandings() {
+        var input = draft.input();
+        int count = input.rules() instanceof RiichiRules rules ? rules.players() : 4;
+        Supplier<List<Long>> source = parent instanceof TableScreen t ? t::calculatorPoints
+            : imported != null && imported.variant() == input.variant() ? () -> importedPoints : null;
+        var live = source == null ? null : source.get();
+        if (live == null || live.size() != count) source = null;
+        if (points == null || points.size() != count) points = new ArrayList<>(source == null
+            ? Collections.nCopies(count, CalculatorStandings.startingPoints(input.variant(), input.rules())) : live);
+        hits.clear();
+        standings = new CalculatorStandingsPanel(this, input, points, source);
     }
 
     @Override public boolean doesGuiPauseGame() { return false; }
@@ -79,7 +146,8 @@ final class CalculatorScreen extends GuiScreen {
         var calculators = HandCalculators.all();
         variant = Math.floorMod(game, calculators.size());
         var calculator = calculators.get(variant);
-        presets = calculator.presets();
+        if (draft != null && calculator.variant() != draft.calculator.variant()) points = null;
+        presets = presets(calculator);
         preset = Math.floorMod(rules, presets.size());
         draft = new CalculatorDraft(calculator, presets.get(preset).rules());
         page = -1;
@@ -89,13 +157,19 @@ final class CalculatorScreen extends GuiScreen {
     private void evaluate() {
         var input = draft.input();
         var calculator = draft.calculator;
-        result = CompletableFuture.supplyAsync(() -> calculator.evaluate(input)).exceptionally(error -> {
+        result = CompletableFuture.supplyAsync(() -> {
+            var value = calculator.evaluate(input);
+            return input.variant() == MahjongVariant.RIICHI && value instanceof CalculatorResult.Complete complete
+                    && complete.score().qualifies()
+                ? new Evaluation(value, RiichiCalculatorDetails.nextHan(input), RiichiCalculatorDetails.fu(input))
+                : new Evaluation(value, null, null);
+        }).exceptionally(error -> {
             LogManager.getLogger("mchjong").error("Could not evaluate mahjong hand", error);
-            return new CalculatorResult.Invalid("score");
+            return new Evaluation(new CalculatorResult.Invalid("score"), null, null);
         });
     }
 
-    private String text(String key, Object... args) {
+    String text(String key, Object... args) {
         String specific = "calculator.mchjong." + draft.calculator.variant().key() + "." + key;
         return I18n.format(I18n.hasKey(specific) ? specific : "calculator.mchjong." + key, args);
     }
@@ -108,21 +182,30 @@ final class CalculatorScreen extends GuiScreen {
         span = Math.min(width - 24, 500);
         left = (width - span) / 2;
         panel(0, 0, width, height);
-        int half = span / 2 - 2;
+        if (standings != null || receipt != null) {
+            if (standings != null) standings.draw(left, span);
+            else receipt.draw(left, span);
+            if (!tooltip.isEmpty()) drawHoveringText(tooltip, x, y);
+            return;
+        }
+        int pointsWidth = Math.min(span / 3, fontRenderer.getStringWidth(text("standings")) + 18);
+        int header = span - pointsWidth - 4;
+        int half = header / 2 - 2;
+        button(left + header + 4, 11, pointsWidth, text("standings"), Style.TILE, step -> openStandings());
         String game = I18n.format("variant.mchjong." + draft.calculator.variant().key());
         if (wins.isEmpty() && parent instanceof TableScreen table) {
             centered(game, left + half / 2, 16, half, GOLD);
-            button(left + half + 4, 11, span - half - 4, text("import_hand"), Style.TILE, step -> loadCurrent(table));
+            button(left + half + 4, 11, header - half - 4, text("import_hand"), Style.TILE, step -> loadCurrent(table));
         } else if (wins.isEmpty()) {
-            button(left, 11, presets.size() == 1 ? span : half, game, Style.PRIMARY, step -> select(variant + step, 0));
-            if (presets.size() > 1) button(left + half + 4, 11, span - half - 4,
+            button(left, 11, presets.size() == 1 ? header : half, game, Style.PRIMARY, step -> select(variant + step, 0));
+            if (presets.size() > 1) button(left + half + 4, 11, header - half - 4,
                 I18n.format(presets.get(preset).translationKey()), Style.TILE, step -> select(variant, preset + step));
         } else {
             centered(game, left + half / 2, 16, half, GOLD);
             String wind = wins.get(winner).situation().get("seat_wind");
             String label = text("seat", I18n.format("wind.mchjong." + wind));
-            if (wins.size() == 1) centered(label, left + span - half / 2, 16, half, IVORY);
-            else button(left + half + 4, 11, span - half - 4, label + "   " + (winner + 1) + " / " + wins.size(),
+            if (wins.size() == 1) centered(label, left + header - half / 2, 16, half, IVORY);
+            else button(left + half + 4, 11, header - half - 4, label + "   " + (winner + 1) + " / " + wins.size(),
                 Style.TILE, step -> loadWinner(winner + step));
         }
         if (page >= 0) settings();
@@ -250,7 +333,8 @@ final class CalculatorScreen extends GuiScreen {
         }
     }
 
-    private void analysis(CalculatorResult value) {
+    private void analysis(Evaluation evaluation) {
+        var value = evaluation == null ? null : evaluation.result();
         int y = height - 53;
         String title = switch (value) {
             case null -> "...";
@@ -298,7 +382,22 @@ final class CalculatorScreen extends GuiScreen {
                 yield text("not_winning") + (discards.isEmpty() ? "" : "    " + text("discards"));
             }
         };
-        centered(title, width / 2, y + 1, span, GOLD);
+        int room = span;
+        if (value instanceof CalculatorResult.Complete complete && complete.score().qualifies()) {
+            int w = Math.min(span / 3, fontRenderer.getStringWidth(text("details")) + 16);
+            room -= w + 4;
+            int x = left + span - w;
+            MahjongUi.button(x, y - 4, w, 17, text("details"), Style.TILE, hit(x, y - 4, w, 17, step -> {
+                hits.clear();
+                receipt = new CalculatorReceipt(this, draft.input(), complete.score(), evaluation.fu(), evaluation.next());
+            }));
+            if (evaluation.next() != null) {
+                String more = CalculatorReceipt.next(evaluation.next());
+                if (fontRenderer.getStringWidth(title + "    " + more) <= room) title += "    " + more;
+                else tip(left, y - 4, room, 17, List.of(title, more));
+            }
+        }
+        centered(title, left + room / 2, y + 1, room, GOLD);
     }
 
     private boolean suggestion(int index, int count, int kind, int remaining) {
@@ -324,7 +423,7 @@ final class CalculatorScreen extends GuiScreen {
         return score == null ? text("wait.no_win", label) : text("wait.gain", label, score.winnerGain());
     }
 
-    private String scoreText(CalculatorScore score) {
+    String scoreText(CalculatorScore score) {
         return switch (score.nativeScore()) {
             case HandScore s -> s.yakuman() > 0 ? I18n.format("ui.mchjong.yakuman", s.yakuman())
                 : I18n.format("ui.mchjong.han_fu", s.han(), s.fu());
@@ -338,12 +437,16 @@ final class CalculatorScreen extends GuiScreen {
         };
     }
 
-    private void button(int x, int y, int w, String label, Style style, IntConsumer click) {
+    void button(int x, int y, int w, String label, Style style, IntConsumer click) {
         boolean hover = hit(x, y, w, 19, click);
         MahjongUi.button(x, y, w, 19, label, style, hover);
     }
 
-    private boolean hit(int x, int y, int w, int h, IntConsumer click) {
+    void tip(int x, int y, int w, int h, List<String> lines) {
+        if (mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + h) tooltip = lines;
+    }
+
+    boolean hit(int x, int y, int w, int h, IntConsumer click) {
         var hit = new Hit(x, y, w, h, click);
         hits.add(hit);
         return hit.contains(mouseX, mouseY);
@@ -351,6 +454,7 @@ final class CalculatorScreen extends GuiScreen {
 
     @Override protected void mouseClicked(int x, int y, int button) {
         if (button > 1) return;
+        if (standings != null) standings.mouseClicked(x, y, button);
         for (var hit : hits) {
             if (hit.contains(x, y)) {
                 hit.click.accept(button == 0 ? 1 : -1);

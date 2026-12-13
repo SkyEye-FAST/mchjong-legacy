@@ -1,0 +1,80 @@
+{
+  "parent": "minecraft:builtin/entity",
+  "textures": {
+    "particle": "mchjong:furniture/wood_oak"
+  },
+  "display": {
+    "gui": {
+      "rotation": [
+        15,
+        225,
+        0
+      ],
+      "scale": [
+        0.64,
+        0.64,
+        0.64
+      ]
+    },
+    "fixed": {
+      "scale": [
+        1.152,
+        1.152,
+        1.152
+      ]
+    },
+    "ground": {
+      "translation": [
+        0,
+        -2.72,
+        0
+      ],
+      "scale": [
+        0.576,
+        0.576,
+        0.576
+      ]
+    },
+    "head": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "translation": [
+        0,
+        13.44,
+        0
+      ],
+      "scale": [
+        1.408,
+        1.408,
+        1.408
+      ]
+    },
+    "firstperson_righthand": {
+      "rotation": [
+        0,
+        30,
+        0
+      ],
+      "scale": [
+        0.8064,
+        0.8064,
+        0.8064
+      ]
+    },
+    "thirdperson_righthand": {
+      "rotation": [
+        75,
+        45,
+        0
+      ],
+      "scale": [
+        0.6912,
+        0.6912,
+        0.6912
+      ]
+    }
+  }
+}
