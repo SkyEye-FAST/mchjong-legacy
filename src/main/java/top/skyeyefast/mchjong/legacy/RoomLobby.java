@@ -20,10 +20,14 @@ final class RoomLobby extends LobbyUi {
     private boolean settings;
     private int first, page, sidebar, links, left, span, footer;
     private GuiTextField reserve, move;
+    private RulesEditor editor;
+    private String ruleName;
 
     RoomLobby(TableScreen screen) { super(screen); }
 
     void receive(TableView next) {
+        if (editor != null && editor.receive(next)) editor = null;
+        ruleName = RulesEditor.summary(next.lobby().rules());
         if (view == null || !next.incarnation().equals(view.incarnation()) || next.roomDecision() != view.roomDecision()) {
             dismiss();
             if (view == null || !view.variant().equals(next.variant())) {
@@ -58,7 +62,8 @@ final class RoomLobby extends LobbyUi {
         left = 26 + sidebar;
         span = w - 16 - left;
         footer = h - 40;
-        if (reserve != null) clock();
+        if (editor != null) editor.draw();
+        else if (reserve != null) clock();
         else {
             panel(4, 4, w - 8, h - 8);
             header();
@@ -72,8 +77,7 @@ final class RoomLobby extends LobbyUi {
 
     private String subtitle() {
         if (view.profile() != null) return FreePlayPanel.profileName(VariantDefinitions.freePlayProfile(view.profile()).orElseThrow());
-        if (view.preset() >= 0) return format(ScoredPreset.ALL.get(view.preset()).translationKey());
-        return format("variant.mchjong." + view.variant());
+        return ruleName;
     }
 
     private void header() {
@@ -258,8 +262,10 @@ final class RoomLobby extends LobbyUi {
         var options = new ArrayList<Setting>();
         var room = view.lobby();
         boolean free = view.profile() != null;
-        options.add(new Setting(format(free ? "free_play.mchjong.profile" : "rules.mchjong.title"), subtitle(),
-            host() && gathering() && (free || view.preset() >= 0) ? this::presets : null));
+        if (free) options.add(new Setting(format("free_play.mchjong.profile"), subtitle(),
+            host() && gathering() ? this::profiles : null));
+        else options.add(new Setting(format("rules.mchjong.title"), subtitle(),
+            y -> editor = new RulesEditor(this, view, () -> editor = null)));
         if (room.visibility() != null) {
             options.add(new Setting(format("settings.mchjong.hand_visibility.label"), visibility(room.visibility()), host() ? y -> {
                 var choices = new ArrayList<Choice>();
@@ -309,25 +315,13 @@ final class RoomLobby extends LobbyUi {
             host() ? y -> screen.choose(kind, view.roomDecision(), enabled ? 0 : 1) : null));
     }
 
-    private void presets(int y) {
+    private void profiles(int y) {
         var choices = new ArrayList<Choice>();
         boolean fourth = view.members().size() == 4 && !view.members().get(3).name().isEmpty();
-        if (view.profile() != null) {
-            for (var profile : VariantDefinitions.freePlayProfiles()) {
-                int index = choices.size();
-                choices.add(new Choice(FreePlayPanel.profileName(profile), fourth && profile.seats() == 3 ? null
-                    : () -> screen.choose(PROFILE, view.roomDecision(), index)));
-            }
-        } else {
-            for (int i = 0; i < ScoredPreset.ALL.size(); i++) {
-                int index = i;
-                var preset = ScoredPreset.ALL.get(i);
-                if (!preset.variant().key().equals(view.variant())) continue;
-                var rules = preset.rules() instanceof RiichiRules r ? r : null;
-                String title = format(preset.translationKey()) + (rules == null ? "" : "   " + format(rules.redFives().translationKey()));
-                choices.add(new Choice(title, fourth && rules != null && rules.players() == 3 ? null
-                    : () -> screen.choose(PRESET, view.roomDecision(), index)));
-            }
+        for (var profile : VariantDefinitions.freePlayProfiles()) {
+            int index = choices.size();
+            choices.add(new Choice(FreePlayPanel.profileName(profile), fourth && profile.seats() == 3 ? null
+                : () -> screen.choose(PROFILE, view.roomDecision(), index)));
         }
         openMenu(left, y, span, 22, choices);
     }
@@ -350,6 +344,7 @@ final class RoomLobby extends LobbyUi {
     }
 
     void focus(int x, int y) {
+        if (editor != null && !menuOpen()) editor.focus(x, y);
         if (reserve != null) {
             reserve.mouseClicked(x, y, 0);
             move.mouseClicked(x, y, 0);
@@ -358,6 +353,10 @@ final class RoomLobby extends LobbyUi {
 
     boolean keyTyped(char character, int key) {
         if (menuKey(key)) return true;
+        if (editor != null) {
+            editor.keyTyped(character, key);
+            return true;
+        }
         if (reserve != null) {
             if (key == Keyboard.KEY_ESCAPE) {
                 reserve = move = null;
@@ -376,6 +375,7 @@ final class RoomLobby extends LobbyUi {
 
     void scroll(int x, int y, int delta) {
         if (menuOpen()) scrollMenu(delta);
+        else if (editor != null) editor.scroll(delta);
         else if (reserve == null && x >= 16 && x < 16 + sidebar && y >= 45 && y < links - 6) {
             first = Math.clamp(first + delta, 0, Math.max(0, MahjongVariant.values().size() - visible()));
             screen.clearTargets();

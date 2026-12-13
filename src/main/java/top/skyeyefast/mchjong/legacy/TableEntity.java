@@ -195,8 +195,8 @@ public final class TableEntity extends TileEntity implements ITickable {
             case HINTS -> {
                 if (index < 0 || index > 1 || !session.configureConvenienceHints(actor, token, index == 1)) return;
             }
-            case PRESET -> {
-                if (!ScoredPreset.select(session, actor, token, index)) return;
+            case RULES -> {
+                if (!new MatchRules(session.variant(), index, request.arguments).apply(session, actor, token)) return;
             }
             case PROFILE -> {
                 if (!(session instanceof FreePlaySession free)) return;

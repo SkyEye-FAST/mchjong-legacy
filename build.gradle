@@ -27,6 +27,8 @@ configurations {
 dependencies {
     implementation cleanroom.userdev(cleanroom_version)
     engine project(path: ':rules', configuration: 'embeddedEngine')
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.4'
     compileOnly "mezz:jei:${hei_version}:dev"
     compileOnly "maven.modrinth:the-one-probe:${probe_version}"
     if (providers.gradleProperty('withHei').isPresent()) {
@@ -36,6 +38,8 @@ dependencies {
 
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
 tasks.withType(JavaExec).configureEach { systemProperty 'foundation.loadsall', 'true' }
+
+test { useJUnitPlatform() }
 
 processResources {
     inputs.property 'version', project.version

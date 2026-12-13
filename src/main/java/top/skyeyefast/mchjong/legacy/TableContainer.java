@@ -40,7 +40,10 @@ public final class TableContainer extends Container {
     }
 
     void choose(EntityPlayerMP sender, TableNetwork.Choice request) {
-        if (windowId == request.window && canInteractWith(sender)) table.choose(sender.getUniqueID(), request);
+        if (windowId != request.window || !canInteractWith(sender)) return;
+        table.choose(sender.getUniqueID(), request);
+        // Also acknowledge rejected drafts, which leave the engine revision unchanged.
+        if (request.kind == TableNetwork.Kind.RULES) revision = -1;
     }
 
     @Override

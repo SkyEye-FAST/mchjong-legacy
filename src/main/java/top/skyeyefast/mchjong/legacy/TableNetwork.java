@@ -72,7 +72,7 @@ public final class TableNetwork implements IGuiHandler {
         CHANNEL.sendTo(snapshot, player);
     }
 
-    enum Kind { ROOM, VARIANT, PLAY, NEXT, EXIT, AGREE, DECLINE, INVITE, PROFILE, FREE_PLAY, PAYMENT, HINTS, PRESET,
+    enum Kind { ROOM, VARIANT, PLAY, NEXT, EXIT, AGREE, DECLINE, INVITE, PROFILE, FREE_PLAY, PAYMENT, HINTS, RULES,
         CLOCK, MANUAL_TIMEOUT, VISIBILITY, OPEN_HANDS }
 
     static void sendReplay(EntityPlayerMP player, Replay replay) { CHANNEL.sendTo(replay, player); }
@@ -136,6 +136,7 @@ public final class TableNetwork implements IGuiHandler {
                 case FREE_PLAY -> 4;
                 case PAYMENT -> 2;
                 case CLOCK -> 1;
+                case RULES -> top.skyeyefast.mchjong.engine.RiichiRuleOption.values().length;
                 default -> 0;
             };
             if (size % 4 != 0 || size / 4 > limit)

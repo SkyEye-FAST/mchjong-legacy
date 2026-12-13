@@ -1,0 +1,93 @@
+package top.skyeyefast.mchjong.legacy;
+
+import com.google.gson.Gson;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import top.skyeyefast.mchjong.engine.*;
+
+/** Headless checks against the same embedded engine used by the mod. */
+final class LobbyTest {
+    private static final Gson JSON = new Gson();
+    private static final UUID HOST = UUID.randomUUID();
+
+    @Test void roomSettingsRoundTrip() {
+        for (var variant : MahjongVariant.values()) checkRules(variant);
+    }
+
+    @Test void automaticSeating() { opening(false); }
+    @Test void manualWindDraw() { opening(true); }
+
+    private static TableSession room(MahjongVariant variant, boolean manual) {
+        var s = VariantDefinitions.createDefaultSession(UUID.randomUUID(), 42);
+        s.configureWorld(WorldPolicy.DEFAULT);
+        require(s.join(HOST, "Host", 0), "join");
+        if (s.variant() != variant) s = s.selectVariant(HOST, s.incarnation(), s.decision(), variant);
+        s.synchronizeSeats(Map.of(HOST, 0));
+        require(s.configureEquipment(manual, s.requiredTiles()), "equipment");
+        return s;
+    }
+
+    private static TableView snapshot(TableSession s) {
+        var view = TableView.of(s, HOST, null, true);
+        var received = JSON.fromJson(JSON.toJson(view), TableView.class);
+        require(view.equals(received), "snapshot round trip");
+        return received;
+    }
+
+    private static void checkRules(MahjongVariant variant) {
+        var s = room(variant, false);
+        var original = snapshot(s).lobby().rules();
+        require(!new MatchRules(variant, -1, List.of()).apply(s, HOST, s.decision()), "malformed rules");
+        if (original.values().isEmpty()) return;
+        var proposal = switch (original.restore()) {
+            case RiichiRules r -> MatchRules.of(variant, r.with(RiichiRuleOption.STARTING_POINTS, 28700));
+            case SichuanRules r -> MatchRules.of(variant, SichuanRuleOption.MATCH_HANDS.with(r, 12));
+            case HongKongRules r -> MatchRules.of(variant, new HongKongRules(!r.flowers()));
+            case TaiwanGameState.Rules r -> new MatchRules(variant, original.preset(), List.of(1, 13, 7, 2, 3));
+            default -> throw new AssertionError(variant);
+        };
+        require(!proposal.apply(s, HOST, s.decision() - 1), "outdated decision");
+        require(!proposal.apply(s, UUID.randomUUID(), s.decision()), "outsider");
+        require(proposal.apply(s, HOST, s.decision()), "apply " + variant);
+        require(snapshot(s).lobby().rules().equals(proposal), "read back " + variant);
+        require(MatchRules.current(TableSessionCodec.restore(TableSessionCodec.save(s))).equals(proposal), "persist " + variant);
+        require(MatchRules.of(variant, proposal.calculatorRules()).equals(proposal), "calculator rules " + variant);
+    }
+
+    private static void opening(boolean manual) {
+        var s = room(MahjongVariant.RIICHI, manual);
+        var three = MatchRules.of(s.variant(), RiichiPreset.TENHOU_3.config().with(RiichiRuleOption.IPPATSU, 0));
+        var guest = UUID.randomUUID();
+        require(s.join(guest, "Guest", 3), "fourth seat");
+        require(!three.apply(s, HOST, s.decision()), "occupied fourth seat");
+        require(!three.apply(s, guest, s.decision()), "guest edit");
+        act(s, "kick");
+        require(three.apply(s, HOST, s.decision()), "switch to three players");
+        act(s, "fill_bots");
+        act(s, "begin_seating");
+        if (manual) {
+            require(snapshot(s).lobby().stage() == RoomSeating.Stage.DRAWING, "wind lottery");
+            act(s, "draw_wind");
+            for (int i = 0; i < 200 && s.seatingStage() == RoomSeating.Stage.DRAWING; i++) s.tick();
+        }
+        s.synchronizeSeats(Map.of(HOST, s.seatOf(HOST)));
+        require(snapshot(s).lobby().stage() == RoomSeating.Stage.POSITIONING, "seating");
+        var four = MatchRules.of(s.variant(), RiichiPreset.TENHOU_4.config());
+        require(!four.apply(s, HOST, s.decision()), "changing seats after assignment");
+        act(s, "ready");
+        for (int i = 0; i < 200 && s.lobby(); i++) s.tick();
+        require(!s.lobby() && snapshot(s).game().seats().size() == 3, "open three-player game");
+    }
+
+    private static void act(TableSession s, String name) {
+        var view = snapshot(s);
+        var action = view.controls().stream().filter(o -> o.name().equals(name)).findFirst().orElseThrow();
+        require(s.actRoom(HOST, s.tableId(), view.incarnation(), view.roomDecision(), action.index()), name);
+    }
+
+    private static void require(boolean condition, String operation) {
+        if (!condition) throw new AssertionError(operation);
+    }
+}

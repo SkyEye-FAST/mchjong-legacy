@@ -54,11 +54,12 @@ class LobbyUi extends Gui {
 
     void control(int x, int y, int w, int h, String label, Style style, Runnable click) {
         boolean hover = click != null && menu == null && screen.target(x, y, w, h, click);
-        MahjongUi.button(x, y, w, h, "", click == null ? Style.DISABLED : style, hover);
-        int offset = style == Style.SELECTED && click != null ? 2 : 0;
+        Style face = click == null && style != Style.SELECTED ? Style.DISABLED : style;
+        MahjongUi.button(x, y, w, h, "", face, hover);
+        int offset = face == Style.SELECTED ? 2 : 0;
         int space = w - 10;
         text(label, x + Math.max(5, (w - font.getStringWidth(label)) / 2), y + (h - 11) / 2 - offset,
-            space, click == null ? Style.DISABLED.caption : style.caption);
+            space, face.caption);
     }
 
     void row(int x, int y, int w, String label, String value, Runnable click) {

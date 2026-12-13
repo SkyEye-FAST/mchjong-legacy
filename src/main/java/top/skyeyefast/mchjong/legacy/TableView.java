@@ -10,9 +10,9 @@ import top.skyeyefast.mchjong.engine.*;
 record TableView(UUID incarnation, long roomDecision, String variant, int viewer, int host, Lobby lobby,
                  List<Member> members, List<Option> controls, boolean invite, long vote, boolean finished, boolean settlement,
                  boolean standings, Game game, String profile, FreePlayView freePlay, boolean paused,
-                 PaymentDrawers.View drawers, boolean allowHints, boolean hints, boolean freeCalculator, int preset) {
+                 PaymentDrawers.View drawers, boolean allowHints, boolean hints, boolean freeCalculator) {
     record Lobby(RoomSeating.Stage stage, boolean manual, TimeControl clock, boolean manualTimeout,
-                 PlayerHandVisibility visibility, boolean openHands) {}
+                 PlayerHandVisibility visibility, boolean openHands, MatchRules rules) {}
     record Member(String name, boolean bot, boolean ready, PlayerPresence presence, int wind, String difficulty, boolean maid) {
         boolean seated() { return presence == PlayerPresence.SEATED; }
     }
@@ -51,7 +51,8 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
         boolean results = room.settlement() != null && !room.settlement().standings() && room.exitVote() == null;
         var riichi = session instanceof RiichiSession r ? r : null;
         var lobby = room.lobby() ? new Lobby(room.seating(), room.manual(), session.timeControl(), room.manualTimeout(),
-            riichi == null ? null : riichi.playerHandVisibility(), riichi != null && riichi.openHands()) : null;
+            riichi == null ? null : riichi.playerHandVisibility(), riichi != null && riichi.openHands(),
+            MatchRules.current(session)) : null;
         return new TableView(room.incarnation(), room.decision(), room.variant().key(), room.viewerSeat(),
             room.host(), lobby, members, controls,
             session.canAddCompanion(actor) && !session.full() && room.seating() == RoomSeating.Stage.GATHERING,
@@ -61,8 +62,7 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
                 canImport && room.convenienceHints(), results),
             free == null ? null : free.profile().id(), table,
             room.paused(), drawers, room.allowConvenienceHints(), room.convenienceHints(),
-            canImport && table != null && table.proposal() == null && table.dealWaitTicks() == 0,
-            room.lobby() ? ScoredPreset.current(session) : -1);
+            canImport && table != null && table.proposal() == null && table.dealWaitTicks() == 0);
     }
 
     static Seat seat(RiichiView.Seat p) {
