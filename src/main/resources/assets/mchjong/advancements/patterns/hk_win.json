@@ -1,0 +1,32 @@
+{
+  "criteria": {
+    "complete": {
+      "conditions": {
+        "event": "patterns/hk_win"
+      },
+      "trigger": "mchjong:hand_settled"
+    }
+  },
+  "display": {
+    "announce_to_chat": false,
+    "description": {
+      "translate": "advancement.mchjong.patterns.hk_win.description"
+    },
+    "frame": "task",
+    "hidden": false,
+    "icon": {
+      "item": "mchjong:mahjong_tile",
+      "nbt": "{MchjongMaterial:\"bone\",MchjongFace:29,MchjongRed:0b}"
+    },
+    "show_toast": true,
+    "title": {
+      "translate": "advancement.mchjong.patterns.hk_win.title"
+    }
+  },
+  "parent": "mchjong:patterns/root",
+  "requirements": [
+    [
+      "complete"
+    ]
+  ]
+}

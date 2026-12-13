@@ -1,0 +1,31 @@
+{
+  "criteria": {
+    "complete": {
+      "conditions": {
+        "event": "tales/nine_terminals"
+      },
+      "trigger": "mchjong:hand_settled"
+    }
+  },
+  "display": {
+    "announce_to_chat": false,
+    "description": {
+      "translate": "advancement.mchjong.tales.nine_terminals.description"
+    },
+    "frame": "task",
+    "hidden": true,
+    "icon": {
+      "item": "minecraft:sapling"
+    },
+    "show_toast": true,
+    "title": {
+      "translate": "advancement.mchjong.tales.nine_terminals.title"
+    }
+  },
+  "parent": "mchjong:tales/draw_ready",
+  "requirements": [
+    [
+      "complete"
+    ]
+  ]
+}

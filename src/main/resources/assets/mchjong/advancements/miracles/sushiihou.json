@@ -1,0 +1,34 @@
+{
+  "criteria": {
+    "complete": {
+      "conditions": {
+        "event": "miracles/sushiihou"
+      },
+      "trigger": "mchjong:hand_settled"
+    }
+  },
+  "display": {
+    "announce_to_chat": true,
+    "description": {
+      "translate": "advancement.mchjong.miracles.sushiihou.description"
+    },
+    "frame": "challenge",
+    "hidden": true,
+    "icon": {
+      "item": "minecraft:snowball"
+    },
+    "show_toast": true,
+    "title": {
+      "translate": "advancement.mchjong.miracles.sushiihou.title"
+    }
+  },
+  "parent": "mchjong:miracles/yakuman_any",
+  "requirements": [
+    [
+      "complete"
+    ]
+  ],
+  "rewards": {
+    "experience": 75
+  }
+}

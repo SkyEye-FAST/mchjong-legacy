@@ -1,0 +1,34 @@
+{
+  "criteria": {
+    "complete": {
+      "conditions": {
+        "event": "miracles/hk_kan_kan"
+      },
+      "trigger": "mchjong:hand_settled"
+    }
+  },
+  "display": {
+    "announce_to_chat": true,
+    "description": {
+      "translate": "advancement.mchjong.miracles.hk_kan_kan.description"
+    },
+    "frame": "challenge",
+    "hidden": true,
+    "icon": {
+      "item": "minecraft:obsidian"
+    },
+    "show_toast": true,
+    "title": {
+      "translate": "advancement.mchjong.miracles.hk_kan_kan.title"
+    }
+  },
+  "parent": "mchjong:miracles/root",
+  "requirements": [
+    [
+      "complete"
+    ]
+  ],
+  "rewards": {
+    "experience": 75
+  }
+}

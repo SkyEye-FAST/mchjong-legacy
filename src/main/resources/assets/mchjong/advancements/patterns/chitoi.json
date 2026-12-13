@@ -1,0 +1,31 @@
+{
+  "criteria": {
+    "complete": {
+      "conditions": {
+        "event": "patterns/chitoi"
+      },
+      "trigger": "mchjong:hand_settled"
+    }
+  },
+  "display": {
+    "announce_to_chat": false,
+    "description": {
+      "translate": "advancement.mchjong.patterns.chitoi.description"
+    },
+    "frame": "task",
+    "hidden": false,
+    "icon": {
+      "item": "minecraft:rabbit_hide"
+    },
+    "show_toast": true,
+    "title": {
+      "translate": "advancement.mchjong.patterns.chitoi.title"
+    }
+  },
+  "parent": "mchjong:patterns/riichi_win_any",
+  "requirements": [
+    [
+      "complete"
+    ]
+  ]
+}

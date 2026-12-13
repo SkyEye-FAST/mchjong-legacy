@@ -1,0 +1,31 @@
+{
+  "criteria": {
+    "complete": {
+      "conditions": {
+        "event": "patterns/sichuan_wind_rain"
+      },
+      "trigger": "mchjong:hand_settled"
+    }
+  },
+  "display": {
+    "announce_to_chat": false,
+    "description": {
+      "translate": "advancement.mchjong.patterns.sichuan_wind_rain.description"
+    },
+    "frame": "goal",
+    "hidden": false,
+    "icon": {
+      "item": "minecraft:water_bucket"
+    },
+    "show_toast": true,
+    "title": {
+      "translate": "advancement.mchjong.patterns.sichuan_wind_rain.title"
+    }
+  },
+  "parent": "mchjong:patterns/sichuan_win",
+  "requirements": [
+    [
+      "complete"
+    ]
+  ]
+}

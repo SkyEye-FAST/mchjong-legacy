@@ -1,0 +1,31 @@
+{
+  "criteria": {
+    "complete": {
+      "conditions": {
+        "event": "patterns/sanshoku_ittsu"
+      },
+      "trigger": "mchjong:hand_settled"
+    }
+  },
+  "display": {
+    "announce_to_chat": false,
+    "description": {
+      "translate": "advancement.mchjong.patterns.sanshoku_ittsu.description"
+    },
+    "frame": "task",
+    "hidden": false,
+    "icon": {
+      "item": "minecraft:rail"
+    },
+    "show_toast": true,
+    "title": {
+      "translate": "advancement.mchjong.patterns.sanshoku_ittsu.title"
+    }
+  },
+  "parent": "mchjong:patterns/riichi_win_any",
+  "requirements": [
+    [
+      "complete"
+    ]
+  ]
+}

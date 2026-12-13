@@ -1,0 +1,39 @@
+{
+  "criteria": {
+    "amethyst": {
+      "conditions": {
+        "event": "basics/material_collector/amethyst"
+      },
+      "trigger": "mchjong:supply_action"
+    },
+    "glass": {
+      "conditions": {
+        "event": "basics/material_collector/glass"
+      },
+      "trigger": "mchjong:supply_action"
+    }
+  },
+  "display": {
+    "announce_to_chat": false,
+    "description": {
+      "translate": "advancement.mchjong.basics.crystal_set.description"
+    },
+    "frame": "goal",
+    "hidden": true,
+    "icon": {
+      "item": "mchjong:mahjong_tile",
+      "nbt": "{MchjongMaterial:\"amethyst\",MchjongFace:32,MchjongRed:0b}"
+    },
+    "show_toast": true,
+    "title": {
+      "translate": "advancement.mchjong.basics.crystal_set.title"
+    }
+  },
+  "parent": "mchjong:basics/print_deck",
+  "requirements": [
+    [
+      "amethyst",
+      "glass"
+    ]
+  ]
+}

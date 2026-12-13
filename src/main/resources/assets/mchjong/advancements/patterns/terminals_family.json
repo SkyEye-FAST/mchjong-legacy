@@ -1,0 +1,32 @@
+{
+  "criteria": {
+    "complete": {
+      "conditions": {
+        "event": "patterns/terminals_family"
+      },
+      "trigger": "mchjong:hand_settled"
+    }
+  },
+  "display": {
+    "announce_to_chat": false,
+    "description": {
+      "translate": "advancement.mchjong.patterns.terminals_family.description"
+    },
+    "frame": "goal",
+    "hidden": false,
+    "icon": {
+      "item": "mchjong:mahjong_tile",
+      "nbt": "{MchjongMaterial:\"bone\",MchjongFace:0,MchjongRed:0b}"
+    },
+    "show_toast": true,
+    "title": {
+      "translate": "advancement.mchjong.patterns.terminals_family.title"
+    }
+  },
+  "parent": "mchjong:patterns/riichi_win_any",
+  "requirements": [
+    [
+      "complete"
+    ]
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "criteria": {
+    "tile": {
+      "conditions": {
+        "items": [
+          {
+            "item": "mchjong:mahjong_tile"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    }
+  },
+  "display": {
+    "announce_to_chat": false,
+    "background": "mchjong:textures/furniture/wood_oak.png",
+    "description": {
+      "translate": "advancement.mchjong.basics.root.description"
+    },
+    "frame": "task",
+    "hidden": false,
+    "icon": {
+      "item": "mchjong:mahjong_tile",
+      "nbt": "{MchjongMaterial:\"bone\",MchjongFace:-1,MchjongRed:0b}"
+    },
+    "show_toast": false,
+    "title": {
+      "translate": "advancement.mchjong.basics.root.title"
+    }
+  },
+  "requirements": [
+    [
+      "tile"
+    ]
+  ]
+}

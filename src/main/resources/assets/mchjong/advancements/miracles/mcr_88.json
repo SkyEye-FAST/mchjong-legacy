@@ -1,0 +1,34 @@
+{
+  "criteria": {
+    "complete": {
+      "conditions": {
+        "event": "miracles/mcr_88"
+      },
+      "trigger": "mchjong:hand_settled"
+    }
+  },
+  "display": {
+    "announce_to_chat": true,
+    "description": {
+      "translate": "advancement.mchjong.miracles.mcr_88.description"
+    },
+    "frame": "challenge",
+    "hidden": true,
+    "icon": {
+      "item": "minecraft:diamond_block"
+    },
+    "show_toast": true,
+    "title": {
+      "translate": "advancement.mchjong.miracles.mcr_88.title"
+    }
+  },
+  "parent": "mchjong:miracles/root",
+  "requirements": [
+    [
+      "complete"
+    ]
+  ],
+  "rewards": {
+    "experience": 75
+  }
+}

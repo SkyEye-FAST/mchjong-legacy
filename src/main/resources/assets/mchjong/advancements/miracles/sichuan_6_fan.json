@@ -1,0 +1,34 @@
+{
+  "criteria": {
+    "complete": {
+      "conditions": {
+        "event": "miracles/sichuan_6_fan"
+      },
+      "trigger": "mchjong:hand_settled"
+    }
+  },
+  "display": {
+    "announce_to_chat": true,
+    "description": {
+      "translate": "advancement.mchjong.miracles.sichuan_6_fan.description"
+    },
+    "frame": "challenge",
+    "hidden": false,
+    "icon": {
+      "item": "minecraft:blaze_powder"
+    },
+    "show_toast": true,
+    "title": {
+      "translate": "advancement.mchjong.miracles.sichuan_6_fan.title"
+    }
+  },
+  "parent": "mchjong:miracles/root",
+  "requirements": [
+    [
+      "complete"
+    ]
+  ],
+  "rewards": {
+    "experience": 75
+  }
+}

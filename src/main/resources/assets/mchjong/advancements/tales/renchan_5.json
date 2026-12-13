@@ -1,0 +1,34 @@
+{
+  "criteria": {
+    "complete": {
+      "conditions": {
+        "event": "tales/renchan_5"
+      },
+      "trigger": "mchjong:hand_settled"
+    }
+  },
+  "display": {
+    "announce_to_chat": true,
+    "description": {
+      "translate": "advancement.mchjong.tales.renchan_5.description"
+    },
+    "frame": "challenge",
+    "hidden": true,
+    "icon": {
+      "item": "minecraft:beacon"
+    },
+    "show_toast": true,
+    "title": {
+      "translate": "advancement.mchjong.tales.renchan_5.title"
+    }
+  },
+  "parent": "mchjong:tales/renchan_3",
+  "requirements": [
+    [
+      "complete"
+    ]
+  ],
+  "rewards": {
+    "experience": 75
+  }
+}

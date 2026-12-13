@@ -1,0 +1,32 @@
+{
+  "criteria": {
+    "complete": {
+      "conditions": {
+        "event": "patterns/riichi_win_any"
+      },
+      "trigger": "mchjong:hand_settled"
+    }
+  },
+  "display": {
+    "announce_to_chat": false,
+    "description": {
+      "translate": "advancement.mchjong.patterns.riichi_win_any.description"
+    },
+    "frame": "task",
+    "hidden": false,
+    "icon": {
+      "item": "mchjong:point_stick",
+      "nbt": "{MchjongPoints:1000}"
+    },
+    "show_toast": true,
+    "title": {
+      "translate": "advancement.mchjong.patterns.riichi_win_any.title"
+    }
+  },
+  "parent": "mchjong:patterns/root",
+  "requirements": [
+    [
+      "complete"
+    ]
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "criteria": {
+    "complete": {
+      "conditions": {
+        "event": "basics/first_places_25"
+      },
+      "trigger": "mchjong:match_completed"
+    }
+  },
+  "display": {
+    "announce_to_chat": true,
+    "description": {
+      "translate": "advancement.mchjong.basics.first_places_25.description"
+    },
+    "frame": "challenge",
+    "hidden": false,
+    "icon": {
+      "item": "minecraft:gold_block"
+    },
+    "show_toast": true,
+    "title": {
+      "translate": "advancement.mchjong.basics.first_places_25.title"
+    }
+  },
+  "parent": "mchjong:basics/matches_50",
+  "requirements": [
+    [
+      "complete"
+    ]
+  ],
+  "rewards": {
+    "experience": 75
+  }
+}

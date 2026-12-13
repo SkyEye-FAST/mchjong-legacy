@@ -1,0 +1,31 @@
+{
+  "criteria": {
+    "complete": {
+      "conditions": {
+        "event": "tales/win_streak_3"
+      },
+      "trigger": "mchjong:match_completed"
+    }
+  },
+  "display": {
+    "announce_to_chat": false,
+    "description": {
+      "translate": "advancement.mchjong.tales.win_streak_3.description"
+    },
+    "frame": "goal",
+    "hidden": false,
+    "icon": {
+      "item": "minecraft:golden_carrot"
+    },
+    "show_toast": true,
+    "title": {
+      "translate": "advancement.mchjong.tales.win_streak_3.title"
+    }
+  },
+  "parent": "mchjong:tales/first_place",
+  "requirements": [
+    [
+      "complete"
+    ]
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "criteria": {
+    "complete": {
+      "conditions": {
+        "event": "tales/root"
+      },
+      "trigger": "mchjong:hand_settled"
+    }
+  },
+  "display": {
+    "announce_to_chat": false,
+    "background": "mchjong:textures/furniture/felt.png",
+    "description": {
+      "translate": "advancement.mchjong.tales.root.description"
+    },
+    "frame": "task",
+    "hidden": false,
+    "icon": {
+      "item": "mchjong:mahjong_table"
+    },
+    "show_toast": false,
+    "title": {
+      "translate": "advancement.mchjong.tales.root.title"
+    }
+  },
+  "requirements": [
+    [
+      "complete"
+    ]
+  ]
+}

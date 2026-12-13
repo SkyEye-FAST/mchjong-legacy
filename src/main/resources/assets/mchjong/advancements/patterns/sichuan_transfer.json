@@ -1,0 +1,31 @@
+{
+  "criteria": {
+    "complete": {
+      "conditions": {
+        "event": "patterns/sichuan_transfer"
+      },
+      "trigger": "mchjong:hand_settled"
+    }
+  },
+  "display": {
+    "announce_to_chat": false,
+    "description": {
+      "translate": "advancement.mchjong.patterns.sichuan_transfer.description"
+    },
+    "frame": "goal",
+    "hidden": true,
+    "icon": {
+      "item": "minecraft:hopper"
+    },
+    "show_toast": true,
+    "title": {
+      "translate": "advancement.mchjong.patterns.sichuan_transfer.title"
+    }
+  },
+  "parent": "mchjong:patterns/sichuan_wind_rain",
+  "requirements": [
+    [
+      "complete"
+    ]
+  ]
+}

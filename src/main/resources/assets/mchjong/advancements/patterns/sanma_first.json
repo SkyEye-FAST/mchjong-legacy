@@ -1,0 +1,32 @@
+{
+  "criteria": {
+    "complete": {
+      "conditions": {
+        "event": "patterns/sanma_first"
+      },
+      "trigger": "mchjong:match_completed"
+    }
+  },
+  "display": {
+    "announce_to_chat": false,
+    "description": {
+      "translate": "advancement.mchjong.patterns.sanma_first.description"
+    },
+    "frame": "task",
+    "hidden": false,
+    "icon": {
+      "item": "mchjong:mahjong_tile",
+      "nbt": "{MchjongMaterial:\"bone\",MchjongFace:30,MchjongRed:0b}"
+    },
+    "show_toast": true,
+    "title": {
+      "translate": "advancement.mchjong.patterns.sanma_first.title"
+    }
+  },
+  "parent": "mchjong:patterns/riichi_win_any",
+  "requirements": [
+    [
+      "complete"
+    ]
+  ]
+}

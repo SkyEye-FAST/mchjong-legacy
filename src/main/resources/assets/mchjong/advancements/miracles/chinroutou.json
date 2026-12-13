@@ -1,0 +1,35 @@
+{
+  "criteria": {
+    "complete": {
+      "conditions": {
+        "event": "miracles/chinroutou"
+      },
+      "trigger": "mchjong:hand_settled"
+    }
+  },
+  "display": {
+    "announce_to_chat": true,
+    "description": {
+      "translate": "advancement.mchjong.miracles.chinroutou.description"
+    },
+    "frame": "challenge",
+    "hidden": true,
+    "icon": {
+      "item": "mchjong:mahjong_tile",
+      "nbt": "{MchjongMaterial:\"calcite\",MchjongFace:8,MchjongRed:0b}"
+    },
+    "show_toast": true,
+    "title": {
+      "translate": "advancement.mchjong.miracles.chinroutou.title"
+    }
+  },
+  "parent": "mchjong:miracles/yakuman_any",
+  "requirements": [
+    [
+      "complete"
+    ]
+  ],
+  "rewards": {
+    "experience": 75
+  }
+}

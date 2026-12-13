@@ -1,0 +1,31 @@
+{
+  "criteria": {
+    "complete": {
+      "conditions": {
+        "event": "miracles/sanbaiman"
+      },
+      "trigger": "mchjong:hand_settled"
+    }
+  },
+  "display": {
+    "announce_to_chat": false,
+    "description": {
+      "translate": "advancement.mchjong.miracles.sanbaiman.description"
+    },
+    "frame": "goal",
+    "hidden": true,
+    "icon": {
+      "item": "minecraft:diamond"
+    },
+    "show_toast": true,
+    "title": {
+      "translate": "advancement.mchjong.miracles.sanbaiman.title"
+    }
+  },
+  "parent": "mchjong:miracles/root",
+  "requirements": [
+    [
+      "complete"
+    ]
+  ]
+}

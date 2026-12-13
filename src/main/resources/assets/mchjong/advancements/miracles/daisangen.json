@@ -1,0 +1,35 @@
+{
+  "criteria": {
+    "complete": {
+      "conditions": {
+        "event": "miracles/daisangen"
+      },
+      "trigger": "mchjong:hand_settled"
+    }
+  },
+  "display": {
+    "announce_to_chat": true,
+    "description": {
+      "translate": "advancement.mchjong.miracles.daisangen.description"
+    },
+    "frame": "challenge",
+    "hidden": true,
+    "icon": {
+      "item": "minecraft:skull",
+      "data": 5
+    },
+    "show_toast": true,
+    "title": {
+      "translate": "advancement.mchjong.miracles.daisangen.title"
+    }
+  },
+  "parent": "mchjong:miracles/yakuman_any",
+  "requirements": [
+    [
+      "complete"
+    ]
+  ],
+  "rewards": {
+    "experience": 75
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "criteria": {
+    "complete": {
+      "conditions": {
+        "event": "patterns/taiwan_three_in_one"
+      },
+      "trigger": "mchjong:hand_settled"
+    }
+  },
+  "display": {
+    "announce_to_chat": false,
+    "description": {
+      "translate": "advancement.mchjong.patterns.taiwan_three_in_one.description"
+    },
+    "frame": "task",
+    "hidden": false,
+    "icon": {
+      "item": "minecraft:brick_block"
+    },
+    "show_toast": true,
+    "title": {
+      "translate": "advancement.mchjong.patterns.taiwan_three_in_one.title"
+    }
+  },
+  "parent": "mchjong:patterns/taiwan_win",
+  "requirements": [
+    [
+      "complete"
+    ]
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "criteria": {
+    "bust": {
+      "conditions": {
+        "event": "tales/got_busted"
+      },
+      "trigger": "mchjong:hand_settled"
+    },
+    "debt": {
+      "conditions": {
+        "event": "tales/got_busted"
+      },
+      "trigger": "mchjong:match_completed"
+    }
+  },
+  "display": {
+    "announce_to_chat": false,
+    "description": {
+      "translate": "advancement.mchjong.tales.got_busted.description"
+    },
+    "frame": "task",
+    "hidden": true,
+    "icon": {
+      "item": "mchjong:point_stick",
+      "nbt": "{MchjongPoints:-10000}"
+    },
+    "show_toast": true,
+    "title": {
+      "translate": "advancement.mchjong.tales.got_busted.title"
+    }
+  },
+  "parent": "mchjong:tales/root",
+  "requirements": [
+    [
+      "bust",
+      "debt"
+    ]
+  ]
+}

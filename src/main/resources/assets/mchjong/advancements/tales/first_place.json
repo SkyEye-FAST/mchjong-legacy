@@ -1,0 +1,31 @@
+{
+  "criteria": {
+    "complete": {
+      "conditions": {
+        "event": "tales/first_place"
+      },
+      "trigger": "mchjong:match_completed"
+    }
+  },
+  "display": {
+    "announce_to_chat": false,
+    "description": {
+      "translate": "advancement.mchjong.tales.first_place.description"
+    },
+    "frame": "task",
+    "hidden": false,
+    "icon": {
+      "item": "minecraft:gold_ingot"
+    },
+    "show_toast": true,
+    "title": {
+      "translate": "advancement.mchjong.tales.first_place.title"
+    }
+  },
+  "parent": "mchjong:tales/root",
+  "requirements": [
+    [
+      "complete"
+    ]
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "criteria": {
+    "complete": {
+      "conditions": {
+        "event": "tales/kong_win"
+      },
+      "trigger": "mchjong:hand_settled"
+    }
+  },
+  "display": {
+    "announce_to_chat": false,
+    "description": {
+      "translate": "advancement.mchjong.tales.kong_win.description"
+    },
+    "frame": "goal",
+    "hidden": false,
+    "icon": {
+      "item": "minecraft:iron_block"
+    },
+    "show_toast": true,
+    "title": {
+      "translate": "advancement.mchjong.tales.kong_win.title"
+    }
+  },
+  "parent": "mchjong:tales/root",
+  "requirements": [
+    [
+      "complete"
+    ]
+  ]
+}

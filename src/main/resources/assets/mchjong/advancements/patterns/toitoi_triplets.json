@@ -1,0 +1,32 @@
+{
+  "criteria": {
+    "complete": {
+      "conditions": {
+        "event": "patterns/toitoi_triplets"
+      },
+      "trigger": "mchjong:hand_settled"
+    }
+  },
+  "display": {
+    "announce_to_chat": false,
+    "description": {
+      "translate": "advancement.mchjong.patterns.toitoi_triplets.description"
+    },
+    "frame": "task",
+    "hidden": false,
+    "icon": {
+      "item": "mchjong:mahjong_tile",
+      "nbt": "{MchjongMaterial:\"bone\",MchjongFace:33,MchjongRed:0b}"
+    },
+    "show_toast": true,
+    "title": {
+      "translate": "advancement.mchjong.patterns.toitoi_triplets.title"
+    }
+  },
+  "parent": "mchjong:patterns/riichi_win_any",
+  "requirements": [
+    [
+      "complete"
+    ]
+  ]
+}

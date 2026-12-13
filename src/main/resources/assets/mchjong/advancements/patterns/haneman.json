@@ -1,0 +1,31 @@
+{
+  "criteria": {
+    "complete": {
+      "conditions": {
+        "event": "patterns/haneman"
+      },
+      "trigger": "mchjong:hand_settled"
+    }
+  },
+  "display": {
+    "announce_to_chat": false,
+    "description": {
+      "translate": "advancement.mchjong.patterns.haneman.description"
+    },
+    "frame": "goal",
+    "hidden": false,
+    "icon": {
+      "item": "minecraft:rabbit_foot"
+    },
+    "show_toast": true,
+    "title": {
+      "translate": "advancement.mchjong.patterns.haneman.title"
+    }
+  },
+  "parent": "mchjong:patterns/mangan",
+  "requirements": [
+    [
+      "complete"
+    ]
+  ]
+}

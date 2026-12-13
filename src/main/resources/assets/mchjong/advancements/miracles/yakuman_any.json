@@ -1,0 +1,35 @@
+{
+  "criteria": {
+    "complete": {
+      "conditions": {
+        "event": "miracles/yakuman_any"
+      },
+      "trigger": "mchjong:hand_settled"
+    }
+  },
+  "display": {
+    "announce_to_chat": true,
+    "description": {
+      "translate": "advancement.mchjong.miracles.yakuman_any.description"
+    },
+    "frame": "challenge",
+    "hidden": false,
+    "icon": {
+      "item": "minecraft:golden_apple",
+      "data": 1
+    },
+    "show_toast": true,
+    "title": {
+      "translate": "advancement.mchjong.miracles.yakuman_any.title"
+    }
+  },
+  "parent": "mchjong:miracles/root",
+  "requirements": [
+    [
+      "complete"
+    ]
+  ],
+  "rewards": {
+    "experience": 75
+  }
+}

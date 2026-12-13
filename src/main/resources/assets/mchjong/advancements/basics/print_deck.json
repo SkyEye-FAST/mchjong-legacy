@@ -1,0 +1,31 @@
+{
+  "criteria": {
+    "complete": {
+      "conditions": {
+        "event": "basics/print_deck"
+      },
+      "trigger": "mchjong:supply_action"
+    }
+  },
+  "display": {
+    "announce_to_chat": false,
+    "description": {
+      "translate": "advancement.mchjong.basics.print_deck.description"
+    },
+    "frame": "task",
+    "hidden": false,
+    "icon": {
+      "item": "mchjong:mahjong_box"
+    },
+    "show_toast": true,
+    "title": {
+      "translate": "advancement.mchjong.basics.print_deck.title"
+    }
+  },
+  "parent": "mchjong:basics/root",
+  "requirements": [
+    [
+      "complete"
+    ]
+  ]
+}

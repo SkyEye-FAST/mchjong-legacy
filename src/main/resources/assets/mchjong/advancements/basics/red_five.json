@@ -1,0 +1,601 @@
+{
+  "criteria": {
+    "acacia_13": {
+      "conditions": {
+        "items": [
+          {
+            "item": "mchjong:mahjong_tile",
+            "nbt": "{MchjongMaterial:\"acacia\",MchjongFace:13,MchjongRed:1b}"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "acacia_22": {
+      "conditions": {
+        "items": [
+          {
+            "item": "mchjong:mahjong_tile",
+            "nbt": "{MchjongMaterial:\"acacia\",MchjongFace:22,MchjongRed:1b}"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "acacia_4": {
+      "conditions": {
+        "items": [
+          {
+            "item": "mchjong:mahjong_tile",
+            "nbt": "{MchjongMaterial:\"acacia\",MchjongFace:4,MchjongRed:1b}"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "amethyst_13": {
+      "conditions": {
+        "items": [
+          {
+            "item": "mchjong:mahjong_tile",
+            "nbt": "{MchjongMaterial:\"amethyst\",MchjongFace:13,MchjongRed:1b}"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "amethyst_22": {
+      "conditions": {
+        "items": [
+          {
+            "item": "mchjong:mahjong_tile",
+            "nbt": "{MchjongMaterial:\"amethyst\",MchjongFace:22,MchjongRed:1b}"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "amethyst_4": {
+      "conditions": {
+        "items": [
+          {
+            "item": "mchjong:mahjong_tile",
+            "nbt": "{MchjongMaterial:\"amethyst\",MchjongFace:4,MchjongRed:1b}"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "bamboo_13": {
+      "conditions": {
+        "items": [
+          {
+            "item": "mchjong:mahjong_tile",
+            "nbt": "{MchjongMaterial:\"bamboo\",MchjongFace:13,MchjongRed:1b}"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "bamboo_22": {
+      "conditions": {
+        "items": [
+          {
+            "item": "mchjong:mahjong_tile",
+            "nbt": "{MchjongMaterial:\"bamboo\",MchjongFace:22,MchjongRed:1b}"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "bamboo_4": {
+      "conditions": {
+        "items": [
+          {
+            "item": "mchjong:mahjong_tile",
+            "nbt": "{MchjongMaterial:\"bamboo\",MchjongFace:4,MchjongRed:1b}"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "birch_13": {
+      "conditions": {
+        "items": [
+          {
+            "item": "mchjong:mahjong_tile",
+            "nbt": "{MchjongMaterial:\"birch\",MchjongFace:13,MchjongRed:1b}"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "birch_22": {
+      "conditions": {
+        "items": [
+          {
+            "item": "mchjong:mahjong_tile",
+            "nbt": "{MchjongMaterial:\"birch\",MchjongFace:22,MchjongRed:1b}"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "birch_4": {
+      "conditions": {
+        "items": [
+          {
+            "item": "mchjong:mahjong_tile",
+            "nbt": "{MchjongMaterial:\"birch\",MchjongFace:4,MchjongRed:1b}"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "bone_13": {
+      "conditions": {
+        "items": [
+          {
+            "item": "mchjong:mahjong_tile",
+            "nbt": "{MchjongMaterial:\"bone\",MchjongFace:13,MchjongRed:1b}"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "bone_22": {
+      "conditions": {
+        "items": [
+          {
+            "item": "mchjong:mahjong_tile",
+            "nbt": "{MchjongMaterial:\"bone\",MchjongFace:22,MchjongRed:1b}"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "bone_4": {
+      "conditions": {
+        "items": [
+          {
+            "item": "mchjong:mahjong_tile",
+            "nbt": "{MchjongMaterial:\"bone\",MchjongFace:4,MchjongRed:1b}"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "calcite_13": {
+      "conditions": {
+        "items": [
+          {
+            "item": "mchjong:mahjong_tile",
+            "nbt": "{MchjongMaterial:\"calcite\",MchjongFace:13,MchjongRed:1b}"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "calcite_22": {
+      "conditions": {
+        "items": [
+          {
+            "item": "mchjong:mahjong_tile",
+            "nbt": "{MchjongMaterial:\"calcite\",MchjongFace:22,MchjongRed:1b}"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "calcite_4": {
+      "conditions": {
+        "items": [
+          {
+            "item": "mchjong:mahjong_tile",
+            "nbt": "{MchjongMaterial:\"calcite\",MchjongFace:4,MchjongRed:1b}"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "cherry_13": {
+      "conditions": {
+        "items": [
+          {
+            "item": "mchjong:mahjong_tile",
+            "nbt": "{MchjongMaterial:\"cherry\",MchjongFace:13,MchjongRed:1b}"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "cherry_22": {
+      "conditions": {
+        "items": [
+          {
+            "item": "mchjong:mahjong_tile",
+            "nbt": "{MchjongMaterial:\"cherry\",MchjongFace:22,MchjongRed:1b}"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "cherry_4": {
+      "conditions": {
+        "items": [
+          {
+            "item": "mchjong:mahjong_tile",
+            "nbt": "{MchjongMaterial:\"cherry\",MchjongFace:4,MchjongRed:1b}"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "crimson_13": {
+      "conditions": {
+        "items": [
+          {
+            "item": "mchjong:mahjong_tile",
+            "nbt": "{MchjongMaterial:\"crimson\",MchjongFace:13,MchjongRed:1b}"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "crimson_22": {
+      "conditions": {
+        "items": [
+          {
+            "item": "mchjong:mahjong_tile",
+            "nbt": "{MchjongMaterial:\"crimson\",MchjongFace:22,MchjongRed:1b}"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "crimson_4": {
+      "conditions": {
+        "items": [
+          {
+            "item": "mchjong:mahjong_tile",
+            "nbt": "{MchjongMaterial:\"crimson\",MchjongFace:4,MchjongRed:1b}"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "dark_oak_13": {
+      "conditions": {
+        "items": [
+          {
+            "item": "mchjong:mahjong_tile",
+            "nbt": "{MchjongMaterial:\"dark_oak\",MchjongFace:13,MchjongRed:1b}"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "dark_oak_22": {
+      "conditions": {
+        "items": [
+          {
+            "item": "mchjong:mahjong_tile",
+            "nbt": "{MchjongMaterial:\"dark_oak\",MchjongFace:22,MchjongRed:1b}"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "dark_oak_4": {
+      "conditions": {
+        "items": [
+          {
+            "item": "mchjong:mahjong_tile",
+            "nbt": "{MchjongMaterial:\"dark_oak\",MchjongFace:4,MchjongRed:1b}"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "glass_13": {
+      "conditions": {
+        "items": [
+          {
+            "item": "mchjong:mahjong_tile",
+            "nbt": "{MchjongMaterial:\"glass\",MchjongFace:13,MchjongRed:1b}"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "glass_22": {
+      "conditions": {
+        "items": [
+          {
+            "item": "mchjong:mahjong_tile",
+            "nbt": "{MchjongMaterial:\"glass\",MchjongFace:22,MchjongRed:1b}"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "glass_4": {
+      "conditions": {
+        "items": [
+          {
+            "item": "mchjong:mahjong_tile",
+            "nbt": "{MchjongMaterial:\"glass\",MchjongFace:4,MchjongRed:1b}"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "jungle_13": {
+      "conditions": {
+        "items": [
+          {
+            "item": "mchjong:mahjong_tile",
+            "nbt": "{MchjongMaterial:\"jungle\",MchjongFace:13,MchjongRed:1b}"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "jungle_22": {
+      "conditions": {
+        "items": [
+          {
+            "item": "mchjong:mahjong_tile",
+            "nbt": "{MchjongMaterial:\"jungle\",MchjongFace:22,MchjongRed:1b}"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "jungle_4": {
+      "conditions": {
+        "items": [
+          {
+            "item": "mchjong:mahjong_tile",
+            "nbt": "{MchjongMaterial:\"jungle\",MchjongFace:4,MchjongRed:1b}"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "mangrove_13": {
+      "conditions": {
+        "items": [
+          {
+            "item": "mchjong:mahjong_tile",
+            "nbt": "{MchjongMaterial:\"mangrove\",MchjongFace:13,MchjongRed:1b}"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "mangrove_22": {
+      "conditions": {
+        "items": [
+          {
+            "item": "mchjong:mahjong_tile",
+            "nbt": "{MchjongMaterial:\"mangrove\",MchjongFace:22,MchjongRed:1b}"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "mangrove_4": {
+      "conditions": {
+        "items": [
+          {
+            "item": "mchjong:mahjong_tile",
+            "nbt": "{MchjongMaterial:\"mangrove\",MchjongFace:4,MchjongRed:1b}"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "oak_13": {
+      "conditions": {
+        "items": [
+          {
+            "item": "mchjong:mahjong_tile",
+            "nbt": "{MchjongMaterial:\"oak\",MchjongFace:13,MchjongRed:1b}"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "oak_22": {
+      "conditions": {
+        "items": [
+          {
+            "item": "mchjong:mahjong_tile",
+            "nbt": "{MchjongMaterial:\"oak\",MchjongFace:22,MchjongRed:1b}"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "oak_4": {
+      "conditions": {
+        "items": [
+          {
+            "item": "mchjong:mahjong_tile",
+            "nbt": "{MchjongMaterial:\"oak\",MchjongFace:4,MchjongRed:1b}"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "quartz_13": {
+      "conditions": {
+        "items": [
+          {
+            "item": "mchjong:mahjong_tile",
+            "nbt": "{MchjongMaterial:\"quartz\",MchjongFace:13,MchjongRed:1b}"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "quartz_22": {
+      "conditions": {
+        "items": [
+          {
+            "item": "mchjong:mahjong_tile",
+            "nbt": "{MchjongMaterial:\"quartz\",MchjongFace:22,MchjongRed:1b}"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "quartz_4": {
+      "conditions": {
+        "items": [
+          {
+            "item": "mchjong:mahjong_tile",
+            "nbt": "{MchjongMaterial:\"quartz\",MchjongFace:4,MchjongRed:1b}"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "spruce_13": {
+      "conditions": {
+        "items": [
+          {
+            "item": "mchjong:mahjong_tile",
+            "nbt": "{MchjongMaterial:\"spruce\",MchjongFace:13,MchjongRed:1b}"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "spruce_22": {
+      "conditions": {
+        "items": [
+          {
+            "item": "mchjong:mahjong_tile",
+            "nbt": "{MchjongMaterial:\"spruce\",MchjongFace:22,MchjongRed:1b}"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "spruce_4": {
+      "conditions": {
+        "items": [
+          {
+            "item": "mchjong:mahjong_tile",
+            "nbt": "{MchjongMaterial:\"spruce\",MchjongFace:4,MchjongRed:1b}"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "warped_13": {
+      "conditions": {
+        "items": [
+          {
+            "item": "mchjong:mahjong_tile",
+            "nbt": "{MchjongMaterial:\"warped\",MchjongFace:13,MchjongRed:1b}"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "warped_22": {
+      "conditions": {
+        "items": [
+          {
+            "item": "mchjong:mahjong_tile",
+            "nbt": "{MchjongMaterial:\"warped\",MchjongFace:22,MchjongRed:1b}"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "warped_4": {
+      "conditions": {
+        "items": [
+          {
+            "item": "mchjong:mahjong_tile",
+            "nbt": "{MchjongMaterial:\"warped\",MchjongFace:4,MchjongRed:1b}"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    }
+  },
+  "display": {
+    "announce_to_chat": false,
+    "description": {
+      "translate": "advancement.mchjong.basics.red_five.description"
+    },
+    "frame": "task",
+    "hidden": false,
+    "icon": {
+      "item": "mchjong:mahjong_tile",
+      "nbt": "{MchjongMaterial:\"bone\",MchjongFace:13,MchjongRed:1b}"
+    },
+    "show_toast": true,
+    "title": {
+      "translate": "advancement.mchjong.basics.red_five.title"
+    }
+  },
+  "parent": "mchjong:basics/print_deck",
+  "requirements": [
+    [
+      "acacia_13",
+      "acacia_22",
+      "acacia_4",
+      "amethyst_13",
+      "amethyst_22",
+      "amethyst_4",
+      "bamboo_13",
+      "bamboo_22",
+      "bamboo_4",
+      "birch_13",
+      "birch_22",
+      "birch_4",
+      "bone_13",
+      "bone_22",
+      "bone_4",
+      "calcite_13",
+      "calcite_22",
+      "calcite_4",
+      "cherry_13",
+      "cherry_22",
+      "cherry_4",
+      "crimson_13",
+      "crimson_22",
+      "crimson_4",
+      "dark_oak_13",
+      "dark_oak_22",
+      "dark_oak_4",
+      "glass_13",
+      "glass_22",
+      "glass_4",
+      "jungle_13",
+      "jungle_22",
+      "jungle_4",
+      "mangrove_13",
+      "mangrove_22",
+      "mangrove_4",
+      "oak_13",
+      "oak_22",
+      "oak_4",
+      "quartz_13",
+      "quartz_22",
+      "quartz_4",
+      "spruce_13",
+      "spruce_22",
+      "spruce_4",
+      "warped_13",
+      "warped_22",
+      "warped_4"
+    ]
+  ]
+}

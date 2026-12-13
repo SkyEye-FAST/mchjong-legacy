@@ -1,0 +1,32 @@
+{
+  "criteria": {
+    "complete": {
+      "conditions": {
+        "event": "patterns/root"
+      },
+      "trigger": "mchjong:hand_settled"
+    }
+  },
+  "display": {
+    "announce_to_chat": false,
+    "background": "mchjong:textures/furniture/wood_cherry.png",
+    "description": {
+      "translate": "advancement.mchjong.patterns.root.description"
+    },
+    "frame": "task",
+    "hidden": false,
+    "icon": {
+      "item": "mchjong:mahjong_tile",
+      "nbt": "{MchjongMaterial:\"bone\",MchjongFace:32,MchjongRed:0b}"
+    },
+    "show_toast": false,
+    "title": {
+      "translate": "advancement.mchjong.patterns.root.title"
+    }
+  },
+  "requirements": [
+    [
+      "complete"
+    ]
+  ]
+}

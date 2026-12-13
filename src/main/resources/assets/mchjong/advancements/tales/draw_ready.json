@@ -1,0 +1,31 @@
+{
+  "criteria": {
+    "complete": {
+      "conditions": {
+        "event": "tales/draw_ready"
+      },
+      "trigger": "mchjong:hand_settled"
+    }
+  },
+  "display": {
+    "announce_to_chat": false,
+    "description": {
+      "translate": "advancement.mchjong.tales.draw_ready.description"
+    },
+    "frame": "task",
+    "hidden": false,
+    "icon": {
+      "item": "minecraft:compass"
+    },
+    "show_toast": true,
+    "title": {
+      "translate": "advancement.mchjong.tales.draw_ready.title"
+    }
+  },
+  "parent": "mchjong:tales/root",
+  "requirements": [
+    [
+      "complete"
+    ]
+  ]
+}

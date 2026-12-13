@@ -1,0 +1,31 @@
+{
+  "criteria": {
+    "complete": {
+      "conditions": {
+        "event": "patterns/hk_8_faan"
+      },
+      "trigger": "mchjong:hand_settled"
+    }
+  },
+  "display": {
+    "announce_to_chat": false,
+    "description": {
+      "translate": "advancement.mchjong.patterns.hk_8_faan.description"
+    },
+    "frame": "goal",
+    "hidden": false,
+    "icon": {
+      "item": "minecraft:prismarine_shard"
+    },
+    "show_toast": true,
+    "title": {
+      "translate": "advancement.mchjong.patterns.hk_8_faan.title"
+    }
+  },
+  "parent": "mchjong:patterns/hk_win",
+  "requirements": [
+    [
+      "complete"
+    ]
+  ]
+}

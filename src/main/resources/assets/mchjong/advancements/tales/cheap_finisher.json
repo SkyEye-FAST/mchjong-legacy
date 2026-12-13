@@ -1,0 +1,32 @@
+{
+  "criteria": {
+    "complete": {
+      "conditions": {
+        "event": "tales/cheap_finisher"
+      },
+      "trigger": "mchjong:match_completed"
+    }
+  },
+  "display": {
+    "announce_to_chat": false,
+    "description": {
+      "translate": "advancement.mchjong.tales.cheap_finisher.description"
+    },
+    "frame": "task",
+    "hidden": true,
+    "icon": {
+      "item": "mchjong:point_stick",
+      "nbt": "{MchjongPoints:100}"
+    },
+    "show_toast": true,
+    "title": {
+      "translate": "advancement.mchjong.tales.cheap_finisher.title"
+    }
+  },
+  "parent": "mchjong:tales/first_place",
+  "requirements": [
+    [
+      "complete"
+    ]
+  ]
+}

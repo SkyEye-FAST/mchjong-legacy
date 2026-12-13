@@ -1,0 +1,35 @@
+{
+  "criteria": {
+    "item": {
+      "conditions": {
+        "items": [
+          {
+            "item": "mchjong:automatic_mahjong_table"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    }
+  },
+  "display": {
+    "announce_to_chat": false,
+    "description": {
+      "translate": "advancement.mchjong.basics.auto_table.description"
+    },
+    "frame": "goal",
+    "hidden": false,
+    "icon": {
+      "item": "mchjong:automatic_mahjong_table"
+    },
+    "show_toast": true,
+    "title": {
+      "translate": "advancement.mchjong.basics.auto_table.title"
+    }
+  },
+  "parent": "mchjong:basics/table_ready",
+  "requirements": [
+    [
+      "item"
+    ]
+  ]
+}

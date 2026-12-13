@@ -1,0 +1,79 @@
+{
+  "criteria": {
+    "hong_kong": {
+      "conditions": {
+        "event": "basics/all_variants/hong_kong"
+      },
+      "trigger": "mchjong:match_completed"
+    },
+    "mcr": {
+      "conditions": {
+        "event": "basics/all_variants/mcr"
+      },
+      "trigger": "mchjong:match_completed"
+    },
+    "riichi": {
+      "conditions": {
+        "event": "basics/all_variants/riichi"
+      },
+      "trigger": "mchjong:match_completed"
+    },
+    "sichuan": {
+      "conditions": {
+        "event": "basics/all_variants/sichuan"
+      },
+      "trigger": "mchjong:match_completed"
+    },
+    "taiwan": {
+      "conditions": {
+        "event": "basics/all_variants/taiwan"
+      },
+      "trigger": "mchjong:match_completed"
+    },
+    "zung_jung": {
+      "conditions": {
+        "event": "basics/all_variants/zung_jung"
+      },
+      "trigger": "mchjong:match_completed"
+    }
+  },
+  "display": {
+    "announce_to_chat": true,
+    "description": {
+      "translate": "advancement.mchjong.basics.all_variants.description"
+    },
+    "frame": "challenge",
+    "hidden": false,
+    "icon": {
+      "item": "minecraft:map"
+    },
+    "show_toast": true,
+    "title": {
+      "translate": "advancement.mchjong.basics.all_variants.title"
+    }
+  },
+  "parent": "mchjong:basics/table_ready",
+  "requirements": [
+    [
+      "hong_kong"
+    ],
+    [
+      "mcr"
+    ],
+    [
+      "riichi"
+    ],
+    [
+      "sichuan"
+    ],
+    [
+      "taiwan"
+    ],
+    [
+      "zung_jung"
+    ]
+  ],
+  "rewards": {
+    "experience": 75
+  }
+}

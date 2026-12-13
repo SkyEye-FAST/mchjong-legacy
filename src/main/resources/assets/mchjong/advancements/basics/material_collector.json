@@ -1,0 +1,79 @@
+{
+  "criteria": {
+    "amethyst": {
+      "conditions": {
+        "event": "basics/material_collector/amethyst"
+      },
+      "trigger": "mchjong:supply_action"
+    },
+    "bone": {
+      "conditions": {
+        "event": "basics/material_collector/bone"
+      },
+      "trigger": "mchjong:supply_action"
+    },
+    "calcite": {
+      "conditions": {
+        "event": "basics/material_collector/calcite"
+      },
+      "trigger": "mchjong:supply_action"
+    },
+    "glass": {
+      "conditions": {
+        "event": "basics/material_collector/glass"
+      },
+      "trigger": "mchjong:supply_action"
+    },
+    "quartz": {
+      "conditions": {
+        "event": "basics/material_collector/quartz"
+      },
+      "trigger": "mchjong:supply_action"
+    },
+    "wood": {
+      "conditions": {
+        "event": "basics/material_collector/wood"
+      },
+      "trigger": "mchjong:supply_action"
+    }
+  },
+  "display": {
+    "announce_to_chat": true,
+    "description": {
+      "translate": "advancement.mchjong.basics.material_collector.description"
+    },
+    "frame": "challenge",
+    "hidden": false,
+    "icon": {
+      "item": "minecraft:quartz_block"
+    },
+    "show_toast": true,
+    "title": {
+      "translate": "advancement.mchjong.basics.material_collector.title"
+    }
+  },
+  "parent": "mchjong:basics/print_deck",
+  "requirements": [
+    [
+      "amethyst"
+    ],
+    [
+      "bone"
+    ],
+    [
+      "calcite"
+    ],
+    [
+      "glass"
+    ],
+    [
+      "quartz"
+    ],
+    [
+      "wood"
+    ]
+  ],
+  "rewards": {
+    "experience": 75
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "criteria": {
+    "complete": {
+      "conditions": {
+        "event": "tales/four_kongs"
+      },
+      "trigger": "mchjong:hand_settled"
+    }
+  },
+  "display": {
+    "announce_to_chat": false,
+    "description": {
+      "translate": "advancement.mchjong.tales.four_kongs.description"
+    },
+    "frame": "goal",
+    "hidden": true,
+    "icon": {
+      "item": "minecraft:piston"
+    },
+    "show_toast": true,
+    "title": {
+      "translate": "advancement.mchjong.tales.four_kongs.title"
+    }
+  },
+  "parent": "mchjong:tales/draw_ready",
+  "requirements": [
+    [
+      "complete"
+    ]
+  ]
+}
