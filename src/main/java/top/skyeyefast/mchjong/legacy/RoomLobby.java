@@ -18,6 +18,8 @@ final class RoomLobby extends LobbyUi {
     private static final String[] WINDS = {"east", "south", "west", "north"};
     private TableView view;
     private boolean settings;
+    private boolean inviting;
+    private int invitePage;
     private int first, page, sidebar, links, left, span, footer;
     private GuiTextField reserve, move;
     private RulesEditor editor;
@@ -62,7 +64,8 @@ final class RoomLobby extends LobbyUi {
         left = 26 + sidebar;
         span = w - 16 - left;
         footer = h - 40;
-        if (editor != null) editor.draw();
+        if (inviting) invitations();
+        else if (editor != null) editor.draw();
         else if (reserve != null) clock();
         else {
             panel(4, 4, w - 8, h - 8);
@@ -141,10 +144,42 @@ final class RoomLobby extends LobbyUi {
         for (int i = 1; i < 4; i++) drawRect(21, links + 22 * i, 11 + sidebar, links + 22 * i + 1, 0x55000000);
         row(16, links + 1, sidebar, format(settings ? "room.mchjong.participants" : "lobby.mchjong.match_settings"),
             ">", () -> settings = !settings);
-        row(16, links + 23, sidebar, format(view.invite() ? "legacy.mchjong.invite" : "ui.mchjong.invite"),
-            ">", view.invite() ? () -> screen.choose(INVITE, view.roomDecision(), 0) : null);
-        row(16, links + 45, sidebar, format("replay.mchjong.title"), ">", null);
+        row(16, links + 23, sidebar, format("ui.mchjong.invite"), ">", () -> { inviting = true; invitePage = 0; });
+        row(16, links + 45, sidebar, format("replay.mchjong.title"), ">", () -> mc.player.sendChatMessage("/mchjong replays"));
         row(16, links + 67, sidebar, format("profile.mchjong.title"), ">", null);
+    }
+
+    private void invitations() {
+        int w = Math.min(320, screen.width - 40), h = Math.min(238, screen.height - 48);
+        int x = (screen.width - w) / 2, y = (screen.height - h) / 2;
+        int paging = y + h - 58, rows = Math.max(1, (paging - y - 36) / 24);
+        var choices = new ArrayList<Choice>();
+        if (view.invite()) choices.add(new Choice(format("legacy.mchjong.invite"),
+            () -> screen.choose(INVITE, view.roomDecision(), 0)));
+        boolean full = view.members().stream().noneMatch(m -> m.name().isEmpty());
+        mc.getConnection().getPlayerInfoMap().stream().map(info -> info.getGameProfile())
+            .filter(p -> !p.getId().equals(mc.player.getUniqueID()))
+            .sorted(java.util.Comparator.comparing(p -> p.getName(), String.CASE_INSENSITIVE_ORDER))
+            .forEach(p -> {
+                boolean joined = view.members().stream().anyMatch(m -> !m.bot() && m.name().equals(p.getName()));
+                choices.add(new Choice(p.getName(), joined || full ? null
+                    : () -> mc.player.sendChatMessage("/mchjong invite " + p.getId())));
+            });
+        int pages = Math.max(1, Math.ceilDiv(choices.size(), rows));
+        invitePage = Math.clamp(invitePage, 0, pages - 1);
+        panel(x - 12, y, w + 24, h);
+        text(format("ui.mchjong.invite"), x, y + 12, w, IVORY);
+        for (int i = 0; i < rows && invitePage * rows + i < choices.size(); i++) {
+            var entry = choices.get(invitePage * rows + i);
+            control(x, y + 36 + i * 24, w, 20, entry.label(), Style.TILE, entry.action() == null ? null : () -> {
+                entry.action().run();
+                inviting = false;
+            });
+        }
+        control(x, paging, 32, 20, "<", Style.TILE, invitePage > 0 ? () -> invitePage-- : null);
+        control(x + w - 32, paging, 32, 20, ">", Style.TILE, invitePage + 1 < pages ? () -> invitePage++ : null);
+        if (pages > 1) centered((invitePage + 1) + " / " + pages, screen.width / 2, paging + 6, w - 70, MUTED);
+        control(x, paging + 26, w, 20, format("gui.done"), Style.TILE, () -> inviting = false);
     }
 
     private void roster() {
@@ -353,6 +388,13 @@ final class RoomLobby extends LobbyUi {
 
     boolean keyTyped(char character, int key) {
         if (menuKey(key)) return true;
+        if (inviting) {
+            if (key == Keyboard.KEY_ESCAPE) {
+                inviting = false;
+                screen.clearTargets();
+            }
+            return true;
+        }
         if (editor != null) {
             editor.keyTyped(character, key);
             return true;
@@ -375,6 +417,7 @@ final class RoomLobby extends LobbyUi {
 
     void scroll(int x, int y, int delta) {
         if (menuOpen()) scrollMenu(delta);
+        else if (inviting) invitePage += delta;
         else if (editor != null) editor.scroll(delta);
         else if (reserve == null && x >= 16 && x < 16 + sidebar && y >= 45 && y < links - 6) {
             first = Math.clamp(first + delta, 0, Math.max(0, MahjongVariant.values().size() - visible()));

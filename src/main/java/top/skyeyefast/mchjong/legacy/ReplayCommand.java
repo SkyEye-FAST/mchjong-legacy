@@ -29,6 +29,7 @@ final class ReplayCommand extends CommandBase {
     private final ReplayStore store;
     private final ExecutorService reader = Executors.newSingleThreadExecutor();
     private final Set<UUID> pending = new HashSet<>();
+    private final TableInvitations invitations = new TableInvitations();
 
     ReplayCommand(MinecraftServer server) {
         var root = server.getWorld(0).getSaveHandler().getWorldDirectory().toPath();
@@ -65,6 +66,10 @@ final class ReplayCommand extends CommandBase {
 
     @Override public void execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
         var player = getCommandSenderAsPlayer(sender);
+        if (args.length == 2 && Set.of("invite", "accept", "decline").contains(args[0])) {
+            invitations.execute(server, player, args[0], args[1]);
+            return;
+        }
         UUID owner = player.getUniqueID();
         UUID match;
         ReplayMatch.Index query;
@@ -93,14 +98,19 @@ final class ReplayCommand extends CommandBase {
             }
         } else throw new WrongUsageException(getUsage(sender));
 
-        if (player.openContainer instanceof TableContainer) throw new CommandException("message.mchjong.replays_in_match");
+        var origin = player.openContainer;
+        if (origin instanceof TableContainer table && !table.inLobby())
+            throw new CommandException("message.mchjong.replays_in_match");
         if (!pending.add(owner)) throw new CommandException("message.mchjong.replay_busy");
         reader.execute(() -> {
             var response = read(owner, match, query);
             server.addScheduledTask(() -> {
                 pending.remove(owner);
-                if (server.getPlayerList().getPlayerByUUID(owner) != player || player.openContainer != player.inventoryContainer)
-                    return;
+                if (server.getPlayerList().getPlayerByUUID(owner) != player || player.openContainer != origin) return;
+                if (origin instanceof TableContainer table) {
+                    if (!table.inLobby()) return;
+                    if (response != null) response.window = table.windowId;
+                } else if (origin != player.inventoryContainer) return;
                 if (response == null) player.sendMessage(new TextComponentTranslation("message.mchjong.replay_unavailable"));
                 else TableNetwork.sendReplay(player, response);
             });

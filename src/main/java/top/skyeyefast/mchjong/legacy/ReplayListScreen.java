@@ -9,7 +9,6 @@ import java.util.List;
 import java.util.Locale;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiButton;
-import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.GuiTextField;
 import net.minecraft.client.resources.I18n;
 import org.lwjgl.input.Keyboard;
@@ -17,7 +16,7 @@ import top.skyeyefast.mchjong.engine.MahjongVariant;
 import top.skyeyefast.mchjong.engine.ReplayMatch;
 import top.skyeyefast.mchjong.engine.VariantDefinitions;
 
-final class ReplayListScreen extends GuiScreen {
+final class ReplayListScreen extends ReplayPage {
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
         .withZone(ZoneId.systemDefault());
     private final ReplayMatch.Index index;
@@ -81,7 +80,8 @@ final class ReplayListScreen extends GuiScreen {
     @Override public void updateScreen() { search.updateCursorCounter(); }
 
     @Override protected void keyTyped(char character, int key) throws IOException {
-        if (key == Keyboard.KEY_RETURN || key == Keyboard.KEY_NUMPADENTER) {
+        if (key == Keyboard.KEY_ESCAPE) show(null);
+        else if (key == Keyboard.KEY_RETURN || key == Keyboard.KEY_NUMPADENTER) {
             request(0, index.variant(), index.completion(), index.oldestFirst());
         } else if (!search.textboxKeyTyped(character, key)) super.keyTyped(character, key);
     }
@@ -103,7 +103,7 @@ final class ReplayListScreen extends GuiScreen {
     @Override protected void actionPerformed(GuiButton button) {
         switch (button.id) {
             case 12, 13 -> request(index.page() + (button.id == 12 ? -1 : 1), index.variant(), index.completion(), index.oldestFirst());
-            case 14 -> mc.displayGuiScreen(null);
+            case 14 -> show(null);
             case 15 -> request(0, index.variant(), index.completion(), index.oldestFirst());
             case 16 -> request(0, variants.get((variants.indexOf(index.variant()) + 1) % variants.size()),
                 index.completion(), index.oldestFirst());

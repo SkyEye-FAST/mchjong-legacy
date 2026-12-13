@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiButton;
-import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.util.text.TextComponentTranslation;
 import org.lwjgl.input.Keyboard;
@@ -13,7 +12,7 @@ import top.skyeyefast.mchjong.engine.CalculatorInput;
 import top.skyeyefast.mchjong.engine.ReplayCodec;
 import top.skyeyefast.mchjong.engine.ReplayMatch;
 
-final class ReplayScreen extends GuiScreen {
+final class ReplayScreen extends ReplayPage {
     private final ReplayMatch match;
     private final ReplayListScreen parent;
     private List<ReplayFrame> frames;
@@ -34,11 +33,18 @@ final class ReplayScreen extends GuiScreen {
     static void receive(TableNetwork.Replay packet) {
         var client = Minecraft.getMinecraft();
         client.addScheduledTask(() -> {
-            if (client.player == null || client.player.openContainer != client.player.inventoryContainer) return;
+            if (client.player == null) return;
+            var table = client.currentScreen instanceof TableScreen t ? t : null;
+            if (packet.window != 0) {
+                if (table == null || !table.acceptsReplay(packet.window)) return;
+            } else if (client.player.openContainer != client.player.inventoryContainer) return;
             try {
-                if (packet.index) client.displayGuiScreen(new ReplayListScreen(ReplayCodec.decode(packet.json, ReplayMatch.Index.class)));
-                else client.displayGuiScreen(new ReplayScreen(ReplayCodec.decode(packet.json, ReplayMatch.class),
-                    client.currentScreen instanceof ReplayListScreen list ? list : null));
+                var previous = table == null ? client.currentScreen : table.archive();
+                ReplayPage next = packet.index ? new ReplayListScreen(ReplayCodec.decode(packet.json, ReplayMatch.Index.class))
+                    : new ReplayScreen(ReplayCodec.decode(packet.json, ReplayMatch.class),
+                        previous instanceof ReplayListScreen list ? list : null);
+                if (table == null) client.displayGuiScreen(next);
+                else table.archive(next);
             } catch (RuntimeException invalid) {
                 client.player.sendMessage(new TextComponentTranslation("message.mchjong.replay_unavailable"));
             }
@@ -92,8 +98,11 @@ final class ReplayScreen extends GuiScreen {
                 playing = !playing;
             }
             case 3 -> step = Math.min(frames.size() - 1, step + 1);
-            case 5 -> mc.displayGuiScreen(parent);
-            case 6 -> mc.displayGuiScreen(new CalculatorScreen(this, wins));
+            case 5 -> show(parent);
+            case 6 -> {
+                if (mc.currentScreen instanceof TableScreen table) table.openReplayCalculator(wins);
+                else mc.displayGuiScreen(new CalculatorScreen(this, wins));
+            }
         }
         refresh();
     }

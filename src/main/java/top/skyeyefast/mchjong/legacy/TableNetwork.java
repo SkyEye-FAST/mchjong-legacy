@@ -78,15 +78,17 @@ public final class TableNetwork implements IGuiHandler {
     static void sendReplay(EntityPlayerMP player, Replay replay) { CHANNEL.sendTo(replay, player); }
 
     public static final class Replay implements IMessage {
+        int window;
         boolean index;
         String json;
 
         @Override public void toBytes(ByteBuf buf) {
-            buf.writeBoolean(index);
+            buf.writeInt(window).writeBoolean(index);
             buf.writeBytes(json.getBytes(StandardCharsets.UTF_8));
         }
 
         @Override public void fromBytes(ByteBuf buf) {
+            window = buf.readInt();
             index = buf.readBoolean();
             int length = buf.readableBytes();
             if (length > ReplayStore.MAX_BYTES) throw new IllegalArgumentException("Oversized replay");

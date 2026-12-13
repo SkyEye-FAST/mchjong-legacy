@@ -31,6 +31,7 @@ public final class TableScreen extends GuiContainer {
     private final List<Target> targets = new ArrayList<>();
     private TableView view;
     private CalculatorScreen calculator;
+    private ReplayPage archive;
     private final FreePlayPanel freePlay = new FreePlayPanel(this);
     private int actionPage;
     private int selectedTile = Tile.ABSENT;
@@ -62,7 +63,10 @@ public final class TableScreen extends GuiContainer {
                     screen.selectedTile = Tile.ABSENT;
                 }
                 if (screen.calculator != null && !screen.canKeepCalculator(update)) screen.closeCalculator();
-                if (update.lobby() == null) screen.lobby = null;
+                if (update.lobby() == null) {
+                    screen.lobby = null;
+                    if (screen.archive != null) screen.archive(null);
+                }
                 else {
                     if (screen.lobby == null) screen.lobby = new RoomLobby(screen);
                     screen.lobby.receive(update);
@@ -78,11 +82,13 @@ public final class TableScreen extends GuiContainer {
         ySize = height;
         super.initGui();
         if (lobby != null) lobby.dismiss();
+        if (archive != null) archive.setWorldAndResolution(mc, width, height);
         if (calculator != null) calculator.setWorldAndResolution(mc, width, height);
     }
 
     private boolean canKeepCalculator(TableView next) {
         if (!next.incarnation().equals(view.incarnation())) return false;
+        if (archive != null) return next.lobby() != null;
         if (view.freePlay() != null) return next.freeCalculator() && (!view.freePlay().opened() || next.freePlay().opened());
         return next.game() != null && !next.game().calculations().isEmpty() && next.settlement() == view.settlement()
             && next.game().handNumber() == view.game().handNumber();
@@ -110,11 +116,40 @@ public final class TableScreen extends GuiContainer {
 
     void closeCalculator() { calculator = null; }
 
+    boolean acceptsReplay(int window) {
+        return inventorySlots.windowId == window && lobby != null && calculator == null;
+    }
+
+    ReplayPage archive() { return archive; }
+
+    void archive(ReplayPage page) {
+        if (archive != null) archive.onGuiClosed();
+        archive = page;
+        targets.clear();
+        if (archive != null) archive.setWorldAndResolution(mc, width, height);
+    }
+
+    void openReplayCalculator(List<CalculatorInput> wins) {
+        calculator = new CalculatorScreen(this, wins);
+        calculator.setWorldAndResolution(mc, width, height);
+    }
+
+    @Override public void updateScreen() {
+        super.updateScreen();
+        if (archive != null && calculator == null) archive.updateScreen();
+    }
+
+    @Override public void onGuiClosed() {
+        if (archive != null) archive.onGuiClosed();
+        super.onGuiClosed();
+    }
+
     @Override public boolean doesGuiPauseGame() { return false; }
 
     @Override public void drawScreen(int x, int y, float partialTicks) {
         drawDefaultBackground();
         if (calculator != null) calculator.drawScreen(x, y, partialTicks);
+        else if (archive != null) archive.drawScreen(x, y, partialTicks);
         else super.drawScreen(x, y, partialTicks);
     }
 
@@ -317,6 +352,10 @@ public final class TableScreen extends GuiContainer {
             calculator.keyTyped(character, key);
             return;
         }
+        if (archive != null) {
+            archive.type(character, key);
+            return;
+        }
         if (lobby != null && lobby.keyTyped(character, key)) return;
         if (view != null && view.vote() == 0 && !view.paused() && !view.settlement()) {
             if (view.freePlay() != null && freePlay.keyTyped(view.freePlay(), key)) return;
@@ -359,13 +398,17 @@ public final class TableScreen extends GuiContainer {
     @Override public void handleMouseInput() throws IOException {
         super.handleMouseInput();
         int delta = Mouse.getEventDWheel();
-        if (lobby != null && delta != 0) lobby.scroll(Mouse.getEventX() * width / mc.displayWidth,
+        if (lobby != null && archive == null && delta != 0) lobby.scroll(Mouse.getEventX() * width / mc.displayWidth,
             height - Mouse.getEventY() * height / mc.displayHeight - 1, -Integer.signum(delta));
     }
 
     @Override protected void mouseClicked(int x, int y, int button) throws IOException {
         if (calculator != null) {
             calculator.mouseClicked(x, y, button);
+            return;
+        }
+        if (archive != null) {
+            archive.click(x, y, button);
             return;
         }
         if (button != 0) return;

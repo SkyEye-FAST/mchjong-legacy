@@ -18,6 +18,9 @@ public final class TableContainer extends Container {
 
     boolean belongsTo(TableEntity other) { return table == other; }
 
+    boolean inLobby() { return canInteractWith(player) && table.session().lobby(); }
+    TableEntity table() { return table; }
+
     @Override
     public boolean canInteractWith(EntityPlayer user) {
         return player == user && user.isEntityAlive() && !user.isSpectator() && !table.isInvalid()
