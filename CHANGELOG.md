@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Ported the 3D table and box items, regional tile faces, beveled tiles and
+  visible dice from MChjong, along with styled lobby, replay, view settings
+  and Riichi settlement controls.
 - Reworked the lobby to follow MChjong's variant list, room members, match
   settings and separate steps for assigning seats, drawing winds and getting ready.
 - Added editable rules for Riichi, Sichuan, Taiwanese and Hong Kong mahjong.
