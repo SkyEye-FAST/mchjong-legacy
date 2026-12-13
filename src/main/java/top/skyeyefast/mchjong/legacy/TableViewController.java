@@ -11,7 +11,7 @@ import top.skyeyefast.mchjong.engine.Tile;
 /** Client-only camera. The server player stays at the position that opened the container. */
 final class TableViewController {
     final BlockPos pos;
-    private final TableSettings settings = new TableSettings();
+    final TableSettings settings = new TableSettings();
     final SeatedCameraState camera = new SeatedCameraState(settings.cameraDistance, settings.cameraHeight);
     private final Minecraft client = Minecraft.getMinecraft();
     private EntityOtherPlayerMP eye;

@@ -17,6 +17,7 @@ import top.skyeyefast.mchjong.engine.Tile;
 @Mod.EventBusSubscriber(modid = MchjongLegacy.ID, value = Side.CLIENT)
 public final class TableRenderer {
     private final TableScreen screen;
+    private final TableHud hud;
     final TableViewController controller;
     private TableBoard board;
     private TableView view;
@@ -35,6 +36,7 @@ public final class TableRenderer {
 
     TableRenderer(TableScreen screen, BlockPos pos) {
         this.screen = screen;
+        hud = new TableHud(screen);
         controller = new TableViewController(pos);
     }
 
@@ -114,6 +116,7 @@ public final class TableRenderer {
             if (state.turn() >= 0) world.flat(state.turn(), -57, 81, 57, 85, 13, MahjongUi.GOLD);
         }
         for (var piece : board.pieces) {
+            if (piece.area() == ChineseTableScene.Area.RIVER && !controller.settings.showRiver) continue;
             boolean own = piece.area() == ChineseTableScene.Area.HAND && piece.seat() == view.viewer();
             boolean focus = piece.area() == ChineseTableScene.Area.RIVER && state.focus() != null
                 && piece.tile() == state.focus().tile();
@@ -175,6 +178,7 @@ public final class TableRenderer {
         if (hovered != tile) { hovered = tile; invalidate(); }
         if (!controller.immersive()) return;
         Gui.drawRect(0, 0, screen.width, screen.height, 0xff000000);
+        Gui.drawRect(margin(), top(), screen.width - margin(), screen.height - top(), 0xff0e2822);
         double scale = scale();
         GlStateManager.pushMatrix();
         GlStateManager.translate(margin(), top(), 0);
@@ -184,10 +188,10 @@ public final class TableRenderer {
         long now = Minecraft.getSystemTime();
         double progress = (now - flightStart) / (double) ImmersiveMotion.duration(false);
         if (progress >= 1) flying = Tile.ABSENT;
-        immersive.render(board.state, flying, null, now, hand != null);
+        immersive.render(board.state, flying, null, now, hand != null, controller.settings.showRiver);
         GlStateManager.disableDepth();
         drawText(Integer.toString(board.state.remaining()), 640, 313, 2.4f);
-        for (int i = 0; i < board.state.players(); i++) {
+        for (int i = 0; !controller.settings.faceViewer && i < board.state.players(); i++) {
             int side = TableBoard.side(i, view.viewer(), board.state.players());
             var point = TableProjection.seat(side, 0, 52, 9);
             GlStateManager.pushMatrix();
@@ -197,29 +201,13 @@ public final class TableRenderer {
             GlStateManager.popMatrix();
         }
         if (hand != null) hand.draw(selection, hovered);
-        if (flying >= 0) immersive.discard(flying, source, sourceWidth, opponentX, false, sideways, progress);
+        if (flying >= 0 && controller.settings.showRiver) immersive.discard(flying, source, sourceWidth, opponentX, false, sideways, progress);
         GlStateManager.popMatrix();
         GlStateManager.clear(GL11.GL_DEPTH_BUFFER_BIT);
         GlStateManager.disableDepth();
-        for (int i = 0; i < board.state.players(); i++) {
-            int side = TableBoard.side(i, view.viewer(), board.state.players());
-            int px = switch (side) {
-                case 1 -> screen.width - margin() - 20;
-                case 2 -> screen.width / 2 - 8;
-                case 3 -> margin() + 4;
-                default -> margin() + (int) (200 * scale);
-            };
-            int py = top() + switch (side) {
-                case 1 -> 30;
-                case 2 -> 4;
-                case 3 -> (int) (162 * scale);
-                default -> (int) (626 * scale) - 16;
-            };
-            RoomLobby.portrait(view.members().get(i), px, py, 16);
-            var font = Minecraft.getMinecraft().fontRenderer;
-            String name = font.trimStringToWidth(screen.name(i), 55);
-            int textX = side == 1 ? px - 4 - font.getStringWidth(name) : px + 19;
-            font.drawStringWithShadow(name, textX, py + 4, i == board.state.turn() ? MahjongUi.GOLD : MahjongUi.IVORY);
-        }
+    }
+
+    void hud(int toolbarLeft) {
+        hud.render(view, board.state, toolbarLeft);
     }
 }

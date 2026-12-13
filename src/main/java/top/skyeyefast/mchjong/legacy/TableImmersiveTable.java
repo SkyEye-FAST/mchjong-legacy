@@ -58,7 +58,7 @@ final class TableImmersiveTable {
 
     private int side(int seat) { return TableBoard.side(seat, viewer, players); }
 
-    void render(TableBoardState view, int suppressed, TableDeal deal, long now, boolean foregroundHand) {
+    void render(TableBoardState view, int suppressed, TableDeal deal, long now, boolean foregroundHand, boolean showRiver) {
         rivers.clear(); publicAreas.clear(); riverPositions.clear();
         if (ClientVariantDefinitions.get(view.seats().getFirst().variant()).usesChinesePublicArea()) {
             var occupied = new ArrayList<ChineseTableLayout.Bounds>();
@@ -119,7 +119,7 @@ final class TableImmersiveTable {
                 norths(seat, view.seats().get(seat));
                 melds(seat, view.seats().get(seat));
             }
-            river(view, seat, suppressed);
+            if (showRiver) river(view, seat, suppressed);
         }
         mesh.paint();
     }

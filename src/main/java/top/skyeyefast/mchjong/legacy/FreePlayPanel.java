@@ -82,20 +82,15 @@ final class FreePlayPanel extends Gui {
         selected.removeIf(index -> self.hand().stream().noneMatch(t -> t.index() == index));
         var font = Minecraft.getMinecraft().fontRenderer;
         int width = screen.width, height = screen.height;
-        var markers = table.markers();
         int left = (int) table.wall().stream().filter(id -> id != Tile.ABSENT).count();
-        int x = Math.max(110, width / 2 - 62);
-        tile(Tile.id(Tile.EAST + markers.roundWind(), 0, false), x, 9, 11);
-        font.drawStringWithShadow("×" + markers.repeatCount() + "   " + I18n.format("replay.mchjong.wall") + " " + left,
-            x + 15, 13, GOLD);
         if (table.dice().getFirst() > 0) {
             String dice = table.dice().toString();
-            font.drawStringWithShadow(dice, width - 92 - font.getStringWidth(dice), 13, IVORY);
+            font.drawStringWithShadow(dice, width / 2 - font.getStringWidth(dice) / 2, 86, IVORY);
         }
 
         active = view.vote() == 0 && !view.paused() && table.proposal() == null && table.dealWaitTicks() == 0;
         if (active && view.drawers() != null)
-            screen.button(12, 9, 94, I18n.format("legacy.mchjong.drawers"), Style.TILE, () -> showDrawers = true);
+            screen.button(width - 102, 82, 94, I18n.format("legacy.mchjong.drawers"), Style.TILE, () -> showDrawers = true);
         int actionY = screen.renderer.controller.immersive() ? screen.renderer.top() + (int) (578 * screen.renderer.scale()) - 45 : height - 49;
         boolean opening = !table.opened() && table.dice().getFirst() > 0 && !table.diceHeld();
         if (showWall || opening) {
