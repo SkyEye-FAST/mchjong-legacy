@@ -26,8 +26,11 @@ Right-click the manual table to insert the box and at least two dice. Taiwanese
 and Hong Kong mahjong require three dice. Sneak and right-click an idle table with an empty
 hand to change the equipment. An automatic table comes fully equipped.
 
-Right-click an equipped table to join. The first player hosts the room.
-Scroll the list on the left to choose a variant. The table supplies the tiles.
+New tables need a clear 3 x 3 area and solid support under the center.
+Place stools two blocks from the table center on the participating sides.
+Right-click a stool to sit and open the table. Tables without stools still
+support the original right-click interaction. The first player hosts the room.
+Scroll the list on the left to choose a variant.
 
 1. Open **Match Settings** and select **Match Rules**. Choose a preset and
    adjust its options, then select **Apply Rules**. Escape discards your draft.
@@ -48,6 +51,15 @@ Scroll the list on the left to choose a variant. The table supplies the tiles.
    each player picks a wind tile. After seat assignment, every human player
    selects **Ready**. Follow the prompts to roll the dice, deal and draw.
 
+### Prepare physical equipment
+
+Use the portable mahjong box to fill, print and organize a set. Physical
+sets must match in material, back color and face design. A printed set can
+be recolored or returned to its original backs. Automatic tables can
+enable **Physical Payments** in their storage. Install a box magazine to
+expand storage from two to four boxes, then enable **Alternate Boxes** to
+use the next compatible set for each hand and shorten its deal.
+
 ## Choose a view
 
 Matches open in **Seated View**. In first person, right-drag to look around,
@@ -62,8 +74,9 @@ to return to your seat. View preferences are saved in `config/mchjong/client.cfg
 
 Click a tile in your hand to discard it, or use the left and right arrows to select a legal
 discard and press Enter. Press X to pass when available. Escape clears the
-selection first. Use the arrow to see further choices when they do not fit. Close the
-screen to step away and right-click the same table to return. An unattended
+selection first. Use the arrow to see further choices when they do not fit. When seated on a stool, closing the interface leaves you seated; use sneak
+to stand. If you joined a table directly without a stool, closing the
+interface steps away. Return to the same table to resume. An unattended
 match pauses and eventually expires. Breaking the table removes the match.
 
 ## Play without a referee
@@ -137,7 +150,11 @@ name or replay ID, filter by variant or match status and switch between newest
 and oldest first. Hover over a finished match to see ranks and scores. Select a match
 to see every player's tiles and scores. Press Space to play or pause, use the
 left and right arrows to step through the hand, or click the timeline to jump.
-Use `[` and `]` to switch hands. Escape returns to the list.
+Use `[` and `]` to switch hands. The view controls switch between flat and
+immersive playback, show the wall, and select a completed hand. At the hand's
+last recorded step, press `H` to switch between the table and the settlement
+summary. The action caption follows the archived event. Escape backs out of
+the current page.
 
 At the last step, select **Open in Calculator** to inspect a winning hand
 under its recorded rules. If several players won, click the seat name to
@@ -145,18 +162,76 @@ cycle through their hands. Edits apply only to the selected calculation.
 Press Escape to return to the same replay step.
 
 The server saves completed hands under `data/mchjong/replays` in the world
-directory. Each participant can open their own 200 most recent matches.
-Hands still in play never appear in the archive.
+directory. Only participants can open their own 200 most recent matches.
+Hands still in play never appear in the archive. Deleting a server replay
+removes it from your list without removing another participant's access.
 
-Open **Profile** in the lobby to review results, play style and scoring
-patterns by variant and player count. Choose all recorded matches or the
-last 100. The server stores summaries in `data/mchjong/statistics` and uses
-your existing replay archive to fill in missing records.
+Select **Export Replay JSON** to save a native replay. Compatible Riichi
+matches can also be exported as Tenhou JSON. The **Local Exports** source
+opens native JSON files under `replays/mchjong` in the client game directory,
+even without a connection to the original server. Native exports include
+concealed hands; review what you are sharing before sending one.
+
+Open **Profile** in the lobby, or run `/mchjong profile [player]`, to review
+recorded results. Use `/mchjong leaderboard [variant] [players]` to compare
+match counts, placement, win rates and the highest-scoring wins. Placement
+and rate rankings require a sufficient sample. The server stores player
+summaries in `data/mchjong/statistics`; changing the replay setting does
+not disable statistics for future rated matches.
+
+## Read a table with redstone
+
+Place a **Match Monitor** below the center of a mahjong table, or sneak and
+right-click a table with it and then place it within 32 blocks in the same
+dimension. Right-click the placed monitor to select its redstone output,
+seat and comparator reading. A comparator can report the occupied seats
+or the share of the wall left to draw. The monitor reads public table
+state only; it does not reveal hands.
+
+## Manage a world
+
+Operators can use `/mchjong world` to inspect server-wide settings, including
+invitations, computer opponents, hints, custom rules, replays and experience
+rewards. After editing `<world>/config/mchjong-world.toml`, use
+`/mchjong world reload` to apply the changes.
+
+In a test world, operators can use `/mchjong debug status`, set a seed or
+wall scenario with `/mchjong debug seed` and `/mchjong debug rig`, or start a
+bot-only match with `/mchjong debug botmatch`. Debug matches do not award
+experience or contribute to advancements or public statistics.
+
+### External Riichi opponents
+
+To opt in, run a compatible bot service and create
+`config/mchjong/bot-service.json` in the Minecraft server directory:
+
+```json
+{"endpoint": "http://127.0.0.1:8791", "timeout_ms": 10000}
+```
+
+Use `/mchjong bot reload` after editing the file. Compatible bots appear at
+automatic Riichi tables. Add `"advice": true` to enable suggestions for
+human players. The service receives the acting seat's view so it can make
+a decision; only configure an endpoint that you trust.
+
+### Customize scoring and presentation
+
+For Riichi and Taiwanese custom scoring awards, place validated set JSON
+files in `<world>/config/mchjong/yaku_sets/<namespace>/<path>.json` and
+reload the world settings. A room host chooses from the sets offered by
+the server. Saved games and replays keep the selection they used.
+
+Install ZIP presets in `config/mchjong/presets` under `faces`, `backs`,
+`sticks` or `voices`. Servers can offer presets from the same four
+subdirectories of `config/mchjong/server-presets`. Receiving server presets
+is off by default. Enable it in **Personal Settings → Presets** for the
+current connection.
 
 ## Optional mods
 
 - JEI or Had Enough Items shows recipes and instructions for tables and equipment.
-- With Patchouli, craft a Mahjong Table Guide from a book and green wool.
+- The in-game guide is available from Personal Settings without another mod.
+  With Patchouli installed, it is also available as a Mahjong Table Guide.
 - The One Probe displays the variant and occupied seat count, and indicates
   when an idle manual table needs equipment.
 - With Touhou Little Maid, have a maid you own sit within four blocks of the

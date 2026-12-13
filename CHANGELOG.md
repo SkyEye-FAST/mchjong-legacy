@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- Aligned seated and immersive table rendering, HUD, lobby preparation,
+  personal settings and Riichi settlement with the main mod.
+
+- Added a 3 x 3 tabletop footprint, physical stool seats, and a spectator
+  view that follows the world's concealed-hand policy.
+- Added immersive replay playback, six-variant calculator details, operator
+  world settings, external Riichi opponents and custom scoring award sets.
+- Added local and opt-in server presets for tile faces, tile backs, Riichi
+  sticks and voices.
+
+- Added craftable equipment, portable mahjong box storage and tile printing.
+- Ported table sounds, voice callouts, and personal display and input settings.
+- Added local replay browsing, native and compatible Tenhou exports, and
+  participant-only removal from the server archive.
+- Added public player profiles, leaderboards, world settings and 112 advancements.
+- Added the match monitor for redstone and comparators and expanded the guide and
+  optional recipe viewer integration.
+
 - Ported the 3D table and box items, regional tile faces, beveled tiles and
   visible dice from MChjong, along with styled lobby, replay, view settings
   and Riichi settlement controls.
