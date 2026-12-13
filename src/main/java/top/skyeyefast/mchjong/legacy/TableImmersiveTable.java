@@ -1,0 +1,303 @@
+package top.skyeyefast.mchjong.legacy;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import net.minecraft.util.math.Vec3d;
+
+import static top.skyeyefast.mchjong.legacy.ImmersiveTable.*;
+
+/** Native immersive public rails, rivers, deposits and presentation motion. */
+final class TableImmersiveTable {
+    static final int RIVER_WIDTH = 32;
+    private static final double MIN_RIVER_START = 120;
+    private static final double RIVER_CORNER_GAP = 6;
+    private final ImmersiveTable mesh;
+    private final TileDimensions dimensions;
+    private final double ratio;
+    private final double tileWidth;
+    private final double riverStart;
+    private final Map<Integer, ChineseTableLayout.PublicArea> publicAreas = new HashMap<>();
+    private final Map<Integer, List<net.minecraft.util.math.Vec3d>> riverPositions = new HashMap<>();
+    static final double WORLD_SCALE = 320;
+    /**
+     * The drawn table keeps its size while public tiles grow by this factor, so rivers, melds and opponents' hands stay
+     * readable on the fixed canvas. Every immersive layout derives from {@link #dimensions} and {@link #layout}.
+     */
+    private static final double TILE_SCALE = 1.55;
+
+    static TileDimensions dimensions(top.skyeyefast.mchjong.engine.MahjongVariant variant) {
+        return scaled(TileDimensions.of(variant));
+    }
+
+    private static TileDimensions scaled(TileDimensions size) {
+        return new TileDimensions((float) (size.width() * TILE_SCALE), (float) (size.height() * TILE_SCALE), (float) (size.depth() * TILE_SCALE));
+    }
+
+    private static List<MeldLayout> layouts(TableBoardState.Seat player, int seat, int viewer, int players) {
+        return player.meldLayouts(seat, viewer, players).stream().map(layout -> layout.scaled(TILE_SCALE)).toList();
+    }
+    private double thickness(double width) { return mesh.thickness(width); }
+    private record RiverPose(int side, double x, double z, boolean standing) {}
+    private final Map<Integer, RiverPose> rivers = new HashMap<>();
+    private final int viewer, players;
+    TableImmersiveTable(TableBoardState view) {
+        dimensions = dimensions(view.seats().getFirst().variant());
+        ratio = dimensions.ratio();
+        tileWidth = dimensions.width() * WORLD_SCALE;
+        riverStart = riverStart(tileWidth);
+        mesh = new ImmersiveTable(dimensions);
+        viewer = view.viewerSeat();
+        players = view.players();
+    }
+    /** Keeps adjacent six-tile rivers clear at every corner after scaling public tiles. */
+    static double riverStart(double tileWidth) {
+        return Math.max(MIN_RIVER_START, 3 * tileWidth + RIVER_CORNER_GAP);
+    }
+
+    private int side(int seat) { return TableBoard.side(seat, viewer, players); }
+
+    void render(TableBoardState view, int suppressed, TableDeal deal, long now, boolean foregroundHand) {
+        rivers.clear(); publicAreas.clear(); riverPositions.clear();
+        if (ClientVariantDefinitions.get(view.seats().getFirst().variant()).usesChinesePublicArea()) {
+            var occupied = new ArrayList<ChineseTableLayout.Bounds>();
+            occupied.add(new ChineseTableLayout.Bounds(Vec3d.ZERO, 0, .53, .53));
+            var positions = ChineseTableLayout.rivers(view.seats().stream().map(player ->
+                (int) player.river().stream().filter(d -> !d.called()).count()).toList(), dimensions);
+            double w = dimensions.width(), h = dimensions.height();
+            for (int seat = 0; seat < players; seat++) {
+                int renderedSide = side(seat);
+                var river = view.seats().get(seat).river().stream().filter(d -> !d.called()).toList();
+                var grid = positions.get(seat);
+                riverPositions.put(seat, grid);
+                double rowLeft = 0;
+                for (int i = 0; i < river.size(); i++) {
+                    int start = (i / 6) * 6;
+                    if (i == start) rowLeft = grid.get(start).x - w / 2.0;
+                    var discard = river.get(i);
+                    double tileW = discard.riichi() ? h : w;
+                    double tileD = discard.riichi() ? w : h;
+                    occupied.add(ChineseTableLayout.box(rowLeft + tileW / 2.0, grid.get(start).z - (h - tileD) / 2.0,
+                        tileW, tileD, renderedSide));
+                    rowLeft += tileW;
+                }
+            }
+            for (int seat = 0; seat < players; seat++) {
+                if (seat == viewer && foregroundHand) continue;
+                var player = view.seats().get(seat);
+                int renderedSide = side(seat);
+                var layouts = layouts(player, seat, viewer, players);
+                var area = player.customLayout()
+                    ? ChineseTableLayout.freePlayPublicArea(layouts, player.norths().size(), player.hand().size(),
+                        player.exposed() || view.layHandsOpen(), renderedSide, occupied, dimensions,
+                        player.concealedHandSize())
+                    : ChineseTableLayout.publicArea(layouts, player.norths().size(), player.hand().size(),
+                        player.drawn() != top.skyeyefast.mchjong.engine.Tile.ABSENT, player.exposed() || view.layHandsOpen(),
+                        renderedSide, occupied, dimensions, player.variant());
+                publicAreas.put(seat, area);
+            }
+        }
+        // The frame and cloth use exactly the same camera as the tile geometry.
+        mesh.box(0, 0, 0, 1060, 890, -20, -5, 0xff0e252a, 0xff263f43);
+        int felt = 0xff20584f;
+        mesh.flat(0, -510, -425, 510, 425, 0, felt);
+        mesh.cloth(0, -510, -425, 510, 425, .05);
+        mesh.flat(0, -508, -423, 508, -420, .1, shade(felt, .82));
+        mesh.flat(0, -508, 420, 508, 423, .1, shade(felt, .82));
+        mesh.paint();
+        int half = (int) Math.round(TableIndicator.HALF_WIDTH * WORLD_SCALE);
+        mesh.box(0, 0, 0, half * 2, half * 2, 0, 8, 0xff101d23, 0xff52666b);
+        mesh.flat(0, -half + 8, -half + 8, half - 8, half - 8, 8.1, 0xff30464c);
+        mesh.flat(0, -72, -69, 72, 69, 8.2, 0xff101f29);
+        mesh.paint();
+        if (view.turn() >= 0)
+            mesh.flat(side(view.turn()), -57, 81, 57, 88, 8.5, MahjongUi.GOLD);
+        for (int seat = 0; seat < players; seat++) {
+            if (seat != viewer) outer(view.seats().get(seat), seat, view.layHandsOpen(), deal, now);
+            else if (!foregroundHand) {
+                norths(seat, view.seats().get(seat));
+                melds(seat, view.seats().get(seat));
+            }
+            river(view, seat, suppressed);
+        }
+        mesh.paint();
+    }
+
+    private void outer(TableBoardState.Seat player, int seat, boolean layHandsOpen, TableDeal deal, long now) {
+        int side = side(seat);
+        double w = tileWidth;
+        double rail = publicAreas.containsKey(seat) ? ChineseTableLayout.handZ(dimensions) * WORLD_SCALE : outerRail(side);
+        double handX = publicAreas.containsKey(seat) ? publicAreas.get(seat).handLeft() * WORLD_SCALE - w / 2.0 : handLeft(player, seat, viewer, players);
+
+        for (int index = 0; index < player.hand().size(); index++) {
+            int tile = player.hand().get(index);
+            if (index == player.hand().size() - 1 && player.drawn() != top.skyeyefast.mchjong.engine.Tile.ABSENT)
+                handX += RiichiTableScene.DRAW_GAP * WORLD_SCALE;
+            double fraction = deal == null ? 1 : deal.dealProgress(seat, index, now);
+            if (fraction > 0) {
+                if (fraction < 1) dealTile(tile, side, handX + w / 2.0, rail, player.exposed() || layHandsOpen, fraction);
+                else if (player.exposed() || layHandsOpen) tile(tile, side, handX + w / 2.0, rail, w, false, false, false, 0);
+                else mesh.standing(tile, side, handX + w / 2.0, rail, w);
+            }
+            handX += w;
+        }
+        melds(seat, player);
+        norths(seat, player);
+    }
+
+    private void norths(int seat, TableBoardState.Seat player) {
+        int side = side(seat);
+        if (publicAreas.containsKey(seat)) {
+            var positions = publicAreas.get(seat).flowers();
+            for (int i = 0; i < positions.size(); i++) {
+                var pos = positions.get(i);
+                tile(player.norths().get(i), side, pos.x * WORLD_SCALE, pos.z * WORLD_SCALE, tileWidth, false, false, false, 0);
+            }
+            return;
+        }
+        double x = -meldCorner(side) + tileWidth * ratio + 5;
+        double z = outerRail(side);
+        for (int tile : player.norths()) {
+            tile(tile, side, x + tileWidth / 2, z, tileWidth, false, false, false, 0);
+            x += tileWidth;
+        }
+    }
+    private void dealTile(int tile, int side, double x, double z, boolean open, double fraction) {
+        int first = mesh.size();
+        if (open) mesh.tile(tile, 0, 0, 0, tileWidth, fraction < .45, false, false, 0);
+        else mesh.standing(fraction < .45 ? -1 : tile, 0, 0, 0, tileWidth);
+        double progress = ImmersiveMotion.smooth(fraction);
+        mesh.transformFrom(first, v -> {
+            double sourceZ = open ? v.z() : tileWidth * ratio / 2 - v.h();
+            double sourceH = open ? v.h() : thickness(tileWidth) / 2 + v.z();
+            return vertex(side, 170 + (x - 170) * progress + v.x(),
+                z - 75 + sourceZ + (75 + v.z() - sourceZ) * progress,
+                sourceH + (v.h() - sourceH) * progress + Math.sin(Math.PI * fraction) * 24);
+        });
+    }
+
+    private void melds(int seat, TableBoardState.Seat player) {
+        int side = side(seat);
+        double w = tileWidth;
+        boolean left = ClientVariantDefinitions.get(player.variant()).usesChinesePublicArea();
+        double x = (left ? -1 : 1) * meldCorner(side);
+        double z = outerRail(side);
+        int group = 0;
+        for (var meldLayout : layouts(player, seat, viewer, players)) {
+            if (publicAreas.containsKey(seat)) {
+                var origin = publicAreas.get(seat).melds().get(group++);
+                x = origin.x * WORLD_SCALE;
+                z = origin.z * WORLD_SCALE;
+            }
+            double span = meldLayout.width() * w / dimensions.width();
+            if (!left) x -= span;
+            for (var part : meldLayout.parts()) {
+                double scale = publicAreas.containsKey(seat) ? WORLD_SCALE : w / (double) dimensions.width();
+                tile(part.tile(), side, x + part.x() * scale, z + part.z() * scale, w, part.back(), part.sideways(), false, 0);
+            }
+            x += left ? span + 5 : -5;
+        }
+    }
+
+    static double meldCorner(int side) { return (side % 2 == 0 ? 510 : 425) - 3; }
+
+    static double outerRail(int side) {
+        return (side % 2 == 0 ? 425 : 510) - 3 - scaled(TileDimensions.SMALL).height() * WORLD_SCALE / 2;
+    }
+
+    static double handLeft(TableBoardState.Seat player, int seat, int viewer, int players) {
+        int side = TableBoard.side(seat, viewer, players);
+        double w = dimensions(player.variant()).width() * WORLD_SCALE;
+        double handWidth = player.hand().size() * w + (player.drawn() != top.skyeyefast.mchjong.engine.Tile.ABSENT ? RiichiTableScene.DRAW_GAP * WORLD_SCALE : 0);
+        if (ClientVariantDefinitions.get(player.variant()).usesChinesePublicArea()) {
+            var layouts = layouts(player, seat, viewer, players);
+            return (player.customLayout()
+                ? ChineseTableLayout.freePlayPublicArea(layouts, player.norths().size(), player.hand().size(),
+                    player.exposed(), side, new ArrayList<>(), dimensions(player.variant()),
+                    player.concealedHandSize())
+                : ChineseTableLayout.publicArea(layouts, player.norths().size(), player.hand().size(),
+                    player.drawn() != top.skyeyefast.mchjong.engine.Tile.ABSENT, player.exposed(), side, new ArrayList<>(),
+                    dimensions(player.variant()), player.variant())).handLeft() * WORLD_SCALE - w / 2;
+        }
+        double meldLeft = meldCorner(side);
+        for (var meldLayout : layouts(player, seat, viewer, players)) meldLeft -= meldLayout.width() * WORLD_SCALE + 5;
+        return Math.min(-handWidth / 2.0, meldLeft - 18 - handWidth);
+    }
+
+    static double discardSourceX(TableBoardState.Seat player, int seat, int viewer, int players, int tile, boolean tsumogiri) {
+        int index = player.hand().indexOf(tile);
+        // Hidden identities remain unknown; a draw still has a public end-of-hand position.
+        double slot = index >= 0 ? index + .5 : tsumogiri ? player.hand().size() - .5 : player.hand().size() / 2.0;
+        return handLeft(player, seat, viewer, players) + slot * dimensions(player.variant()).width() * WORLD_SCALE
+            + (tsumogiri && player.drawn() != top.skyeyefast.mchjong.engine.Tile.ABSENT ? RiichiTableScene.DRAW_GAP * WORLD_SCALE : 0);
+    }
+
+    private void river(TableBoardState view, int seat, int suppressed) {
+        var river = view.seats().get(seat).river().stream().filter(d -> !d.called()).toList();
+        var grid = riverPositions.get(seat);
+        boolean standing = !view.seats().get(seat).exposed() && !view.layHandsOpen();
+        for (int i = 0; i < river.size(); i++) {
+            int row = i / 6, start = row * 6;
+            var discard = river.get(i);
+            double width = discard.riichi() ? tileWidth * ratio : tileWidth;
+            double depth = discard.riichi() ? tileWidth : tileWidth * ratio;
+            double x = grid != null ? grid.get(start).x * WORLD_SCALE - tileWidth / 2 : -3 * tileWidth;
+            for (int j = start; j < i; j++) x += river.get(j).riichi() ? tileWidth * ratio : tileWidth;
+            double z = grid != null
+                ? grid.get(start).z * WORLD_SCALE - (tileWidth * ratio - depth) / 2
+                : riverStart + row * tileWidth * ratio + depth / 2;
+            rivers.put(discard.tile(), new RiverPose(side(seat), x + width / 2, z, standing));
+            if (discard.tile() == suppressed) continue;
+            boolean focus = view.focus() != null && view.focus().tile() == discard.tile();
+            if (focus || view.markTedashi() && !discard.tsumogiri())
+                mesh.flat(side(seat), x - 2, z - depth / 2 - 2, x + width + 2, z + depth / 2 + 2, .2, MahjongUi.GOLD);
+            tile(discard.tile(), side(seat), x + width / 2, z, tileWidth, false, discard.riichi(),
+                view.dimTsumogiri() && discard.tsumogiri(), 0);
+        }
+    }
+
+    /** The moving tile lands using exactly the river's solid, camera and material. */
+    void discard( int tile, TableHand.Point source, int sourceWidth,
+                 double opponentX, boolean tsumogiri, boolean riichi, double fraction) {
+        var target = rivers.get(tile);
+        if (target == null) return;
+        tile(tile, 0, 0, 0, tileWidth, false, riichi, false, 0);
+        mesh.transformFrom(0, java.util.function.UnaryOperator.identity());
+        double progress = ImmersiveMotion.smooth(fraction);
+        double angle = riichi ? Math.PI / 2 * ImmersiveMotion.smooth((fraction - .65) / .35) : 0;
+        mesh.paint( v -> {
+            double localX = riichi ? v.z() : v.x(), localZ = riichi ? -v.x() : v.z();
+            double x = localX * Math.cos(angle) - localZ * Math.sin(angle);
+            double z = localX * Math.sin(angle) + localZ * Math.cos(angle);
+            if (source == null) {
+                double handZ = publicAreas.isEmpty() ? outerRail(target.side()) : ChineseTableLayout.handZ(dimensions) * WORLD_SCALE;
+                double startH = target.standing() ? tileWidth * ratio * .55 : 0;
+                double cx = opponentX + (target.x() - opponentX) * progress;
+                double cz = handZ + (target.z() - handZ) * progress;
+                double ch = startH * (1 - progress) + Math.sin(Math.PI * Math.clamp(fraction, 0, 1)) * (tsumogiri ? 20 : 42);
+                return TableProjection.seat(target.side(), cx + x, cz + z, ch + v.h());
+            }
+            var end = TableProjection.seat(target.side(), target.x() + x, target.z() + z, v.h());
+            double scale = sourceWidth / (double) tileWidth;
+            var start = new TableProjection.Point((float) (source.x() + localX * scale),
+                (float) (source.y() + localZ * scale + (thickness(tileWidth) - v.h())
+                    / thickness(tileWidth) * Math.max(2, sourceWidth / 8)));
+            return ImmersiveMotion.interpolate(start, end, progress, fraction, tsumogiri);
+        }, face -> {
+            double depth = 0;
+            for (var v : face.vertices()) {
+                double localX = riichi ? v.z() : v.x(), localZ = riichi ? -v.x() : v.z();
+                double x = localX * Math.cos(angle) - localZ * Math.sin(angle);
+                double z = localX * Math.sin(angle) + localZ * Math.cos(angle);
+                var world = vertex(target.side(), target.x() + x, target.z() + z, v.h());
+                depth += .694 * world.z() + .72 * world.h();
+            }
+            return depth / 4;
+        }, false);
+    }
+
+    private void tile(int tile, int side, double x, double z, double width, boolean back, boolean sideways, boolean dim, double h) {
+        mesh.tile(tile, side, x, z, width, back, sideways, dim, h);
+    }
+}

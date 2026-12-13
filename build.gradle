@@ -6,6 +6,8 @@ plugins {
 group = 'top.skyeyefast.mchjong'
 version = mod_version
 java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+sourceSets.main.java.srcDir(project(':rules').layout.buildDirectory.dir('engine/table'))
+compileJava.dependsOn ':rules:unpackEngine'
 
 repositories {
     mavenCentral()

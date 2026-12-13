@@ -235,7 +235,8 @@ final class RoomLobby extends LobbyUi {
         return x + font.getStringWidth(label) + 10;
     }
 
-    void portrait(TableView.Member member, int x, int y, int size) {
+    static void portrait(TableView.Member member, int x, int y, int size) {
+        var mc = net.minecraft.client.Minecraft.getMinecraft();
         GlStateManager.color(1, 1, 1, 1);
         if (member.bot()) {
             mc.getTextureManager().bindTexture(BOT);

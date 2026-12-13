@@ -24,7 +24,6 @@ final class FreePlayPanel extends Gui {
     private UUID incarnation;
     private FreePlayView table;
     private int page;
-    private int handPage;
     private int cursor = -1;
     private boolean showWall;
     private boolean showDrawers;
@@ -72,7 +71,6 @@ final class FreePlayPanel extends Gui {
         if (!view.incarnation().equals(incarnation) || table.sequence() != next.sequence()) {
             if (!view.incarnation().equals(incarnation) || !next.opened()) {
                 showWall = false;
-                handPage = 0;
                 cursor = -1;
                 selected.clear();
             }
@@ -98,12 +96,12 @@ final class FreePlayPanel extends Gui {
         active = view.vote() == 0 && !view.paused() && table.proposal() == null && table.dealWaitTicks() == 0;
         if (active && view.drawers() != null)
             screen.button(12, 9, 94, I18n.format("legacy.mchjong.drawers"), Style.TILE, () -> showDrawers = true);
-        int handSize = Math.min(24, (width - 26) / Math.max(14, Math.min(24, self.handCount())));
-        int handY = height - 10 - handSize * 3 / 2;
-        int actionY = handY - 49;
+        int actionY = screen.renderer.controller.immersive() ? screen.renderer.top() + (int) (578 * screen.renderer.scale()) - 45 : height - 49;
         boolean opening = !table.opened() && table.dice().getFirst() > 0 && !table.diceHeld();
-        if (showWall || opening) wall(actionY, opening);
-        else seats(actionY);
+        if (showWall || opening) {
+            panel(8, 29, width - 16, actionY - 29);
+            wall(actionY, opening);
+        }
 
         if (view.vote() != 0) return;
         if (table.proposal() != null) {
@@ -116,54 +114,26 @@ final class FreePlayPanel extends Gui {
             return;
         }
         controls.clear();
-        hand(self, handY, handSize);
         choices(self, left, opening);
         if (view.freeCalculator() && selected.isEmpty())
             controls.add(Math.min(1, controls.size()), new Control(I18n.format("calculator.mchjong.open"), screen::openCalculator));
         buttons(actionY);
     }
 
-    private void seats(int bottom) {
-        var font = Minecraft.getMinecraft().fontRenderer;
-        int row = (bottom - 32) / table.seatCount();
-        int width = screen.width;
-        int size = Math.min(17, (row - 4) / 3);
-        for (int i = 0; i < table.seatCount(); i++) {
-            var seat = table.seats().get(i);
-            int y = 30 + i * row;
-            groove(12, y, width - 24, row - 2, i == table.viewerSeat(), false);
-            font.drawStringWithShadow(font.trimStringToWidth(screen.name(i), 68), 16, y + 3,
-                i == table.markers().dealer() ? GOLD : IVORY);
-            String count = I18n.format("free_play.mchjong.seat_tiles." + (seat.handCount() == 1 ? "one" : "other"),
-                seat.handCount());
-            font.drawStringWithShadow(font.trimStringToWidth(count, 83), 16, y + 14, IVORY);
-            if (i == table.markers().dealer()) tile(Tile.id(Tile.EAST, 0, false), 84, y + 1, 9);
-            int tiles = seat.handCount() + seat.flowers().size();
-            for (var meld : seat.melds()) tiles += meld.tiles().size();
-            int w = Math.min(size, (width - 118 - 3 * seat.melds().size()) / Math.max(1, tiles));
-            int x = 100;
-            for (int n = 0; n < seat.handCount(); n++) {
-                tile(seat.hand().isEmpty() ? Tile.HIDDEN : seat.hand().get(n).tile(), x, y + 1, w);
-                x += w;
-            }
-            for (var meld : seat.melds()) {
-                x += 3;
-                for (var t : meld.tiles()) {
-                    tile(t.tile(), x, y + 1, w);
-                    x += w;
-                }
-            }
-            for (var flower : seat.flowers()) {
-                tile(flower.tile(), x, y + 1, w);
-                x += w;
-            }
-            x = 100;
-            int halves = 0;
-            for (var discard : seat.river()) halves += discard.sideways() ? 3 : 2;
-            w = Math.min(size, 2 * (width - 115) / Math.max(1, halves));
-            int riverY = y + 1 + size * 3 / 2;
-            for (var discard : seat.river()) {
-                x += SeatTiles.tile(discard.tile(), x, riverY, w, discard.sideways(), discard.index() == table.lastDiscard());
+    boolean selected(int id) {
+        if (table == null || id < 0) return false;
+        for (var t : table.seats().get(table.viewerSeat()).hand())
+            if (t.tile() == id) return selected.contains(t.index()) || cursor == t.index();
+        return false;
+    }
+
+    void pick(int id) {
+        if (!active || showDrawers || showWall || table == null) return;
+        for (var t : table.seats().get(table.viewerSeat()).hand()) {
+            if (t.tile() == id) {
+                cursor = -1;
+                toggle(t.index());
+                return;
             }
         }
     }
@@ -193,7 +163,7 @@ final class FreePlayPanel extends Gui {
         }
     }
 
-    private List<FreePlayView.HandTile> ordered(FreePlayView.Seat seat) {
+    List<FreePlayView.HandTile> ordered(FreePlayView.Seat seat) {
         var hand = new ArrayList<>(seat.hand());
         if (sorted) hand.sort(Comparator.comparingInt((FreePlayView.HandTile t) ->
             Tile.isFlower(t.tile()) ? 34 + FlowerTile.of(t.tile()).ordinal() : Tile.kind(t.tile()))
@@ -222,7 +192,6 @@ final class FreePlayPanel extends Gui {
         if (indices.isEmpty()) return false;
         if (key == Keyboard.KEY_LEFT || key == Keyboard.KEY_RIGHT) {
             cursor = TableScreen.cycle(indices, cursor, key);
-            handPage = indices.indexOf(cursor) / 24;
         } else if (key == Keyboard.KEY_SPACE && indices.contains(cursor)) {
             toggle(cursor);
         } else if ((key == Keyboard.KEY_RETURN || key == Keyboard.KEY_NUMPADENTER)
@@ -230,27 +199,6 @@ final class FreePlayPanel extends Gui {
             send(new FreePlayAction(DISCARD, selected.getFirst(), 0));
         } else return false;
         return true;
-    }
-
-    private void hand(FreePlayView.Seat seat, int y, int size) {
-        var hand = ordered(seat);
-        int pages = Math.max(1, Math.ceilDiv(hand.size(), 24));
-        if (handPage >= pages) handPage = pages - 1;
-        int start = handPage * 24, end = Math.min(start + 24, hand.size());
-        int x = (screen.width - size * (end - start)) / 2;
-        for (int i = start; i < end; i++) {
-            var t = hand.get(i);
-            boolean picked = selected.contains(t.index());
-            boolean hover = screen.target(x, y - 4, size, size * 3 / 2 + 4, () -> {
-                cursor = -1;
-                toggle(t.index());
-            });
-            if (picked) drawRect(x, y - 5, x + size, y + size * 3 / 2 - 2, GOLD);
-            tile(t.tile(), x, y - (picked ? 4 : hover || cursor == t.index() ? 2 : 0), size);
-            if (cursor == t.index()) drawRect(x, y + size * 3 / 2, x + size - 1, y + size * 3 / 2 + 2, GOLD);
-            x += size;
-        }
-        if (pages > 1) controls.add(new Control((handPage + 1) + " / " + pages + " >", () -> handPage = (handPage + 1) % pages));
     }
 
     private void choices(FreePlayView.Seat self, int left, boolean opening) {
@@ -311,7 +259,10 @@ final class FreePlayPanel extends Gui {
         option(ACTION + "next_round_wind", NEXT_ROUND_WIND);
         if (table.markers().repeatCount() < 99) option(ACTION + "add_repeat", REPEAT_COUNT, 1);
         if (table.markers().repeatCount() > 0) option(ACTION + "remove_repeat", REPEAT_COUNT, -1);
-        controls.add(new Control(I18n.format("ui.mchjong.auto_sort") + (sorted ? " +" : " -"), () -> sorted = !sorted));
+        controls.add(new Control(I18n.format("ui.mchjong.auto_sort") + (sorted ? " +" : " -"), () -> {
+            sorted = !sorted;
+            screen.refreshBoard();
+        }));
     }
 
     private void buttons(int y) {

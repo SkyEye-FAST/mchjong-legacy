@@ -64,10 +64,28 @@ def unpack = tasks.register('unpackEngine', Sync) {
         include '*/common/src/main/resources/assets/mchjong/textures/gui/sprites/plaque.png'
         include '*/common/src/main/resources/assets/mchjong/textures/gui/sprites/material/*.png'
         include '*/common/src/main/resources/assets/mchjong/textures/gui/sprites/portrait/bot.png'
+        include '*/common/src/main/resources/assets/mchjong/textures/furniture/cloth_pattern.png'
         include '*/common/src/main/resources/assets/mchjong/textures/item/mahjong_calculator.png'
         include '*/common/src/main/resources/assets/mchjong/models/item/mahjong_calculator.json'
         eachFile { path = relativePath.segments.drop(4).join('/') }
         includeEmptyDirs = false
+    }
+    // Compile the main mod's client geometry in the Cleanroom project, separate from the engine jar.
+    from({ zipTree(archive.singleFile) }) {
+        for (name in ['SeatedCameraState', 'MeldLayout', 'ChineseMeldLayout', 'ChineseRiverLayout',
+                     'ChineseTableLayout', 'ChineseTableModel', 'ChineseTableScene', 'TiltedWallLayout',
+                     'RiichiTableScene', 'ImmersiveMotion', 'TableDeal']) {
+            include "*/common/src/main/java/top/skyeyefast/mchjong/client/${name}.java"
+        }
+        eachFile { path = "table/top/skyeyefast/mchjong/legacy/${name}" }
+        includeEmptyDirs = false
+        filteringCharset = 'UTF-8'
+        filter { String line ->
+            line.replace('top.skyeyefast.mchjong.client', 'top.skyeyefast.mchjong.legacy')
+                .replace('top.skyeyefast.mchjong.world.TableGeometry', 'top.skyeyefast.mchjong.legacy.TableGeometry')
+                .replace('net.minecraft.world.phys.Vec3', 'net.minecraft.util.math.Vec3')
+                .replaceAll(/\bVec3\b/, 'Vec3d').replace('.dot(', '.dotProduct(')
+        }
     }
     into layout.buildDirectory.dir('engine')
 }
