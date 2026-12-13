@@ -23,26 +23,27 @@ top and bottom and a chest between two bone blocks in the middle. Combine a
 bone and an ink sac to make three dice.
 
 Right-click the manual table to insert the box and at least two dice. Taiwanese
-mahjong requires three dice. Sneak and right-click an idle table with an empty
+and Hong Kong mahjong require three dice. Sneak and right-click an idle table with an empty
 hand to change the equipment. An automatic table comes fully equipped.
 
-Right-click the equipped table to join. The first player hosts the room and
-chooses Riichi mahjong, MCR, Sichuan mahjong, Taiwanese mahjong, Hong Kong
-mahjong or Zung Jung mahjong. The table supplies the tiles. Invite other players
-to join before using **Fill Empty Seats** to add computer players. The host
-can also add a bot to one empty seat, change a Riichi bot's difficulty,
-transfer the host role or remove a player. Once all seats are filled, the host
-selects **Assign Seats**. On a manual table, draw a wind when prompted.
-Every human player selects **Ready**. Follow the prompts to roll the dice,
-deal and draw on a manual table.
+Right-click an equipped table to join. The first player hosts the room.
+Scroll the list on the left to choose a variant. The table supplies the tiles.
 
-Before assigning seats, the host can click the current preset beside
-**Free Play** to change the rules for the selected variant. Riichi mahjong
-offers three-player and four-player rules and the red-five sets each preset
-allows. Leave the fourth seat empty to select three-player rules. The table
-also offers both Sichuan mahjong and Taiwanese mahjong presets, and Hong
-Kong mahjong with or without flower tiles. MCR and Zung Jung mahjong each
-use one fixed rule set.
+1. Open **Match Settings** and select **Match Rules**. Choose a preset and
+   adjust its options, then select **Apply Rules**. Escape discards your draft.
+   For three-player Riichi, leave the fourth seat empty and change the player
+   count before assigning seats. MCR and Zung Jung use fixed rules.
+2. Set the time per decision and the reserve per hand under **Time Control**.
+   Manual tables can also advance idle actions when time runs out. Riichi
+   hosts can change hand visibility and open hands.
+3. Open **Room Members**. Use **Invite Player** to send an invitation in chat.
+   Recipients can accept within six blocks of the table for one minute.
+   The host can transfer ownership, remove players, add a bot to a specific
+   seat or use **Fill Empty Seats**. Select a Riichi bot to change its difficulty.
+4. Once the table is full, select **Assign Seats and Continue** on an automatic
+   table or **Draw Winds and Continue** on a manual table. On a manual table,
+   each player picks a wind tile. After seat assignment, every human player
+   selects **Ready**. Follow the prompts to roll the dice, deal and draw.
 
 Your seat is at the bottom of the table. Hover over a discard to enlarge
 its row. Click a tile in your hand to discard it, or use the left and right arrows to select a legal
@@ -54,7 +55,7 @@ match pauses and eventually expires. Breaking the table removes the match.
 
 ## Play without a referee
 
-Select **Free Play** in the lobby, then click the equipment preset beside it.
+Select **Free Play** in the lobby, then open **Match Settings** to choose equipment.
 Choose a three-player or four-player preset before filling the seats. Every
 seat needs a human player. Agree on the rules and scoring with the other
 players. Free play does not enforce turns, calculate scores or record replays.
@@ -117,7 +118,8 @@ can review the archived hand in a replay.
 
 ## Review completed hands
 
-Close the table screen and enter `/mchjong replays` in chat. Search by player
+Select **Replays** in the lobby or enter `/mchjong replays` in chat outside a
+match. Returning from the replay list keeps your lobby seat. Search by player
 name or replay ID, filter by variant or match status and switch between newest
 and oldest first. Hover over a finished match to see ranks and scores. Select a match
 to see every player's tiles and scores. Press Space to play or pause, use the
@@ -133,6 +135,11 @@ The server saves completed hands under `data/mchjong/replays` in the world
 directory. Each participant can open their own 200 most recent matches.
 Hands still in play never appear in the archive.
 
+Open **Profile** in the lobby to review results, play style and scoring
+patterns by variant and player count. Choose all recorded matches or the
+last 100. The server stores summaries in `data/mchjong/statistics` and uses
+your existing replay archive to fill in missing records.
+
 ## Optional mods
 
 - JEI or Had Enough Items shows recipes and instructions for tables and equipment.
@@ -140,7 +147,7 @@ Hands still in play never appear in the archive.
 - The One Probe displays the variant and occupied seat count, and indicates
   when an idle manual table needs equipment.
 - With Touhou Little Maid, have a maid you own sit within four blocks of the
-  table. Select **Invite Maid** in the lobby before assigning seats. The
+  table. Open **Invite Player** and select **Invite Maid** before assigning seats. The
   nearest eligible maid takes an empty seat. Choose the variant first because
   switching variants releases companion seats.
 
@@ -155,6 +162,6 @@ uses development names. Run `./gradlew runClient` for a development client or
 `./gradlew runClient -PwithHei` to include Had Enough Items.
 
 The `rules` project downloads the pinned MChjong source archive and compiles
-the Minecraft-independent engine and replay store. To update them, set `engine_revision`
+the Minecraft-independent engine, replay store and statistics code. To update them, set `engine_revision`
 to a public commit, update `engine_sha256` to the SHA-256 of its GitHub
 source ZIP, and check the dependency versions against that revision.

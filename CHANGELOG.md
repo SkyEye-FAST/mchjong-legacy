@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Reworked the lobby to follow MChjong's variant list, room members, match
+  settings and separate steps for assigning seats, drawing winds and getting ready.
+- Added editable rules for Riichi, Sichuan, Taiwanese and Hong Kong mahjong.
+  In-game calculations now use the room's custom rules.
+- Added time control, manual action timeouts, Riichi hand visibility and open hands.
+- Added player invitations, private replay browsing and personal match statistics
+  to the lobby. Clients and servers need the same build for the new packets.
+
 - Arranged scored tables around the viewer, with each hand and discard pool
   facing its owner, a central turn indicator and a close-up of the active tile.
   Hover over a discard to enlarge its row.
