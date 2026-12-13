@@ -1,3 +1,10 @@
+# Tile-face artwork
+
+The Kansai, Hong Kong, Sichuan and Taiwan designs come from the pinned MChjong
+archive. Its [artwork notice](https://github.com/SkyEye-FAST/mchjong/blob/cfb3dd38c6e35f7c2af4c1621709625f7c6faf9c/presets/tile_faces/NOTICE.md)
+is included in the JAR at `META-INF/licenses/tile-face-presets-NOTICE.md`.
+The original Kanto engravings in `textures/tiles` are by MChjong.
+
 # Rule references
 
 The Mahjong Soul ancient-yaku example uses the award names, values and conditions

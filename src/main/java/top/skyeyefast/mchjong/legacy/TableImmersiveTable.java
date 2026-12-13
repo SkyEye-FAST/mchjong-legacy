@@ -47,7 +47,7 @@ final class TableImmersiveTable {
         ratio = dimensions.ratio();
         tileWidth = dimensions.width() * WORLD_SCALE;
         riverStart = riverStart(tileWidth);
-        mesh = new ImmersiveTable(dimensions);
+        mesh = new ImmersiveTable(dimensions, TileFaces.of(view.seats().getFirst().variant()));
         viewer = view.viewerSeat();
         players = view.players();
     }

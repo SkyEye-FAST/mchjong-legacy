@@ -16,7 +16,14 @@ import org.lwjgl.opengl.GL11;
 final class ImmersiveTable {
     private final TileDimensions dimensions;
     private final double ratio;
-    ImmersiveTable(TileDimensions dimensions) { this.dimensions = dimensions; ratio = dimensions.ratio(); }
+    private final TileFaces faceset;
+
+    ImmersiveTable(TileDimensions dimensions, TileFaces faceset) {
+        this.dimensions = dimensions;
+        this.faceset = faceset;
+        ratio = dimensions.ratio();
+    }
+
     double thickness(double width) { return width * dimensions.depth() / dimensions.width(); }
     static final int BONE_COLOR = 0xffe7dfca;
     private static final int backColor = BONE_COLOR, bodyColor = BONE_COLOR;
@@ -52,48 +59,6 @@ final class ImmersiveTable {
 
     void paint() {
         paint(v -> TableProjection.project(v.x(), v.z(), v.h()), Face::depth, true);
-    }
-
-    void place(ChineseTableScene.Piece piece, double lift, boolean highlight) {
-        int first = size();
-        double width = dimensions.width() * 320;
-        if (highlight) {
-            double half = width / 2 + 2, depth = piece.flat() ? half * ratio : thickness(width) / 2 + 2;
-            flat(0, -half, -depth, half, depth, .2, MahjongUi.GOLD);
-        }
-        if (piece.flat()) tile(piece.tile(), 0, 0, 0, width, piece.back(), false, false, 0);
-        else standing(piece.tile(), 0, 0, 0, width);
-        double angle = Math.toRadians(piece.yaw()), c = Math.cos(angle), s = Math.sin(angle);
-        var p = piece.position();
-        double base = (p.y - TableGeometry.FELT_Y + lift) * 320
-            - (piece.flat() ? thickness(width) : width * ratio) / 2;
-        // The physical mesh has a narrow bevel. Preserve a seam even between adjacent opaque tiles.
-        transformFrom(first, v -> new Vertex(p.x * 320 + .965 * c * v.x() + .98 * s * v.z(),
-            p.z * 320 + .98 * c * v.z() - .965 * s * v.x(), base + v.h()));
-    }
-
-    void deal(top.skyeyefast.mchjong.engine.RiichiView view, ChineseTableScene.Piece target,
-              double fraction, long started, long now) {
-        int players = view.rules().players(), offset = Math.floorMod(target.seat() - view.dealer(), players);
-        int index = target.index();
-        int slot = index < 12 ? index / 4 * players * 4 + offset * 4 + index % 4
-            : index == 12 ? 12 * players + offset : 13 * players;
-        var source = RiichiTableScene.wallPiece(view, slot, true);
-        double progress = ImmersiveMotion.smooth(fraction);
-        var from = source.position();
-        var center = from.add(target.position().subtract(from).scale(progress)).add(0,
-            fraction == 0 ? WallLift.offset(started, now) : Math.sin(Math.PI * fraction) * .16, 0);
-        double yaw = Math.toRadians(source.yaw() + Math.IEEEremainder(target.yaw() - source.yaw(), 360) * progress);
-        double pitch = Math.toRadians(90 + (target.pitch() - 90) * progress);
-        double cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
-        int first = size();
-        standing(fraction < .45 ? -1 : target.tile(), 0, 0, 0, dimensions.width() * 320);
-        transformFrom(first, v -> {
-            double h = v.h() - dimensions.height() * 160;
-            double z = v.z() * cp + h * sp;
-            return new Vertex(center.x * 320 + v.x() * cy + z * sy, center.z * 320 + z * cy - v.x() * sy,
-                (center.y - TableGeometry.FELT_Y) * 320 + h * cp - v.z() * sp);
-        });
     }
 
     void paint(Function<Vertex, TableProjection.Point> projection, ToDoubleFunction<Face> depth, boolean useDepth) {
@@ -252,8 +217,8 @@ final class ImmersiveTable {
             faces.add(new Face(vertices, BACK, 0, 0, 1, 1, 0xffffffff, false));
             return;
         }
-        float crop = Math.max(0, (1 - aspect / 1.5f) / 2);
-        faces.add(new Face(vertices, TableScreen.face(tile), 0, crop, 1, 1 - crop,
+        var crop = TileFaces.crop(aspect);
+        faces.add(new Face(vertices, faceset.texture(tile), crop.u(), crop.v(), 1 - crop.u(), 1 - crop.v(),
             dim ? 0xffa5afa9 : 0xffffffff, false));
     }
     private static Vertex[] rectangle(int side, double x0, double z0, double x1, double z1, double h) {

@@ -19,11 +19,13 @@ public final class TableRenderer {
     private final TableScreen screen;
     private final TableHud hud;
     final TableViewController controller;
+    private final TableDice dice = new TableDice();
     private TableBoard board;
     private TableView view;
     private TableImmersiveTable immersive;
     private TableHand hand;
-    private ImmersiveTable world;
+    private TileMesh world;
+    private ImmersiveTable indicator;
     private int hovered = Tile.ABSENT;
     private IntPredicate selected = id -> false;
     private boolean console;
@@ -63,6 +65,12 @@ public final class TableRenderer {
         board = new TableBoard(next, ordered, console);
         controller.seat(next.viewer());
         var state = board.state;
+        dice.update(next, state);
+        if (console) {
+            var variant = state.seats().getFirst().variant();
+            indicator = new ImmersiveTable(TileDimensions.of(variant), TileFaces.of(variant));
+            TableIndicator.render(indicator, state);
+        }
         if (next.dealWaitTicks() == 0) deal = null;
         else if (deal == null) deal = new WallLift(state, Minecraft.getSystemTime(), next.dealTicks(), next.dealWaitTicks());
         if (previous != null && controller.immersive()) {
@@ -116,8 +124,8 @@ public final class TableRenderer {
     private void buildWorld() {
         var state = board.state;
         long now = Minecraft.getSystemTime();
-        world = new ImmersiveTable(TileDimensions.of(state.seats().getFirst().variant()));
-        if (console) TableIndicator.render(world, state);
+        var variant = state.seats().getFirst().variant();
+        world = new TileMesh(TileDimensions.of(variant), TileFaces.of(variant));
         for (var piece : board.pieces) {
             if (piece.area() == ChineseTableScene.Area.RIVER && !controller.settings.showRiver) continue;
             boolean own = piece.area() == ChineseTableScene.Area.HAND && piece.seat() == view.viewer();
@@ -142,10 +150,12 @@ public final class TableRenderer {
         GlStateManager.translate(pos.getX() + .5 - eye.lastTickPosX - (eye.posX - eye.lastTickPosX) * partial,
             pos.getY() + TableGeometry.FELT_Y + .001 - eye.lastTickPosY - (eye.posY - eye.lastTickPosY) * partial,
             pos.getZ() + .5 - eye.lastTickPosZ - (eye.posZ - eye.lastTickPosZ) * partial);
-        GlStateManager.scale(1.0 / 320, 1.0 / 320, 1.0 / 320);
-        world.draw(null, true);
+        world.draw();
+        dice.render(console, board.state.dealer());
         if (deal != null) world = null;
         if (console) {
+            GlStateManager.scale(1.0 / 320, 1.0 / 320, 1.0 / 320);
+            indicator.draw(null, true);
             for (int i = 0; i < board.state.players(); i++) {
                 GlStateManager.pushMatrix();
                 GlStateManager.rotate(90 * i, 0, 1, 0);

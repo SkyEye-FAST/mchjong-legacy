@@ -22,6 +22,7 @@ final class TableHand {
     private final boolean perspective;
     private final boolean chinesePublicArea;
     private final TileDimensions tileDimensions;
+    private final TileFaces faceset;
 
     TableHand(TableBoardState board, int height) {
         var player = board.seats().get(board.viewerSeat());
@@ -36,6 +37,7 @@ final class TableHand {
         this.owner = board.viewerSeat();
         this.concealedHandSize = concealedHandSize;
         this.tileDimensions = tileDimensions;
+        faceset = TileFaces.of(player.variant());
         this.melds = List.copyOf(melds);
         this.bonusTiles = bonusTiles;
         this.perspective = true;
@@ -171,7 +173,7 @@ final class TableHand {
             Gui.drawRect(x, y, x + tileWidth - 1, y + tileHeight + depth, 0xffb5a789);
             Gui.drawRect(x, y, x + tileWidth - 1, y + depth / 2, ImmersiveTable.BONE_COLOR);
             Gui.drawRect(x + 1, y + depth, x + tileWidth - 2, y + depth + tileHeight - 1, 0xfff4f0e5);
-            if (tile >= 0) TableScreen.artwork(tile, x + 1, y + depth, tileWidth - 3, tileHeight - 1);
+            if (tile >= 0) faceset.draw(tile, x + 1, y + depth, tileWidth - 3, tileHeight - 1);
         }
     }
 
@@ -181,7 +183,7 @@ final class TableHand {
 
     private void renderPublicTiles() {
         if (melds.isEmpty() && bonusTiles.isEmpty()) return;
-        var mesh = new ImmersiveTable(dimensions());
+        var mesh = new ImmersiveTable(dimensions(), faceset);
         int x = chinesePublicArea ? rowLeft : rowLeft + rowSpan;
         double z = -tileWidth * (double) dimensions().ratio() / 2;
         for (var meld : melds) {
