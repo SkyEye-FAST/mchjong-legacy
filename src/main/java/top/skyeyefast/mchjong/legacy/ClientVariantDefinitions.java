@@ -2,6 +2,7 @@ package top.skyeyefast.mchjong.legacy;
 
 import top.skyeyefast.mchjong.engine.MahjongVariant;
 import top.skyeyefast.mchjong.engine.Meld;
+import top.skyeyefast.mchjong.engine.Tile;
 
 record ClientVariantDefinitions(MahjongVariant variant) {
     static ClientVariantDefinitions get(MahjongVariant variant) { return new ClientVariantDefinitions(variant); }
@@ -12,8 +13,10 @@ record ClientVariantDefinitions(MahjongVariant variant) {
             : variant == MahjongVariant.TAIWAN ? TileDimensions.TAIWAN : TileDimensions.LARGE;
     }
     MeldLayout meldLayout(Meld meld, int owner, boolean reveal) {
-        return variant == MahjongVariant.RIICHI || variant == MahjongVariant.SICHUAN
-            ? MeldLayout.nativeMeld(meld, owner, tileDimensions(), reveal)
-            : MeldLayout.chinese(meld, owner, reveal, tileDimensions());
+        if (variant == MahjongVariant.RIICHI) return MeldLayout.of(meld, owner);
+        if (variant == MahjongVariant.SICHUAN) return MeldLayout.nativeMeld(meld, owner, tileDimensions(), reveal);
+        if (variant.key().equals("hong_kong")) reveal = true;
+        if (variant == MahjongVariant.TAIWAN) reveal = !meld.tiles().contains(Tile.HIDDEN);
+        return MeldLayout.chinese(meld, owner, reveal, tileDimensions());
     }
 }

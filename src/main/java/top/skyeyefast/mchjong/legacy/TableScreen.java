@@ -555,7 +555,10 @@ public final class TableScreen extends GuiContainer {
 
     @Override protected void mouseReleased(int x, int y, int button) {
         if (button == 0) draggingSlider = 0;
-        if (button == 1) renderer.controller.release();
+        if (button == 1 && renderer.controller.releaseDrag()) {
+            selectedTile = Tile.ABSENT;
+            renderer.invalidate();
+        }
         super.mouseReleased(x, y, button);
     }
 

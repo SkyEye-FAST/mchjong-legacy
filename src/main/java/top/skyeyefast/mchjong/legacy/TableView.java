@@ -11,7 +11,8 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
                  List<Member> members, List<Option> controls, boolean invite, long vote, boolean finished, boolean settlement,
                  boolean standings, Game scored, RiichiView riichi, List<LiveHand> riichiCalculations,
                  String profile, FreePlayView freePlay, boolean paused,
-                 PaymentDrawers.View drawers, boolean allowHints, boolean hints, boolean freeCalculator) {
+                 PaymentDrawers.View drawers, boolean allowHints, boolean hints, boolean freeCalculator,
+                 int dealTicks, int dealWaitTicks) {
     record Lobby(RoomSeating.Stage stage, boolean manual, TimeControl clock, boolean manualTimeout,
                  PlayerHandVisibility visibility, boolean openHands, MatchRules rules) {}
     record Member(String name, boolean bot, boolean ready, PlayerPresence presence, int wind, String difficulty, boolean maid) {
@@ -71,7 +72,8 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
                 : canImport && room.convenienceHints() ? LiveHand.current(CalculatorImports.fromHand(live)) : List.of(),
             free == null ? null : free.profile().id(), table,
             room.paused(), drawers, room.allowConvenienceHints(), room.convenienceHints(),
-            canImport && table != null && table.proposal() == null && table.dealWaitTicks() == 0);
+            canImport && table != null && table.proposal() == null && table.dealWaitTicks() == 0,
+            session.dealTicks(), session.dealWaitTicks());
     }
 
     static Seat seat(RiichiView.Seat p) {

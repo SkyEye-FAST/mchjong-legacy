@@ -1,0 +1,44 @@
+package top.skyeyefast.mchjong.legacy;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import org.junit.jupiter.api.Test;
+
+final class TableSceneTest {
+    @Test void seatedEyeFollowsPhysicalSideAndResets() {
+        var camera = new SeatedCameraState(2, 2.10);
+        for (int i = 0; i < 4; i++) {
+            var eye = camera.eye(i);
+            assertEquals(2 * Math.sin(i * Math.PI / 2), eye.x, 1e-6);
+            assertEquals(2 * Math.cos(i * Math.PI / 2), eye.z, 1e-6);
+            assertEquals(2.10, eye.y);
+            assertEquals(180 - 90 * i, camera.yaw(i));
+        }
+        camera.look(380, 180);
+        camera.scroll(100);
+        camera.raise(-100);
+        camera.pan(1, 1);
+        assertEquals(85, camera.pitch());
+        assertEquals(200, camera.yaw(0));
+        assertEquals(1.6, camera.distance());
+        assertEquals(.55, camera.eye(0).x);
+        assertEquals(1.35, camera.eye(0).y);
+        camera.reset(2, 2.10);
+        assertEquals(0, camera.eye(0).x);
+        assertEquals(2, camera.eye(0).z);
+        assertEquals(Math.toDegrees(Math.atan2(2.10 - 15.0 / 16, 1.8)), camera.pitch(), 1e-5);
+    }
+
+    @Test void immersiveProjectionKeepsViewerAtNearRail() {
+        var center = TableProjection.project(0, 0, 0);
+        assertEquals(640, center.x());
+        assertEquals(318, center.y());
+        var near = TableProjection.seat(0, 0, 425, 0);
+        var far = TableProjection.seat(2, 0, 425, 0);
+        assertTrue(near.y() - center.y() > center.y() - far.y());
+        assertTrue(TableProjection.seat(1, 0, 510, 0).x() > center.x());
+        assertTrue(TableProjection.seat(3, 0, 510, 0).x() < center.x());
+        assertEquals(3, TableBoard.side(0, 1, 3));
+        assertEquals(2, TableBoard.side(0, 2, 4));
+    }
+}

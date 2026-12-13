@@ -155,13 +155,18 @@ final class TableHand {
         return Tile.ABSENT;
     }
 
-    void draw(java.util.function.IntPredicate selected, int hovered) {
+    void draw(java.util.function.IntPredicate selected, int hovered, TableDeal deal, long now) {
         renderPublicTiles();
         GlStateManager.disableDepth();
         int depth = standingDepth(tileWidth);
         for (int i = 0; i < tiles.size(); i++) {
             int tile = tiles.get(i);
             int x = x(i), y = y(i, tile, selected, hovered);
+            if (deal != null) {
+                double fraction = deal.dealProgress(owner, i, now);
+                if (fraction <= 0) continue;
+                y += (int) Math.round((800 - y) * (1 - ImmersiveMotion.smooth(fraction)));
+            }
             if (selected.test(tile)) Gui.drawRect(x - 2, y - 3, x + tileWidth + 1, y + tileHeight + depth + 2, MahjongUi.GOLD);
             Gui.drawRect(x, y, x + tileWidth - 1, y + tileHeight + depth, 0xffb5a789);
             Gui.drawRect(x, y, x + tileWidth - 1, y + depth / 2, 0xffd89a37);

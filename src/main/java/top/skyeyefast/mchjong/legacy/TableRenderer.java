@@ -33,6 +33,7 @@ public final class TableRenderer {
     private int sourceWidth;
     private double opponentX;
     private boolean sideways;
+    private WallLift deal;
 
     TableRenderer(TableScreen screen, BlockPos pos) {
         this.screen = screen;
@@ -48,6 +49,8 @@ public final class TableRenderer {
         if (next.lobby() != null || next.settlement() || next.viewer() < 0) {
             board = null;
             hand = null;
+            deal = null;
+            flying = Tile.ABSENT;
             controller.seat(-1);
             return;
         }
@@ -56,6 +59,8 @@ public final class TableRenderer {
         board = new TableBoard(next, ordered, console);
         controller.seat(next.viewer());
         var state = board.state;
+        if (next.dealWaitTicks() == 0) deal = null;
+        else if (deal == null) deal = new WallLift(state, Minecraft.getSystemTime(), next.dealTicks(), next.dealWaitTicks());
         if (previous != null && controller.immersive()) {
             for (int i = 0; i < state.players(); i++) {
                 var player = state.seats().get(i);
@@ -106,22 +111,25 @@ public final class TableRenderer {
 
     private void buildWorld() {
         var state = board.state;
+        long now = Minecraft.getSystemTime();
         world = new ImmersiveTable(TileDimensions.of(state.seats().getFirst().variant()));
         world.box(0, 0, 0, 920, 920, -80, 0, 0xff67452d, 0xff906341);
         world.flat(0, -420, -420, 420, 420, .25, 0xff20584f);
         world.cloth(0, -420, -420, 420, 420, .3);
-        if (console) {
-            world.box(0, 0, 0, 170, 170, 0, 12.48, 0xff101d23, 0xff52666b);
-            world.flat(0, -77, -77, 77, 77, 12.6, 0xff101f29);
-            if (state.turn() >= 0) world.flat(state.turn(), -57, 81, 57, 85, 13, MahjongUi.GOLD);
-        }
+        if (console) TableIndicator.render(world, state);
         for (var piece : board.pieces) {
             if (piece.area() == ChineseTableScene.Area.RIVER && !controller.settings.showRiver) continue;
             boolean own = piece.area() == ChineseTableScene.Area.HAND && piece.seat() == view.viewer();
             boolean focus = piece.area() == ChineseTableScene.Area.RIVER && state.focus() != null
                 && piece.tile() == state.focus().tile();
             boolean picked = own && selected.test(piece.tile());
-            world.place(piece, picked ? .035 : own && piece.tile() == hovered ? .017 : 0, picked || focus);
+            if (deal != null && deal.dealing(now) && piece.area() == ChineseTableScene.Area.WALL) {
+                world.place(piece, WallLift.offset(deal.started + WallLift.delay(piece.index()), now), false);
+            } else if (deal != null && deal.dealing(now) && piece.area() == ChineseTableScene.Area.HAND) {
+                double fraction = deal.dealProgress(piece.seat(), piece.index(), now);
+                if (view.riichi() != null && fraction < 1) world.deal(view.riichi(), piece, fraction, deal.started, now);
+                else if (fraction > 0) world.place(piece, Math.sin(Math.PI * fraction) * .16, false);
+            } else world.place(piece, picked ? .035 : own && piece.tile() == hovered ? .017 : 0, picked || focus);
         }
     }
 
@@ -135,19 +143,16 @@ public final class TableRenderer {
             pos.getZ() + .5 - eye.lastTickPosZ - (eye.posZ - eye.lastTickPosZ) * partial);
         GlStateManager.scale(1.0 / 320, 1.0 / 320, 1.0 / 320);
         world.draw(null, true);
+        if (deal != null) world = null;
         if (console) {
             for (int i = 0; i < board.state.players(); i++) {
                 GlStateManager.pushMatrix();
                 GlStateManager.rotate(90 * i, 0, 1, 0);
-                GlStateManager.translate(0, 13, 53);
+                GlStateManager.translate(-38, 14, 65);
                 GlStateManager.rotate(90, 1, 0, 0);
-                drawText(Long.toString(board.state.seats().get(i).points()), 0, 0, 1.75f);
+                drawText(TableHud.wind(Math.floorMod(i - board.state.dealer(), board.state.players())), 0, 0, 1.75f);
                 GlStateManager.popMatrix();
             }
-            GlStateManager.translate(0, 13, 0);
-            GlStateManager.rotate(90 * view.viewer(), 0, 1, 0);
-            GlStateManager.rotate(90, 1, 0, 0);
-            drawText(Integer.toString(board.state.remaining()), 0, 0, 3);
         }
         GlStateManager.popMatrix();
     }
@@ -188,19 +193,22 @@ public final class TableRenderer {
         long now = Minecraft.getSystemTime();
         double progress = (now - flightStart) / (double) ImmersiveMotion.duration(false);
         if (progress >= 1) flying = Tile.ABSENT;
-        immersive.render(board.state, flying, null, now, hand != null, controller.settings.showRiver);
+        immersive.render(board.state, flying, deal, now, hand != null, controller.settings.showRiver);
         GlStateManager.disableDepth();
-        drawText(Integer.toString(board.state.remaining()), 640, 313, 2.4f);
+        drawText(TableHud.round(board.state), 640, 305, 2.35f);
+        drawText(net.minecraft.client.resources.I18n.format("ui.mchjong.remaining.short", board.state.remaining()), 640, 320, 2.35f);
         for (int i = 0; !controller.settings.faceViewer && i < board.state.players(); i++) {
             int side = TableBoard.side(i, view.viewer(), board.state.players());
-            var point = TableProjection.seat(side, 0, 52, 9);
+            var point = TableProjection.seat(side, 0, 58, 8.5);
             GlStateManager.pushMatrix();
             GlStateManager.translate(point.x(), point.y(), 0);
             GlStateManager.rotate(-90 * side, 0, 0, 1);
-            drawText(Long.toString(board.state.seats().get(i).points()), 0, 0, 1.7f);
+            String score = TableHud.wind(Math.floorMod(i - board.state.dealer(), board.state.players()))
+                + " " + board.state.seats().get(i).points();
+            drawText(score, 0, 0, Math.min(1.72f, 82f / Minecraft.getMinecraft().fontRenderer.getStringWidth(score)));
             GlStateManager.popMatrix();
         }
-        if (hand != null) hand.draw(selection, hovered);
+        if (hand != null) hand.draw(selection, hovered, deal, now);
         if (flying >= 0 && controller.settings.showRiver) immersive.discard(flying, source, sourceWidth, opponentX, false, sideways, progress);
         GlStateManager.popMatrix();
         GlStateManager.clear(GL11.GL_DEPTH_BUFFER_BIT);

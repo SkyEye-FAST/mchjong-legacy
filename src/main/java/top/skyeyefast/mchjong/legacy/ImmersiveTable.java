@@ -64,8 +64,33 @@ final class ImmersiveTable {
         var p = piece.position();
         double base = (p.y - TableGeometry.FELT_Y + lift) * 320
             - (piece.flat() ? thickness(width) : width * ratio) / 2;
-        transformFrom(first, v -> new Vertex(p.x * 320 + c * v.x() + s * v.z(),
-            p.z * 320 + c * v.z() - s * v.x(), base + v.h()));
+        // The physical mesh has a narrow bevel. Preserve a seam even between adjacent opaque tiles.
+        transformFrom(first, v -> new Vertex(p.x * 320 + .965 * c * v.x() + .98 * s * v.z(),
+            p.z * 320 + .98 * c * v.z() - .965 * s * v.x(), base + v.h()));
+    }
+
+    void deal(top.skyeyefast.mchjong.engine.RiichiView view, ChineseTableScene.Piece target,
+              double fraction, long started, long now) {
+        int players = view.rules().players(), offset = Math.floorMod(target.seat() - view.dealer(), players);
+        int index = target.index();
+        int slot = index < 12 ? index / 4 * players * 4 + offset * 4 + index % 4
+            : index == 12 ? 12 * players + offset : 13 * players;
+        var source = RiichiTableScene.wallPiece(view, slot, true);
+        double progress = ImmersiveMotion.smooth(fraction);
+        var from = source.position();
+        var center = from.add(target.position().subtract(from).scale(progress)).add(0,
+            fraction == 0 ? WallLift.offset(started, now) : Math.sin(Math.PI * fraction) * .16, 0);
+        double yaw = Math.toRadians(source.yaw() + Math.IEEEremainder(target.yaw() - source.yaw(), 360) * progress);
+        double pitch = Math.toRadians(90 + (target.pitch() - 90) * progress);
+        double cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+        int first = size();
+        standing(fraction < .45 ? -1 : target.tile(), 0, 0, 0, dimensions.width() * 320);
+        transformFrom(first, v -> {
+            double h = v.h() - dimensions.height() * 160;
+            double z = v.z() * cp + h * sp;
+            return new Vertex(center.x * 320 + v.x() * cy + z * sy, center.z * 320 + z * cy - v.x() * sy,
+                (center.y - TableGeometry.FELT_Y) * 320 + h * cp - v.z() * sp);
+        });
     }
 
     void paint(Function<Vertex, TableProjection.Point> projection, ToDoubleFunction<Face> depth, boolean useDepth) {
@@ -79,6 +104,7 @@ final class ImmersiveTable {
         GlStateManager.disableLighting();
         GlStateManager.disableCull();
         GlStateManager.enableBlend();
+        GlStateManager.alphaFunc(GL11.GL_GREATER, .001f);
         GlStateManager.blendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
         GlStateManager.color(1, 1, 1, 1);
         GlStateManager.depthMask(true);
@@ -115,6 +141,7 @@ final class ImmersiveTable {
         if (drawing) tess.draw();
         GlStateManager.enableTexture2D();
         GlStateManager.enableCull();
+        GlStateManager.alphaFunc(GL11.GL_GREATER, .1f);
         GlStateManager.disableBlend();
         GlStateManager.color(1, 1, 1, 1);
     }

@@ -79,7 +79,7 @@ final class TableViewController {
     }
 
     void press(int x, int y) {
-        dragging = active();
+        dragging = active() || immersive;
         lastX = x;
         lastY = y;
         dragDistance = 0;
@@ -87,14 +87,20 @@ final class TableViewController {
 
     void release() { dragging = false; }
 
+    boolean releaseDrag() {
+        boolean click = dragging && dragDistance < 4;
+        release();
+        return click;
+    }
+
     void drag(int x, int y, boolean shift) {
-        if (!dragging || !active()) return;
+        if (!dragging) return;
         int dx = x - lastX, dy = y - lastY;
         lastX = x;
         lastY = y;
         int before = dragDistance;
         dragDistance += Math.abs(dx) + Math.abs(dy);
-        if (dragDistance <= 4) return;
+        if (dragDistance <= 4 || !active()) return;
         double fraction = before >= 4 ? 1 : (dragDistance - 4.0) / (dragDistance - before);
         if (shift) camera.pan(-dx * fraction * .004, -dy * fraction * .004);
         else camera.look(dx * fraction * .35, dy * fraction * .35);

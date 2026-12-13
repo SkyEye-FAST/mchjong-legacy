@@ -24,6 +24,36 @@ final class LobbyTest {
     @Test void automaticSeating() { opening(false); }
     @Test void manualWindDraw() { opening(true); }
 
+    @Test void liveSceneUsesOnlyRecipientTiles() {
+        for (var variant : MahjongVariant.values()) {
+            if (!VariantDefinitions.keepsRecords(variant)) continue;
+            var s = room(variant, false);
+            act(s, "fill_bots");
+            act(s, "begin_seating");
+            s.synchronizeSeats(Map.of(HOST, s.seatOf(HOST)));
+            act(s, "ready");
+            for (int i = 0; i < 200; i++) {
+                s.tick();
+                if (!s.lobby() && !TableView.of(s, HOST, null, false).game().seats().get(s.seatOf(HOST)).hand().isEmpty()) break;
+            }
+            var view = snapshot(s);
+            var board = new TableBoard(view, List.of(), true);
+            long wall = board.pieces.stream().filter(p -> p.area() == ChineseTableScene.Area.WALL).count();
+            require(wall > 0 && wall == view.game().wall().stream().filter(t -> t != Tile.ABSENT).count(), "wall " + variant);
+            var hand = new TableHand(board.state, 740);
+            var own = board.state.seats().get(view.viewer()).hand();
+            require(!own.isEmpty(), "deal " + variant);
+            for (int id : own) {
+                var point = hand.point(id);
+                require(hand.pick(point.x(), point.y(), Tile.ABSENT) == id, "immersive pick " + variant);
+            }
+            for (var piece : board.pieces) {
+                if (piece.area() == ChineseTableScene.Area.HAND && piece.seat() != view.viewer())
+                    require(piece.tile() == Tile.HIDDEN, "hidden opponent " + variant);
+            }
+        }
+    }
+
     @Test void profileIncludesPrivateHistoryOnce(@TempDir Path root) throws IOException {
         var s = room(MahjongVariant.MCR, false);
         act(s, "fill_bots");

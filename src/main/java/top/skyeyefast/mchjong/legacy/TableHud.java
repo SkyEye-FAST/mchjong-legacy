@@ -20,7 +20,12 @@ final class TableHud extends Gui {
 
     TableHud(TableScreen screen) { this.screen = screen; }
 
-    private static String wind(int index) { return I18n.format("wind.mchjong." + WINDS[index]); }
+    static String wind(int index) { return I18n.format("wind.mchjong." + WINDS[index]); }
+
+    static String round(TableBoardState state) {
+        return I18n.format("ui.mchjong.round.short", wind(Math.clamp(state.round() / state.players(), 0, 3)),
+            Math.floorMod(state.round(), state.players()) + 1);
+    }
 
     private static void stick(int x, int y, boolean riichi, int width) {
         String name = riichi ? "riichi" : "honba";
@@ -40,8 +45,7 @@ final class TableHud extends Gui {
     }
 
     private void seatedHeader(TableBoardState state, int available, List<Integer> indicators) {
-        String title = I18n.format("ui.mchjong.round.short", wind(Math.clamp(state.round() / state.players(), 0, 3)),
-            Math.floorMod(state.round(), state.players()) + 1);
+        String title = round(state);
         String remaining = I18n.format("ui.mchjong.remaining.short", state.remaining());
         int label = Math.max(font.getStringWidth(title), font.getStringWidth(remaining));
         boolean sticks = state.honba() >= 0;
