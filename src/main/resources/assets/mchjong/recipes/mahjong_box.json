@@ -6,5 +6,5 @@
     "B": { "item": "minecraft:bone_block" },
     "C": { "item": "minecraft:chest" }
   },
-  "result": { "item": "mchjong:mahjong_box" }
+  "result": { "item": "mchjong:mahjong_box", "nbt": { "MchjongCase": 1 } }
 }

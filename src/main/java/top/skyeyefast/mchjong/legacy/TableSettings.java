@@ -1,9 +1,25 @@
 package top.skyeyefast.mchjong.legacy;
 
+import java.util.EnumSet;
+import java.util.Locale;
 import net.minecraftforge.common.config.Configuration;
 import net.minecraftforge.fml.common.Loader;
 
 final class TableSettings {
+    enum Information {
+        ROUND, REMAINING, DEPOSITS, DORA, TURN, NAMES, WINDS, POINTS, RANKS, STATUS, MELDS;
+
+        String key() { return name().toLowerCase(Locale.ROOT); }
+    }
+
+    final EnumSet<Information> hidden = EnumSet.noneOf(Information.class);
+    boolean doubleClick, notation;
+    boolean actionTiles = true, highlightTiles = true, animations = true, autoSeat = true;
+
+    boolean show(Information key) {
+        return key == Information.REMAINING && !showRiver || !hidden.contains(key);
+    }
+
     public static final double MIN_CAMERA_DISTANCE = 1.6;
     public static final double MAX_CAMERA_DISTANCE = 2.8;
     public static final double MIN_CAMERA_HEIGHT = 1.35;
@@ -12,22 +28,61 @@ final class TableSettings {
     public double cameraDistance = TableGeometry.STOOL_DISTANCE;
     public double cameraHeight = 2.10;
     boolean showRiver = true, faceViewer;
+    double effectsVolume = .7, voiceVolume = .8;
+    boolean countdownSounds = true, voices = true;
+    String voicePreset = VoicePresets.DEFAULT;
+    String facePreset = VoicePresets.DEFAULT, backPreset = VoicePresets.DEFAULT, stickPreset = VoicePresets.DEFAULT;
 
     private final Configuration config = new Configuration(new java.io.File(Loader.instance().getConfigDir(), "mchjong/client.cfg"));
 
     TableSettings() {
         config.load();
+        for (var info : Information.values()) if (!config.get("information", info.key(), true).getBoolean()) hidden.add(info);
+        doubleClick = config.get("controls", "discardMode", "SINGLE_CLICK").getString().equals("DOUBLE_CLICK");
+        notation = config.get("controls", "tileLabels", "NAME").getString().equals("MPSZ");
+        actionTiles = config.get("controls", "actionTiles", true).getBoolean();
+        highlightTiles = config.get("controls", "highlightTiles", true).getBoolean();
+        animations = config.get("controls", "animations", true).getBoolean();
+        autoSeat = config.get("controls", "autoSeat", true).getBoolean();
         cameraDistance = Math.clamp(config.get("view", "cameraDistance", 2.0).getDouble(), MIN_CAMERA_DISTANCE, MAX_CAMERA_DISTANCE);
         cameraHeight = Math.clamp(config.get("view", "cameraHeight", 2.10).getDouble(), MIN_CAMERA_HEIGHT, MAX_CAMERA_HEIGHT);
         showRiver = config.get("view", "showRiver", true).getBoolean();
         faceViewer = config.get("view", "panelText", "SEATS").getString().equals("VIEWER");
+        effectsVolume = volume("effectsVolume", .7);
+        voiceVolume = volume("voiceVolume", .8);
+        countdownSounds = config.get("audio", "countdownSounds", true).getBoolean();
+        voices = !"OFF".equals(config.get("audio", "voiceSource", "SELECTED").getString());
+        voicePreset = config.get("audio", "voicePreset", VoicePresets.DEFAULT).getString();
+        facePreset = config.get("appearance", "facePreset", VoicePresets.DEFAULT).getString();
+        backPreset = config.get("appearance", "backPreset", VoicePresets.DEFAULT).getString();
+        stickPreset = config.get("appearance", "stickPreset", VoicePresets.DEFAULT).getString();
+    }
+
+    private double volume(String key, double fallback) {
+        double value = config.get("audio", key, fallback).getDouble();
+        return Double.isFinite(value) ? Math.clamp(value, 0, 1) : fallback;
     }
 
     void save() {
+        for (var info : Information.values()) config.get("information", info.key(), true).set(!hidden.contains(info));
+        config.get("controls", "discardMode", "SINGLE_CLICK").set(doubleClick ? "DOUBLE_CLICK" : "SINGLE_CLICK");
+        config.get("controls", "tileLabels", "NAME").set(notation ? "MPSZ" : "NAME");
+        config.get("controls", "actionTiles", true).set(actionTiles);
+        config.get("controls", "highlightTiles", true).set(highlightTiles);
+        config.get("controls", "animations", true).set(animations);
+        config.get("controls", "autoSeat", true).set(autoSeat);
         config.get("view", "cameraDistance", 2.0).set(cameraDistance);
         config.get("view", "cameraHeight", 2.10).set(cameraHeight);
         config.get("view", "showRiver", true).set(showRiver);
         config.get("view", "panelText", "SEATS").set(faceViewer ? "VIEWER" : "SEATS");
+        config.get("audio", "effectsVolume", .7).set(effectsVolume);
+        config.get("audio", "voiceVolume", .8).set(voiceVolume);
+        config.get("audio", "countdownSounds", true).set(countdownSounds);
+        config.get("audio", "voiceSource", "SELECTED").set(voices ? "SELECTED" : "OFF");
+        config.get("audio", "voicePreset", VoicePresets.DEFAULT).set(voicePreset);
+        config.get("appearance", "facePreset", VoicePresets.DEFAULT).set(facePreset);
+        config.get("appearance", "backPreset", VoicePresets.DEFAULT).set(backPreset);
+        config.get("appearance", "stickPreset", VoicePresets.DEFAULT).set(stickPreset);
         config.save();
     }
 
