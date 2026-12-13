@@ -8,31 +8,25 @@ import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.inventory.GuiContainer;
 import net.minecraft.client.renderer.GlStateManager;
-import net.minecraft.client.renderer.block.model.ModelResourceLocation;
 import net.minecraft.client.resources.I18n;
-import net.minecraft.item.Item;
 import net.minecraft.util.ResourceLocation;
-import net.minecraftforge.client.event.ModelRegistryEvent;
-import net.minecraftforge.client.model.ModelLoader;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
-import net.minecraftforge.fml.relauncher.Side;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 import top.skyeyefast.mchjong.engine.CalculatorInput;
 import top.skyeyefast.mchjong.engine.HandCalculators;
+import top.skyeyefast.mchjong.engine.MahjongVariant;
 import top.skyeyefast.mchjong.engine.VariantDefinitions;
 import top.skyeyefast.mchjong.engine.Tile;
 
 import static top.skyeyefast.mchjong.legacy.TableNetwork.Kind.*;
 
-@Mod.EventBusSubscriber(modid = MchjongLegacy.ID, value = Side.CLIENT)
 public final class TableScreen extends GuiContainer {
     private final List<Target> targets = new ArrayList<>();
     private TableView view;
     private CalculatorScreen calculator;
     private ReplayPage archive;
     private final FreePlayPanel freePlay = new FreePlayPanel(this);
+    private final TableResults results = new TableResults(this);
     private int actionPage;
     private int selectedTile = Tile.ABSENT;
     private RoomLobby lobby;
@@ -41,18 +35,6 @@ public final class TableScreen extends GuiContainer {
     final TableRenderer renderer;
     private boolean viewSettings;
     private int draggingSlider;
-
-    @SubscribeEvent
-    public static void registerModels(ModelRegistryEvent event) {
-        net.minecraftforge.fml.client.registry.ClientRegistry.bindTileEntitySpecialRenderer(TableEntity.class, new MahjongTableRenderer());
-        for (var item : new Item[] { MchjongLegacy.BOX, MchjongLegacy.DICE, MchjongLegacy.CALCULATOR }) {
-            ModelLoader.setCustomModelResourceLocation(item, 0, new ModelResourceLocation(item.getRegistryName(), "inventory"));
-        }
-        for (var block : new TableBlock[] { MchjongLegacy.AUTOMATIC, MchjongLegacy.MANUAL }) {
-            ModelLoader.setCustomModelResourceLocation(Item.getItemFromBlock(block), 0,
-                new ModelResourceLocation(block.getRegistryName(), "inventory"));
-        }
-    }
 
     TableScreen(TableContainer container) {
         super(container);
@@ -78,6 +60,9 @@ public final class TableScreen extends GuiContainer {
                     screen.selectedTile = Tile.ABSENT;
                 }
                 if (screen.calculator != null && !screen.canKeepCalculator(update)) screen.closeCalculator();
+                if (!update.settlement() || screen.view == null || screen.view.riichi() == null || update.riichi() == null
+                        || !screen.view.incarnation().equals(update.incarnation())
+                        || screen.view.riichi().handNumber() != update.riichi().handNumber()) screen.results.reset();
                 if (update.lobby() == null) {
                     screen.lobby = null;
                     if (screen.archive != null) screen.archive(null);
@@ -209,51 +194,30 @@ public final class TableScreen extends GuiContainer {
     private void game(TableView.Game game) {
         if (view.settlement()) {
             if (!view.finished() && view.vote() == 0) exitButton();
-            centered(I18n.format(view.standings() ? "ui.mchjong.result_page.2" : "settings.mchjong.info.results"),
-                width / 2 + 12, 14, width - 208, IVORY);
-            results(game);
+            results.draw(view, game);
             actions(game, height - 31);
             return;
         }
         var hand = game.seats().get(view.viewer()).hand();
         int actionY = renderer.controller.immersive() ? renderer.top() + (int) (570 * renderer.scale()) - 20 : height - 29;
         if (game.seconds() >= 0) centered(game.seconds() + "s", width - 52, actionY - 16, 64, GOLD);
-        if (game.handling() != null && game.handling().diceOne() > 0 && hand.size() < 13
+        if (renderer.controller.immersive() && game.handling() != null && game.handling().diceOne() > 0 && hand.size() < 13
                 && game.indicators().isEmpty() && game.focus() < 0) {
             var dice = game.handling();
             int x = 13;
             for (int value : new int[] { dice.diceOne(), dice.diceTwo(), dice.diceThree() }) {
                 if (value == 0) continue;
-                GlStateManager.color(1, 1, 1, 1);
-                mc.getTextureManager().bindTexture(new ResourceLocation("mchjong:textures/item/dice_" + value + ".png"));
-                drawModalRectWithCustomSizedTexture(x, actionY + 2, 0, 0, 14, 14, 14, 14);
+                die(value, x, actionY + 2);
                 x += 16;
             }
         }
         actions(game, actionY);
     }
 
-    private void results(TableView.Game game) {
-        int row = (height - 65) / game.seats().size();
-        for (int i = 0; i < game.seats().size(); i++) {
-            var seat = game.seats().get(i);
-            int y = 32 + i * row;
-            plaque(12, y, width - 24, row - 3, i == view.viewer());
-            boolean winner = game.winners().contains(i);
-            int color = winner ? GOLD : IVORY;
-            String title = view.members().get(i).seated() ? name(i) : "(" + name(i) + ")";
-            centered(title, 55, y + 6, 72, color);
-            if (i == game.dealer()) tile(Tile.id(Tile.EAST, 0, false), 95, y + 4, 10);
-            String points = Long.toString(seat.points());
-            if (!view.standings() && i < game.deltas().size()) {
-                long delta = game.deltas().get(i);
-                points += "  " + (delta > 0 ? "+" : "") + delta;
-            }
-            centered(points, 55, y + 20, 76, color);
-            if (winner) centered(I18n.format("action.mchjong.win"), 114, y + 20, 37, GOLD);
-            SeatTiles.draw(seat, i, view.viewer(), game.seats().size(), view.variant(),
-                136, y + 4, width - 154, Math.min(23, (row - 10) * 2 / 3), true);
-        }
+    static void die(int value, int x, int y) {
+        GlStateManager.color(1, 1, 1, 1);
+        Minecraft.getMinecraft().getTextureManager().bindTexture(new ResourceLocation("mchjong:textures/item/dice_" + value + ".png"));
+        drawModalRectWithCustomSizedTexture(x, y, 0, 0, 14, 14, 14, 14);
     }
 
     private void actions(TableView.Game game, int y) {
@@ -291,10 +255,14 @@ public final class TableScreen extends GuiContainer {
             int icons = Math.min(4, action.tiles().size()) * 10;
             button(x, y, 100, "", Style.TILE, () -> choose(PLAY, game.decision(), index));
             centered(title, x + (100 - icons) / 2, y + 4, 94 - icons, INK);
-            line(action.tiles(), x + 98 - icons, y + 1, icons, 10);
+            line(action.tiles(), x + 98 - icons, y + 1, icons, 10, gameVariant());
             x += 103;
         }
-        if (pages > 1) button(width - 39, y, 27, ">", Style.PRIMARY, () -> actionPage = (actionPage + 1) % pages);
+        if (pages > 1) arrow(width - 39, y, 27, Icon.RIGHT, () -> actionPage = (actionPage + 1) % pages);
+    }
+
+    private MahjongVariant gameVariant() {
+        return MahjongVariant.valueOf(view.variant().toUpperCase(java.util.Locale.ROOT));
     }
 
     String name(int seat) {
@@ -310,16 +278,16 @@ public final class TableScreen extends GuiContainer {
         return -1;
     }
 
-    static void line(List<Integer> tiles, int x, int y, int space, int size) {
+    static void line(List<Integer> tiles, int x, int y, int space, int size, MahjongVariant variant) {
         if (tiles.isEmpty()) return;
         int step = Math.min(size, space / tiles.size());
         for (int tile : tiles) {
-            tile(tile, x, y, step);
+            tile(tile, x, y, step, variant);
             x += step;
         }
     }
 
-    static void tile(int id, int x, int y, int w) {
+    static void tile(int id, int x, int y, int w, MahjongVariant variant) {
         if (w < 3) return;
         int h = w * 3 / 2;
         drawRect(x, y + 1, x + w - 1, y + h, 0xffa48e67);
@@ -327,22 +295,7 @@ public final class TableScreen extends GuiContainer {
             tileBack(x, y, w - 1, h - 2);
             return;
         }
-        drawRect(x, y, x + w - 1, y + h - 2, IVORY);
-        artwork(id, x, y, w - 1, h - 2);
-    }
-
-    static ResourceLocation face(int id) {
-        String face = Tile.isFlower(id) ? (id - 135) + "q" : Tile.notation(Tile.kind(id));
-        if (Tile.red(id)) face = "0" + face.charAt(1);
-        return new ResourceLocation("mchjong:textures/tiles/" + face + ".png");
-    }
-
-    static void artwork(int id, int x, int y, int w, int h) {
-        GlStateManager.color(1, 1, 1, 1);
-        GlStateManager.enableBlend();
-        Minecraft.getMinecraft().getTextureManager().bindTexture(face(id));
-        drawModalRectWithCustomSizedTexture(x, y, 0, 0, w, h, w, h);
-        GlStateManager.disableBlend();
+        TileFaces.of(variant).draw(id, x, y, w - 1, h - 2);
     }
 
     private void label(String key, int x, int y, int color) {
@@ -352,6 +305,10 @@ public final class TableScreen extends GuiContainer {
     void button(int x, int y, int w, String text, Style style, Runnable click) {
         boolean hover = target(x, style == Style.SELECTED ? y - 2 : y, w, 19, click);
         MahjongUi.button(x, y, w, 19, text, style, hover);
+    }
+
+    void arrow(int x, int y, int w, Icon icon, Runnable click) {
+        iconButton(x, y, w, 19, icon, Style.TILE, target(x, y, w, 19, click));
     }
 
     boolean target(int x, int y, int w, int h, Runnable click) {
@@ -377,14 +334,18 @@ public final class TableScreen extends GuiContainer {
         boolean immersive = renderer.controller.immersive();
         int y = immersive ? renderer.top() + 4 : 8;
         int right = width - (immersive ? renderer.margin() + 4 : 8);
-        if (view.vote() == 0 && !view.finished()) {
+        boolean canExit = view.vote() == 0 && !view.finished();
+        // Reserve the framed status area before fitting translated toolbar labels.
+        int available = right - (immersive ? renderer.margin() + 112 : 120);
+        int maxWidth = Math.max(30, (available - (canExit ? 8 : 4)) / (canExit ? 3 : 2));
+        if (canExit) {
             String end = I18n.format("ui.mchjong.exit");
-            int span = fontRenderer.getStringWidth(end) + 14;
+            int span = Math.min(maxWidth, fontRenderer.getStringWidth(end) + 14);
             button(right - span, y, span, end, Style.DANGER, () -> choose(EXIT, view.roomDecision(), 0));
             right -= span + 4;
         }
         String settings = I18n.format("settings.mchjong.scopes");
-        int settingsWidth = fontRenderer.getStringWidth(settings) + 14;
+        int settingsWidth = Math.min(maxWidth, fontRenderer.getStringWidth(settings) + 14);
         button(right - settingsWidth, y, settingsWidth, settings, Style.TILE, () -> {
             viewSettings = true;
             renderer.controller.release();
@@ -392,7 +353,7 @@ public final class TableScreen extends GuiContainer {
         });
         right -= settingsWidth + 4;
         String mode = I18n.format(immersive ? "ui.mchjong.view_seated" : "ui.mchjong.view_immersive");
-        int span = fontRenderer.getStringWidth(mode) + 14;
+        int span = Math.min(maxWidth, fontRenderer.getStringWidth(mode) + 14);
         button(right - span, y, span, mode, Style.TILE, this::toggleView);
         return right - span;
     }
@@ -408,7 +369,7 @@ public final class TableScreen extends GuiContainer {
         var controller = renderer.controller;
         var settings = controller.settings;
         int x = width / 2 - 116, y = height / 2 - 85;
-        drawRect(0, 0, width, height, 0x85000000);
+        drawRect(0, 0, width, height, 0xa0060c0a);
         panel(x - 10, y, 252, 170);
         centered(I18n.format("settings.mchjong.tab.2"), width / 2, y + 10, 220, GOLD);
         for (int i = 1; i <= 2; i++) {
@@ -416,14 +377,15 @@ public final class TableScreen extends GuiContainer {
             double value = i == 1 ? settings.cameraDistance : settings.cameraHeight;
             double progress = i == 1 ? (value - 1.6) / 1.2 : (value - 1.35) / 1.15;
             String key = i == 1 ? "settings.mchjong.camera_distance" : "settings.mchjong.camera_height";
-            button(x, top, 232, I18n.format(key, String.format(java.util.Locale.ROOT, "%.2f", value)),
-                Style.TILE, () -> { draggingSlider = index; slide(mouseX); });
-            int grip = x + 2 + (int) Math.round(220 * progress);
-            drawRect(grip, top + 13, grip + 8, top + 17, INK);
+            boolean hover = target(x, top, 232, 21, () -> { draggingSlider = index; slide(mouseX); });
+            slider(x, top, 232, 21, progress, I18n.format(key, String.format(java.util.Locale.ROOT, "%.2f", value)),
+                hover, draggingSlider == index);
         }
         button(x, y + 68, 232, I18n.format("settings.mchjong.reset_view"), Style.TILE, controller::reset);
-        button(x, y + 90, 232, I18n.format("settings.mchjong.river") + "  " + I18n.format(settings.showRiver ? "options.on" : "options.off"),
-            Style.TILE, () -> { settings.showRiver = !settings.showRiver; renderer.invalidate(); });
+        boolean hover = target(x, y + 90, 232, 19, () -> { settings.showRiver = !settings.showRiver; renderer.invalidate(); });
+        groove(x, y + 90, 232, 19, false, hover);
+        centered(I18n.format("settings.mchjong.river"), x + 106, y + 95, 200, IVORY);
+        checkbox(x + 214, y + 94, settings.showRiver, true);
         button(x, y + 112, 232, I18n.format("settings.mchjong.panel_text") + "  "
             + I18n.format("settings.mchjong.panel_text." + (settings.faceViewer ? "viewer" : "seats")),
             Style.TILE, () -> settings.faceViewer = !settings.faceViewer);
@@ -550,11 +512,19 @@ public final class TableScreen extends GuiContainer {
     }
 
     @Override protected void mouseClickMove(int x, int y, int button, long elapsed) {
+        if (archive != null && calculator == null) {
+            archive.drag(x, y, button, elapsed);
+            return;
+        }
         if (button == 0 && draggingSlider != 0) slide(x);
         if (button == 1 && calculator == null) renderer.controller.drag(x, y, isShiftKeyDown());
     }
 
     @Override protected void mouseReleased(int x, int y, int button) {
+        if (archive != null && calculator == null) {
+            archive.release(x, y, button);
+            return;
+        }
         if (button == 0) draggingSlider = 0;
         if (button == 1 && renderer.controller.releaseDrag()) {
             selectedTile = Tile.ABSENT;

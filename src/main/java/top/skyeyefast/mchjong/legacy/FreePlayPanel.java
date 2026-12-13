@@ -65,6 +65,8 @@ final class FreePlayPanel extends Gui {
         if (!view.incarnation().equals(incarnation) || view.vote() != 0 || view.paused()
                 || next.proposal() != null || view.drawers() == null) showDrawers = false;
         if (showDrawers) {
+            screen.clearTargets();
+            panel(0, 0, screen.width, screen.height);
             drawers.draw(view, () -> showDrawers = false);
             return;
         }
@@ -83,9 +85,15 @@ final class FreePlayPanel extends Gui {
         var font = Minecraft.getMinecraft().fontRenderer;
         int width = screen.width, height = screen.height;
         int left = (int) table.wall().stream().filter(id -> id != Tile.ABSENT).count();
-        if (table.dice().getFirst() > 0) {
-            String dice = table.dice().toString();
-            font.drawStringWithShadow(dice, width / 2 - font.getStringWidth(dice) / 2, 86, IVORY);
+        if (screen.renderer.controller.immersive() && !table.diceHeld() && table.dice().getFirst() > 0) {
+            int count = (int) table.dice().stream().filter(value -> value > 0).count();
+            int x = width / 2 - count * 8;
+            groove(x - 4, 81, 8 + 16 * count, 22, false, false);
+            for (int value : table.dice()) {
+                if (value <= 0) continue;
+                TableScreen.die(value, x + 1, 85);
+                x += 16;
+            }
         }
 
         active = view.vote() == 0 && !view.paused() && table.proposal() == null && table.dealWaitTicks() == 0;
@@ -135,6 +143,7 @@ final class FreePlayPanel extends Gui {
 
     private void wall(int bottom, boolean opening) {
         var font = Minecraft.getMinecraft().fontRenderer;
+        var variant = VariantDefinitions.freePlayProfile(table.profileId()).orElseThrow().variant();
         int seats = table.seatCount(), count = table.wall().size();
         int row = (bottom - 32) / seats;
         for (int side = 0; side < seats; side++) {
@@ -151,7 +160,7 @@ final class FreePlayPanel extends Gui {
                 int owner = side, stack = n / 2;
                 boolean hover = active && screen.target(x, top, size, size * 3 / 2, () ->
                     send(opening ? new FreePlayAction(OPEN_WALL, owner, stack) : new FreePlayAction(FLIP, slot)));
-                tile(face, x, top, size);
+                tile(face, x, top, size, variant);
                 if (hover || slot == table.headSlot() || slot == table.tailSlot())
                     drawRect(x, top, x + size - 1, top + 2, hover ? IVORY : slot == table.headSlot() ? GOLD : 0xffe76b59);
             }
@@ -271,8 +280,8 @@ final class FreePlayPanel extends Gui {
             screen.button(12 + i % columns * w, y + i / columns * 21, w - 3, c.title(), i == 0 ? Style.PRIMARY : Style.TILE, c.run());
         }
         if (pages > 1) {
-            screen.button(screen.width - 40, y, 28, ">", Style.PRIMARY, () -> page = (page + 1) % pages);
-            screen.button(screen.width - 40, y + 21, 28, "<", Style.TILE, () -> page = Math.floorMod(page - 1, pages));
+            screen.arrow(screen.width - 40, y, 28, Icon.RIGHT, () -> page = (page + 1) % pages);
+            screen.arrow(screen.width - 40, y + 21, 28, Icon.LEFT, () -> page = Math.floorMod(page - 1, pages));
         }
     }
 

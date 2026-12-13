@@ -20,6 +20,7 @@ final class ReplayScreen extends ReplayPage {
     private int step;
     private int ticks;
     private boolean playing;
+    private boolean seeking;
     private GuiButton play;
     private GuiButton calculate;
     private List<CalculatorInput> wins;
@@ -54,14 +55,19 @@ final class ReplayScreen extends ReplayPage {
     @Override public boolean doesGuiPauseGame() { return false; }
 
     @Override public void initGui() {
-        int x = width / 2 - 149;
+        int stride = Math.min(34, (width - 24 - 148) / 6);
+        int x = width / 2 - 3 * stride - 74;
         int y = height - 28;
-        addButton(new MahjongUi.Button(0, x, y, 34, 20, "<<"));
-        addButton(new MahjongUi.Button(1, x + 37, y, 30, 20, "<"));
-        play = addButton(new MahjongUi.Button(2, x + 70, y, 70, 20, ""));
-        addButton(new MahjongUi.Button(3, x + 143, y, 30, 20, ">"));
-        addButton(new MahjongUi.Button(4, x + 176, y, 34, 20, ">>"));
-        addButton(new MahjongUi.Button(5, x + 218, y, 80, 20, I18n.format("gui.done")));
+        seeking = false;
+        addButton(new MahjongUi.Button(0, x, y, stride - 3, 20, MahjongUi.Icon.BACK));
+        addButton(new MahjongUi.Button(7, x + stride, y, stride - 3, 20, MahjongUi.Icon.FIRST));
+        addButton(new MahjongUi.Button(1, x + 2 * stride, y, stride - 3, 20, MahjongUi.Icon.LEFT));
+        play = addButton(new MahjongUi.Button(2, x + 3 * stride, y, 67, 20, ""));
+        x += 3 * stride + 70;
+        addButton(new MahjongUi.Button(3, x, y, stride - 3, 20, MahjongUi.Icon.RIGHT));
+        addButton(new MahjongUi.Button(8, x + stride, y, stride - 3, 20, MahjongUi.Icon.LAST));
+        addButton(new MahjongUi.Button(4, x + 2 * stride, y, stride - 3, 20, MahjongUi.Icon.FORWARD));
+        addButton(new MahjongUi.Button(5, x + 3 * stride + 4, y, 74, 20, I18n.format("gui.done")));
         String label = I18n.format("calculator.mchjong.open");
         int size = fontRenderer.getStringWidth(label) + 14;
         calculate = addButton(new MahjongUi.Button(6, width - 12 - size, 7, size, 19, label));
@@ -70,11 +76,15 @@ final class ReplayScreen extends ReplayPage {
 
     private void refresh() {
         play.displayString = I18n.format(playing ? "replay.mchjong.pause" : "replay.mchjong.play");
-        buttonList.get(0).enabled = hand > 0;
-        buttonList.get(1).enabled = step > 0;
-        buttonList.get(3).enabled = step + 1 < frames.size();
-        buttonList.get(4).enabled = hand + 1 < match.handCount();
         boolean last = step == frames.size() - 1;
+        for (var button : buttonList) button.enabled = switch (button.id) {
+            case 0 -> hand > 0;
+            case 1, 7 -> step > 0;
+            case 2 -> frames.size() > 1;
+            case 3, 8 -> !last;
+            case 4 -> hand + 1 < match.handCount();
+            default -> true;
+        };
         if (last && wins == null) wins = CalculatorImports.fromReplay(match, hand);
         calculate.visible = last && !wins.isEmpty();
     }
@@ -95,7 +105,7 @@ final class ReplayScreen extends ReplayPage {
             case 1 -> step = Math.max(0, step - 1);
             case 2 -> {
                 if (step == frames.size() - 1) step = 0;
-                playing = !playing;
+                playing = frames.size() > 1 && !playing;
             }
             case 3 -> step = Math.min(frames.size() - 1, step + 1);
             case 5 -> show(parent);
@@ -103,6 +113,8 @@ final class ReplayScreen extends ReplayPage {
                 if (mc.currentScreen instanceof TableScreen table) table.openReplayCalculator(wins);
                 else mc.displayGuiScreen(new CalculatorScreen(this, wins));
             }
+            case 7 -> step = 0;
+            case 8 -> step = frames.size() - 1;
         }
         refresh();
     }
@@ -124,6 +136,8 @@ final class ReplayScreen extends ReplayPage {
             case Keyboard.KEY_SPACE -> move(2);
             case Keyboard.KEY_RIGHT -> move(3);
             case Keyboard.KEY_RBRACKET -> move(4);
+            case Keyboard.KEY_HOME -> move(7);
+            case Keyboard.KEY_END -> move(8);
             case Keyboard.KEY_ESCAPE -> move(5);
             default -> super.keyTyped(character, code);
         }
@@ -132,18 +146,32 @@ final class ReplayScreen extends ReplayPage {
     @Override protected void mouseClicked(int x, int y, int button) throws IOException {
         if (button == 0 && y >= height - 44 && y < height - 30 && x >= 12 && x <= width - 12) {
             playing = false;
-            step = Math.round((x - 12f) * (frames.size() - 1) / (width - 24));
-            refresh();
+            seeking = true;
+            seek(x);
         } else super.mouseClicked(x, y, button);
+    }
+
+    private void seek(int x) {
+        step = Math.round((Math.clamp(x, 12, width - 12) - 12f) * (frames.size() - 1) / (width - 24));
+        refresh();
+    }
+
+    @Override protected void mouseClickMove(int x, int y, int button, long elapsed) {
+        if (seeking && button == 0) seek(x);
+    }
+
+    @Override protected void mouseReleased(int x, int y, int button) {
+        if (button == 0) seeking = false;
+        super.mouseReleased(x, y, button);
     }
 
     @Override public void drawScreen(int mouseX, int mouseY, float partialTicks) {
         MahjongUi.panel(0, 0, width, height);
         String variant = I18n.format("variant.mchjong." + match.variant().key());
-        fontRenderer.drawStringWithShadow(variant + "   " + (hand + 1) + " / " + match.handCount(), 12, 9, 0xffffd476);
+        fontRenderer.drawStringWithShadow(variant + "   " + (hand + 1) + " / " + match.handCount(), 12, 9, MahjongUi.GOLD);
         String progress = I18n.format("replay.mchjong.step", step + 1, frames.size());
         if (!calculate.visible)
-            fontRenderer.drawStringWithShadow(progress, width - 12 - fontRenderer.getStringWidth(progress), 9, 0xfff9efd4);
+            fontRenderer.drawStringWithShadow(progress, width - 12 - fontRenderer.getStringWidth(progress), 9, MahjongUi.IVORY);
         var players = frames.get(step).players();
         int row = (height - 74) / players.size();
         int size = Math.min(22, (row - 7) / 3);
@@ -153,22 +181,30 @@ final class ReplayScreen extends ReplayPage {
             MahjongUi.groove(10, y, width - 20, row - 2, false, false);
             var member = match.participants().get(i);
             String name = member.bot() ? I18n.format("legacy.mchjong.bot", i + 1) : member.name();
-            fontRenderer.drawStringWithShadow(fontRenderer.trimStringToWidth(name, 71), 15, y + 5, 0xfff9efd4);
-            fontRenderer.drawStringWithShadow(Long.toString(seat.points()), 15, y + 18, 0xffffd476);
+            fontRenderer.drawStringWithShadow(fontRenderer.trimStringToWidth(name, 71), 15, y + 5, MahjongUi.IVORY);
+            fontRenderer.drawStringWithShadow(Long.toString(seat.points()), 15, y + 18, MahjongUi.GOLD);
             int space = width - 105;
             SeatTiles.draw(seat, i, -1, players.size(), match.variant().key(), 90, y + 2, space, size, true);
-            SeatTiles.river(seat, 90, y + 3 + size * 3 / 2, space, size);
+            SeatTiles.river(seat, 90, y + 3 + size * 3 / 2, space, size, match.variant());
         }
         int cursor = 12 + (width - 24) * step / Math.max(1, frames.size() - 1);
-        drawRect(12, height - 39, width - 12, height - 36, 0xff66877c);
-        drawRect(12, height - 39, cursor, height - 36, 0xffffd476);
-        drawRect(cursor - 2, height - 42, cursor + 2, height - 33, 0xfff9efd4);
+        drawRect(12, height - 39, width - 12, height - 36, MahjongUi.INPUT);
+        drawRect(12, height - 39, cursor, height - 36, MahjongUi.BRASS);
+        MahjongUi.button(cursor - 3, height - 42, 7, 10, "", MahjongUi.Style.TILE,
+            seeking || Math.abs(mouseX - cursor) <= 4 && Math.abs(mouseY - height + 37) <= 6);
         super.drawScreen(mouseX, mouseY, partialTicks);
         for (var button : buttonList) {
-            if (!button.isMouseOver() || button.id == 2 || button.id >= 5) continue;
-            String direction = button.id < 2 ? "previous_" : "next_";
-            String unit = button.id == 0 || button.id == 4 ? "hand" : "step";
-            drawHoveringText(I18n.format("replay.mchjong." + direction + unit), mouseX, mouseY);
+            if (!button.isMouseOver()) continue;
+            String action = switch (button.id) {
+                case 0 -> "previous_hand";
+                case 1 -> "previous_step";
+                case 3 -> "next_step";
+                case 4 -> "next_hand";
+                case 7 -> "first_step";
+                case 8 -> "last_step";
+                default -> null;
+            };
+            if (action != null) drawHoveringText(I18n.format("replay.mchjong." + action), mouseX, mouseY);
         }
     }
 }

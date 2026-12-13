@@ -38,9 +38,9 @@ final class ReplayListScreen extends ReplayPage {
         span = Math.min(480, width - 24);
         left = (width - span) / 2;
         String text = search == null ? index.search() : search.getText();
-        search = new GuiTextField(0, fontRenderer, left + 5, 16, span - 92, 10);
+        search = new GuiTextField(0, fontRenderer, left, 10, span - 82, 19);
         search.setMaxStringLength(80);
-        search.setEnableBackgroundDrawing(false);
+        search.setTextColor(MahjongUi.IVORY);
         search.setText(text);
         Keyboard.enableRepeatEvents(true);
         addButton(new MahjongUi.Button(15, left + span - 78, 10, 78, 19, I18n.format("replay.mchjong.search")));
@@ -67,12 +67,12 @@ final class ReplayListScreen extends ReplayPage {
                 @Override public void drawButton(Minecraft client, int mouseX, int mouseY, float partialTicks) {
                     hovered = mousePressed(client, mouseX, mouseY);
                     MahjongUi.groove(x, y, width, height, false, hovered);
-                    drawString(client.fontRenderer, displayString, x + 6, y + (height - 8) / 2, 0xfff9efd4);
+                    drawString(client.fontRenderer, displayString, x + 6, y + (height - 8) / 2, MahjongUi.IVORY);
                 }
             });
         }
-        if (index.page() > 0) addButton(new MahjongUi.Button(12, left, height - 29, 28, 19, "<"));
-        if (index.more()) addButton(new MahjongUi.Button(13, left + span - 112, height - 29, 28, 19, ">"));
+        if (index.page() > 0) addButton(new MahjongUi.Button(12, left, height - 29, 28, 19, MahjongUi.Icon.LEFT));
+        if (index.more()) addButton(new MahjongUi.Button(13, left + span - 112, height - 29, 28, 19, MahjongUi.Icon.RIGHT));
         addButton(new MahjongUi.Button(14, left + span - 78, height - 29, 78, 19, I18n.format("gui.done")));
     }
 
@@ -88,7 +88,6 @@ final class ReplayListScreen extends ReplayPage {
 
     @Override protected void mouseClicked(int x, int y, int button) throws IOException {
         search.mouseClicked(x, y, button);
-        if (x >= left && x < left + span - 82 && y >= 10 && y < 29) search.setFocused(true);
         super.mouseClicked(x, y, button);
     }
 
@@ -118,10 +117,9 @@ final class ReplayListScreen extends ReplayPage {
 
     @Override public void drawScreen(int mouseX, int mouseY, float partialTicks) {
         MahjongUi.panel(0, 0, width, height);
-        MahjongUi.groove(left, 10, span - 82, 19, false, search.isFocused());
-        search.drawTextBox();
+        MahjongUi.editBox(search);
         if (!search.isFocused() && search.getText().isEmpty())
-            drawString(fontRenderer, I18n.format("replay.mchjong.search_hint"), left + 5, 16, 0xffbdd3c7);
+            drawString(fontRenderer, I18n.format("replay.mchjong.search_hint"), left + 4, 15, MahjongUi.MUTED);
         MahjongUi.centered(I18n.format("replay.mchjong.archive_note", index.page() + 1),
             left + (span - 84) / 2, height - 24, span - 148, MahjongUi.GOLD);
         if (index.matches().isEmpty()) {

@@ -12,4 +12,6 @@ abstract class ReplayPage extends GuiScreen {
 
     final void type(char character, int key) throws IOException { keyTyped(character, key); }
     final void click(int x, int y, int button) throws IOException { mouseClicked(x, y, button); }
+    final void drag(int x, int y, int button, long elapsed) { mouseClickMove(x, y, button, elapsed); }
+    final void release(int x, int y, int button) { mouseReleased(x, y, button); }
 }

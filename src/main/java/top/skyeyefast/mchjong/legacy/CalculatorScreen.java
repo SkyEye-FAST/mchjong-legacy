@@ -154,7 +154,7 @@ final class CalculatorScreen extends GuiScreen {
                 draft.add(draft.selection(face));
                 evaluate();
             });
-            TableScreen.tile(face, x, hover ? y - 2 : y, w);
+            TableScreen.tile(face, x, hover ? y - 2 : y, w, draft.calculator.variant());
             if (tiles.isEmpty()) drawRect(x, y, x + w - 1, y + step - 1, 0x99091e1b);
         }
         int controls = left + 12 * w + 3, size = left + span - controls;
@@ -206,7 +206,7 @@ final class CalculatorScreen extends GuiScreen {
 
     private int entry(int tile, int x, int y, int size, String label) {
         boolean hover = hit(x, y, size, size * 3 / 2, direction -> { draft.remove(tile); evaluate(); });
-        TableScreen.tile(tile, x, hover ? y - 2 : y, size);
+        TableScreen.tile(tile, x, hover ? y - 2 : y, size, draft.calculator.variant());
         if (hover) tooltip = List.of(label);
         return x + size;
     }
@@ -243,8 +243,10 @@ final class CalculatorScreen extends GuiScreen {
         }
         button(width / 2 - 65, height - 31, 130, I18n.format("gui.done"), Style.PRIMARY, direction -> showPage(-1));
         if (pages > 1) {
-            button(left, height - 31, 42, "<", Style.TILE, step -> showPage(Math.floorMod(page - 1, pages)));
-            button(left + span - 42, height - 31, 42, ">", Style.TILE, step -> showPage((page + 1) % pages));
+            iconButton(left, height - 31, 42, 19, Icon.LEFT, Style.TILE,
+                hit(left, height - 31, 42, 19, step -> showPage(Math.floorMod(page - 1, pages))));
+            iconButton(left + span - 42, height - 31, 42, 19, Icon.RIGHT, Style.TILE,
+                hit(left + span - 42, height - 31, 42, 19, step -> showPage((page + 1) % pages)));
         }
     }
 
@@ -266,7 +268,7 @@ final class CalculatorScreen extends GuiScreen {
                     long delta = score.deltas().get(i);
                     plaque(x, y + 14, w - 2, 27, false);
                     centered(I18n.format("wind.mchjong." + CalculatorDraft.WINDS.get(i)), x + w / 2, y + 17, w - 4, IVORY);
-                    centered((delta > 0 ? "+" : "") + delta, x + w / 2, y + 29, w - 4, delta > 0 ? GOLD : IVORY);
+                    centered((delta > 0 ? "+" : "") + delta, x + w / 2, y + 29, w - 4, deltaColor(delta));
                 }
                 yield scoreText(score) + "    " + text("standings.gain", score.winnerGain());
             }
@@ -274,7 +276,7 @@ final class CalculatorScreen extends GuiScreen {
                 var tiles = progress.effective();
                 for (int i = 0; i < tiles.size(); i++) {
                     var tile = tiles.get(i);
-                    if (suggestion(i, tiles.size(), tile.kind())) tooltip = List.of(remaining(tile.remaining()));
+                    if (suggestion(i, tiles.size(), tile.kind(), tile.remaining())) tooltip = List.of(remaining(tile.remaining()));
                 }
                 yield shanten(progress.shanten()) + "    " + effective(tiles);
             }
@@ -282,7 +284,7 @@ final class CalculatorScreen extends GuiScreen {
                 var waits = ready.waits();
                 for (int i = 0; i < waits.size(); i++) {
                     var wait = waits.get(i);
-                    if (suggestion(i, waits.size(), wait.kind())) tooltip = List.of(remaining(wait.remaining()),
+                    if (suggestion(i, waits.size(), wait.kind(), wait.remaining())) tooltip = List.of(remaining(wait.remaining()),
                         gain("discard", wait.discardWin()), gain("self_draw", wait.selfDraw()));
                 }
                 yield text("waits", waits.size(), waits.stream().mapToInt(CalculatorResult.Wait::remaining).sum());
@@ -291,7 +293,7 @@ final class CalculatorScreen extends GuiScreen {
                 var discards = miss.discards();
                 for (int i = 0; i < discards.size(); i++) {
                     var choice = discards.get(i);
-                    if (suggestion(i, discards.size(), choice.kind())) tooltip = List.of(shanten(choice.shanten()), effective(choice.effective()));
+                    if (suggestion(i, discards.size(), choice.kind(), -1)) tooltip = List.of(shanten(choice.shanten()), effective(choice.effective()));
                 }
                 yield text("not_winning") + (discards.isEmpty() ? "" : "    " + text("discards"));
             }
@@ -299,11 +301,13 @@ final class CalculatorScreen extends GuiScreen {
         centered(title, width / 2, y + 1, span, GOLD);
     }
 
-    private boolean suggestion(int index, int count, int kind) {
-        int w = Math.min(18, span / count);
+    private boolean suggestion(int index, int count, int kind, int remaining) {
+        int w = Math.min(remaining >= 0 ? 14 : 18, span / count);
         int x = (width - w * count) / 2 + w * index, y = height - 38;
         boolean hover = mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + w * 3 / 2;
-        TableScreen.tile(Tile.id(kind, 0, false), x, hover ? y - 2 : y, w);
+        TableScreen.tile(Tile.id(kind, 0, false), x, hover ? y - 2 : y, w, draft.calculator.variant());
+        if (remaining >= 0) centered(Integer.toString(remaining), x + w / 2, y + w * 3 / 2 + 1, w,
+            remaining > 0 ? MUTED : NEGATIVE);
         return hover;
     }
 
