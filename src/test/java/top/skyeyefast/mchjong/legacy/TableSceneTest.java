@@ -3,6 +3,7 @@ package top.skyeyefast.mchjong.legacy;
 import static org.junit.jupiter.api.Assertions.*;
 
 import org.junit.jupiter.api.Test;
+import top.skyeyefast.mchjong.engine.MahjongVariant;
 
 final class TableSceneTest {
     @Test void bothTablesFitTheMainModelsFootprintAndFeltPlane() {
@@ -25,6 +26,35 @@ final class TableSceneTest {
                 }
             }
         }
+    }
+
+    @Test void heldFurnitureUsesBareWoodAndASeparateBoxInlay() {
+        for (boolean automatic : new boolean[]{true, false}) {
+            var table = new FurnitureMesh(automatic, !automatic, false);
+            assertFalse(table.surfaces.containsKey("cloth"));
+            assertFalse(table.surfaces.containsKey("felt"));
+            assertTrue(table.surfaces.get("wood_oak").stream().anyMatch(v -> v.pos().y == TableGeometry.FELT_Y));
+        }
+        var box = new MahjongBoxMesh();
+        assertEquals(4 * 6 * 4, box.surfaces.get("mahjong_box").size());
+        for (var v : box.surfaces.get("mahjong_box")) {
+            assertTrue(v.u() >= 0 && v.u() <= 1 && v.v() >= 0 && v.v() <= 1);
+        }
+        var plate = box.surfaces.get("plate").stream().mapToDouble(v -> v.pos().y).max().orElseThrow();
+        var engraving = box.surfaces.get("green_dragon");
+        assertEquals(4, engraving.size());
+        assertTrue(engraving.stream().allMatch(v -> v.pos().y > plate));
+    }
+
+    @Test void regionalEngravingsKeepTheirMarginsEvenOnNarrowTiles() {
+        assertSame(TileFaces.KANSAI, TileFaces.of(MahjongVariant.RIICHI));
+        assertSame(TileFaces.HONG_KONG, TileFaces.of(MahjongVariant.MCR));
+        assertSame(TileFaces.SICHUAN, TileFaces.of(MahjongVariant.SICHUAN));
+        assertSame(TileFaces.TAIWAN, TileFaces.of(MahjongVariant.TAIWAN));
+        assertEquals(new TileFaces.Crop(0, 0), TileFaces.crop(2));
+        var crop = TileFaces.crop(1.375);
+        assertEquals(0, crop.u());
+        assertEquals(1.375, (1 - 2 * crop.v()) * 384 / 256, 1e-6);
     }
 
     @Test void seatedEyeFollowsPhysicalSideAndResets() {

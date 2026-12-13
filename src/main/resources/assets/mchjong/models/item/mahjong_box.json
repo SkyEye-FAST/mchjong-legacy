@@ -1,15 +1,13 @@
 {
-  "parent": "minecraft:block/block",
-  "textures": { "box": "mchjong:furniture/mahjong_box", "particle": "#box" },
-  "elements": [{
-    "from": [0, 3, 2], "to": [16, 13, 14],
-    "faces": {
-      "up": { "texture": "#box", "uv": [0, 0, 8, 8] },
-      "down": { "texture": "#box", "uv": [8, 0, 16, 8] },
-      "north": { "texture": "#box", "uv": [0, 8, 8, 13] },
-      "south": { "texture": "#box", "uv": [0, 8, 8, 13] },
-      "east": { "texture": "#box", "uv": [8, 8, 14, 13] },
-      "west": { "texture": "#box", "uv": [8, 8, 14, 13] }
-    }
-  }]
+  "parent": "minecraft:builtin/entity",
+  "textures": { "particle": "mchjong:furniture/wood_oak" },
+  "display": {
+    "gui": {"rotation": [30, 225, 0]},
+    "ground": {"translation": [0, 2, 0], "scale": [0.5, 0.5, 0.5]},
+    "head": {"rotation": [0, 180, 0], "translation": [0, 13, 7], "scale": [1, 1, 1]},
+    "firstperson_righthand": {"rotation": [0, 30, 0], "translation": [-1, 4, -1], "scale": [0.6, 0.6, 0.6]},
+    "firstperson_lefthand": {"rotation": [0, 30, 0], "translation": [-1, 4, -1], "scale": [0.6, 0.6, 0.6]},
+    "thirdperson_righthand": {"rotation": [75, 45, 0], "scale": [0.6, 0.6, 0.6]},
+    "thirdperson_lefthand": {"rotation": [75, -45, 0], "scale": [0.6, 0.6, 0.6]}
+  }
 }

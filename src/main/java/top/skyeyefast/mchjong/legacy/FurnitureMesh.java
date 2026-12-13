@@ -5,12 +5,16 @@ final class FurnitureMesh extends FurnitureShape {
     private static final int WHITE = 0xffffffff, SHADE = 0xffb7aca0;
 
     FurnitureMesh(boolean automatic, boolean drawers) {
+        this(automatic, drawers, true);
+    }
+
+    FurnitureMesh(boolean automatic, boolean drawers, boolean cloth) {
         float felt = (float) TableGeometry.FELT_HALF_WIDTH;
         float outer = (float) TableGeometry.OUTER_HALF_WIDTH;
         float leg = felt - .1625f;
         box("wood_oak", -felt - .0625f, .78125f, -felt - .0625f,
             felt + .0625f, .890625f, felt + .0625f, SHADE);
-        box("wood_oak", -felt, .875f, -felt, felt, .925f, felt, WHITE, false, true);
+        box("wood_oak", -felt, .875f, -felt, felt, cloth ? .925f : .9375f, felt, WHITE, !cloth, true);
         frame("wood_oak", felt, outer, .859375f, 1, .015625f, WHITE);
         for (side = 0; side < 4; side++) {
             box("wood_oak", -felt + .03125f, .640625f, felt - .09375f,
@@ -42,8 +46,10 @@ final class FurnitureMesh extends FurnitureShape {
             if (automatic && !drawers) bevel("brass", -.11f, .707f, felt + .0315f, .11f, .758f, felt + .0475f, .004f, WHITE);
             box("brass", felt + .03125f, 1, felt + .03125f, felt + .09375f, 1.002f, felt + .09375f, WHITE);
         }
-        box("felt", -felt, .925f, -felt, felt, .9375f, felt, ClothTexture.CYAN, false, false);
-        clothTop(felt);
+        if (cloth) {
+            box("felt", -felt, .925f, -felt, felt, .9375f, felt, ClothTexture.CYAN, false, false);
+            clothTop(felt);
+        }
     }
 
     private void automaticBase() {

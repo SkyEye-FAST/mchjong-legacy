@@ -1,3 +1,3 @@
 {
-  "parent": "mchjong:block/automatic_mahjong_table"
+  "parent": "mchjong:item/mahjong_table"
 }
