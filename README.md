@@ -48,11 +48,21 @@ Scroll the list on the left to choose a variant. The table supplies the tiles.
    each player picks a wind tile. After seat assignment, every human player
    selects **Ready**. Follow the prompts to roll the dice, deal and draw.
 
-Your seat is at the bottom of the table. Hover over a discard to enlarge
-its row. Click a tile in your hand to discard it, or use the left and right arrows to select a legal
+## Choose a view
+
+Matches open in **Seated View**. In first person, right-drag to look around,
+or hold Shift and right-drag to pan. Scroll to move closer or farther away.
+Hold Shift and scroll to adjust the camera height. Open **Settings** to set
+your preferred distance and height or reset the view direction.
+
+Press **V** or use the top-right view button to switch to **Immersive View**.
+Your hand moves to the foreground. In **Settings**, choose **Facing You**
+to move scores from the centre display to the player cards. Press **V** again
+to return to your seat. View preferences are saved in `config/mchjong/client.cfg`.
+
+Click a tile in your hand to discard it, or use the left and right arrows to select a legal
 discard and press Enter. Press X to pass when available. Escape clears the
-selection first. Other legal actions appear above the
-hand. Use the arrow to see further choices when they do not fit. Close the
+selection first. Use the arrow to see further choices when they do not fit. Close the
 screen to step away and right-click the same table to return. An unattended
 match pauses and eventually expires. Breaking the table removes the match.
 
@@ -165,6 +175,10 @@ uses development names. Run `./gradlew runClient` for a development client or
 `./gradlew runClient -PwithHei` to include Had Enough Items.
 
 The `rules` project downloads the pinned MChjong source archive and compiles
-the Minecraft-independent engine, replay store and statistics code. To update them, set `engine_revision`
+the Minecraft-independent engine, replay store and statistics code. The
+Cleanroom project also compiles the seated camera state, physical table scenes
+and layout classes extracted by `unpackEngine` from that same archive.
+The renderer adapts those coordinates to Minecraft 1.12.2.
+To update the shared code, set `engine_revision`
 to a public commit, update `engine_sha256` to the SHA-256 of its GitHub
 source ZIP, and check the dependency versions against that revision.
