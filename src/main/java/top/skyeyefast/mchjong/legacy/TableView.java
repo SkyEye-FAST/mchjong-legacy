@@ -7,11 +7,15 @@ import java.util.UUID;
 import top.skyeyefast.mchjong.engine.*;
 
 /** Only the intended recipient's legal choices and visible tiles cross the network. */
-record TableView(UUID incarnation, long roomDecision, String variant, int viewer, int host, boolean gathering,
+record TableView(UUID incarnation, long roomDecision, String variant, int viewer, int host, Lobby lobby,
                  List<Member> members, List<Option> controls, boolean invite, long vote, boolean finished, boolean settlement,
                  boolean standings, Game game, String profile, FreePlayView freePlay, boolean paused,
                  PaymentDrawers.View drawers, boolean allowHints, boolean hints, boolean freeCalculator, int preset) {
-    record Member(String name, boolean bot, boolean ready, boolean seated, int wind, String difficulty) {}
+    record Lobby(RoomSeating.Stage stage, boolean manual, TimeControl clock, boolean manualTimeout,
+                 PlayerHandVisibility visibility, boolean openHands) {}
+    record Member(String name, boolean bot, boolean ready, PlayerPresence presence, int wind, String difficulty, boolean maid) {
+        boolean seated() { return presence == PlayerPresence.SEATED; }
+    }
     record Option(int index, String name, List<Integer> arguments) {}
     record Seat(long points, List<Integer> hand, List<Meld> melds, List<Integer> extras,
                 List<Integer> river, int sideways) {
@@ -34,23 +38,22 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
         for (var seat : room.seats()) {
             var player = seat.participant();
             members.add(new Member(player.name(), player.bot() && !player.entityBot(), player.ready(),
-                seat.presence() == PlayerPresence.SEATED, seat.wind(), player.difficulty().translationKey()));
+                seat.presence(), seat.wind(), player.difficulty().translationKey(), player.entityBot()));
         }
         for (int i = 0; i < room.actions().size(); i++) {
             var action = room.actions().get(i);
-            switch (action.type()) {
-                case FILL_BOTS, BEGIN_SEATING, DRAW_WIND, READY, SET_BOT, REMOVE_BOT, TRANSFER_HOST, KICK, RETURN_TO_LOBBY ->
-                    controls.add(new Option(i, action.type().name().toLowerCase(Locale.ROOT), action.arguments()));
-                default -> { }
-            }
+            controls.add(new Option(i, action.type().name().toLowerCase(Locale.ROOT), action.arguments()));
         }
         var free = session instanceof FreePlaySession f ? f : null;
         var table = free == null || room.lobby() ? null : free.view(actor).table();
         boolean canImport = calculator && room.viewerSeat() >= 0
             && !room.paused() && room.exitVote() == null && room.settlement() == null;
         boolean results = room.settlement() != null && !room.settlement().standings() && room.exitVote() == null;
+        var riichi = session instanceof RiichiSession r ? r : null;
+        var lobby = room.lobby() ? new Lobby(room.seating(), room.manual(), session.timeControl(), room.manualTimeout(),
+            riichi == null ? null : riichi.playerHandVisibility(), riichi != null && riichi.openHands()) : null;
         return new TableView(room.incarnation(), room.decision(), room.variant().key(), room.viewerSeat(),
-            room.host(), room.lobby() && room.seating() == RoomSeating.Stage.GATHERING, members, controls,
+            room.host(), lobby, members, controls,
             session.canAddCompanion(actor) && !session.full() && room.seating() == RoomSeating.Stage.GATHERING,
             room.exitVote() == null ? 0 : room.exitVote().id(), room.lifecycle() == TableSession.Lifecycle.FINISHED,
             room.settlement() != null, room.settlement() != null && room.settlement().standings(),

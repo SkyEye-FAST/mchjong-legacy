@@ -72,7 +72,8 @@ public final class TableNetwork implements IGuiHandler {
         CHANNEL.sendTo(snapshot, player);
     }
 
-    enum Kind { ROOM, VARIANT, PLAY, NEXT, EXIT, AGREE, DECLINE, INVITE, PROFILE, FREE_PLAY, PAYMENT, HINTS, PRESET }
+    enum Kind { ROOM, VARIANT, PLAY, NEXT, EXIT, AGREE, DECLINE, INVITE, PROFILE, FREE_PLAY, PAYMENT, HINTS, PRESET,
+        CLOCK, MANUAL_TIMEOUT, VISIBILITY, OPEN_HANDS }
 
     static void sendReplay(EntityPlayerMP player, Replay replay) { CHANNEL.sendTo(replay, player); }
 
@@ -131,7 +132,13 @@ public final class TableNetwork implements IGuiHandler {
             decision = buf.readLong();
             index = buf.readInt();
             int size = buf.readableBytes();
-            if (size % 4 != 0 || size > (kind == Kind.FREE_PLAY ? 16 : kind == Kind.PAYMENT ? 8 : 0))
+            int limit = switch (kind) {
+                case FREE_PLAY -> 4;
+                case PAYMENT -> 2;
+                case CLOCK -> 1;
+                default -> 0;
+            };
+            if (size % 4 != 0 || size / 4 > limit)
                 throw new IllegalArgumentException("Invalid table arguments");
             arguments = new ArrayList<>(size / 4);
             while (buf.isReadable()) arguments.add(buf.readInt());

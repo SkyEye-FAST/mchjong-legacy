@@ -1,0 +1,384 @@
+package top.skyeyefast.mchjong.legacy;
+
+import static net.minecraft.client.resources.I18n.format;
+import static top.skyeyefast.mchjong.legacy.MahjongUi.*;
+import static top.skyeyefast.mchjong.legacy.TableNetwork.Kind.*;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import net.minecraft.client.gui.GuiTextField;
+import net.minecraft.client.renderer.GlStateManager;
+import net.minecraft.util.ResourceLocation;
+import org.lwjgl.input.Keyboard;
+import top.skyeyefast.mchjong.engine.*;
+
+final class RoomLobby extends LobbyUi {
+    private static final ResourceLocation BOT = new ResourceLocation("mchjong:textures/gui/sprites/portrait/bot.png");
+    private static final String[] WINDS = {"east", "south", "west", "north"};
+    private TableView view;
+    private boolean settings;
+    private int first, page, sidebar, links, left, span, footer;
+    private GuiTextField reserve, move;
+
+    RoomLobby(TableScreen screen) { super(screen); }
+
+    void receive(TableView next) {
+        if (view == null || !next.incarnation().equals(view.incarnation()) || next.roomDecision() != view.roomDecision()) {
+            dismiss();
+            if (view == null || !view.variant().equals(next.variant())) {
+                first = -1;
+                page = 0;
+            }
+            if (view == null || view.lobby().stage() != next.lobby().stage()) settings = false;
+            reserve = move = null;
+        }
+        view = next;
+    }
+
+    private boolean host() { return view.viewer() == view.host() && view.vote() == 0; }
+    private boolean gathering() { return view.lobby().stage() == RoomSeating.Stage.GATHERING; }
+
+    private Runnable action(String name, Integer... args) {
+        for (var option : view.controls()) {
+            if (option.name().equals(name) && option.arguments().equals(List.of(args))) return send(option);
+        }
+        return null;
+    }
+
+    private Runnable send(TableView.Option option) {
+        return () -> screen.choose(ROOM, view.roomDecision(), option.index());
+    }
+
+    void draw(int x, int y) {
+        begin(x, y);
+        int w = screen.width, h = screen.height;
+        sidebar = Math.clamp((w - 32) * 4 / 15, 96, 150);
+        links = h - 106;
+        left = 26 + sidebar;
+        span = w - 16 - left;
+        footer = h - 40;
+        if (reserve != null) clock();
+        else {
+            panel(4, 4, w - 8, h - 8);
+            header();
+            navigation();
+            if (settings) settings();
+            else roster();
+            footer();
+        }
+        finish(x, y);
+    }
+
+    private String subtitle() {
+        if (view.profile() != null) return FreePlayPanel.profileName(VariantDefinitions.freePlayProfile(view.profile()).orElseThrow());
+        if (view.preset() >= 0) return format(ScoredPreset.ALL.get(view.preset()).translationKey());
+        return format("variant.mchjong." + view.variant());
+    }
+
+    private void header() {
+        String title = format("lobby.mchjong.stage." + view.lobby().stage().name().toLowerCase(Locale.ROOT));
+        String subtitle = subtitle();
+        String[] keys = {"settings.mchjong.scopes", "action.mchjong.leave_room", "room.mchjong.dissolve"};
+        int w = 56;
+        for (String key : keys) w = Math.max(w, font.getStringWidth(format(key)) + 20);
+        w = Math.min(w, Math.max(56, (screen.width - 32) / 6));
+        int x = screen.width - 16 - 3 * w - 10;
+        int space = x - 26;
+        int offset = font.getStringWidth(title) * 2 + 10;
+        if (offset + font.getStringWidth(subtitle) <= space) {
+            large(title, 16, 18, IVORY);
+            text(subtitle, 16 + offset, 26, space - offset, MUTED);
+        } else {
+            text(title, 16, 18, space, IVORY);
+            text(subtitle, 16, 29, space, MUTED);
+        }
+        for (int i = 0; i < keys.length; i++, x += w + 5) {
+            String label = format(keys[i]);
+            if (i > 0 && font.getStringWidth(label) > w - 10) label = format(keys[i] + ".short");
+            Runnable click = switch (i) {
+                case 0 -> () -> settings = true;
+                case 1 -> action("leave_room");
+                default -> host() ? () -> screen.choose(EXIT, view.roomDecision(), 0) : null;
+            };
+            control(x, 16, w, 22, label, i == 0 ? Style.TILE : Style.DANGER, click);
+        }
+    }
+
+    private int visible() { return Math.max(1, (links - 47 - 8 + 4) / 26); }
+
+    private void navigation() {
+        var variants = MahjongVariant.values();
+        int rows = visible(), count = variants.size();
+        int selected = 0;
+        for (int i = 0; i < count; i++) if (variants.get(i).key().equals(view.variant())) selected = i;
+        if (first < 0) first = Math.max(0, selected - rows + 1);
+        first = Math.clamp(first, 0, Math.max(0, count - rows));
+        int w = sidebar - (rows < count ? 6 : 0);
+        for (int i = first; i < Math.min(count, first + rows); i++) {
+            int y = 47 + (i - first) * 26;
+            int index = i;
+            boolean active = i == selected, editable = host() && gathering();
+            Style style = active ? Style.SELECTED : editable ? Style.DOWN : Style.DISABLED;
+            boolean hover = !menuOpen() && !active && editable && screen.target(16, y, w, 22,
+                () -> screen.choose(VARIANT, view.roomDecision(), index));
+            MahjongUi.button(16, y, w, 22, "", style, hover);
+            text(format("variant.mchjong." + variants.get(i).key()), 24, y + (active ? 3 : 5), w - 16, style.caption);
+            if (!editable && over(16, y, w, 22)) hint(format("lobby.mchjong.variant_host_only"));
+        }
+        if (rows < count) {
+            int track = rows * 26 - 4, x = 16 + sidebar - 3;
+            int y = 47 + first * track / count;
+            drawRect(x, 47, x + 2, 47 + track, 0x55000000);
+            drawRect(x, y, x + 2, y + rows * track / count, MUTED);
+            if (!menuOpen()) screen.target(x - 2, 47, 6, track, () -> first = Math.clamp((my - 47) * count / track, 0, count - rows));
+        }
+        groove(16, links, sidebar, 90, false, false);
+        for (int i = 1; i < 4; i++) drawRect(21, links + 22 * i, 11 + sidebar, links + 22 * i + 1, 0x55000000);
+        row(16, links + 1, sidebar, format(settings ? "room.mchjong.participants" : "lobby.mchjong.match_settings"),
+            ">", () -> settings = !settings);
+        row(16, links + 23, sidebar, format(view.invite() ? "legacy.mchjong.invite" : "ui.mchjong.invite"),
+            ">", view.invite() ? () -> screen.choose(INVITE, view.roomDecision(), 0) : null);
+        row(16, links + 45, sidebar, format("replay.mchjong.title"), ">", null);
+        row(16, links + 67, sidebar, format("profile.mchjong.title"), ">", null);
+    }
+
+    private void roster() {
+        int count = view.members().size();
+        int height = Math.clamp((footer - 6 - 47 - (count - 1) * 4) / count, 20, 42);
+        int size = Math.clamp(height - 12, 8, 30);
+        for (int i = 0; i < count; i++) {
+            int y = 47 + i * (height + 4), mid = y + height / 2;
+            var member = view.members().get(i);
+            groove(left, y, span, height, i == view.viewer(), false);
+            int right = seatControls(i, member, mid, Math.min(22, height - 6));
+            if (member.wind() >= 0) {
+                String wind = format("wind.mchjong." + WINDS[member.wind()] + ".short");
+                if (height >= 30) large(wind, left + 8, mid - 8, GOLD);
+                else text(wind, left + 8, mid - 4, 20, GOLD);
+            }
+            int face = left + 36;
+            if (!member.name().isEmpty()) portrait(member, face, mid - size / 2, size);
+            int x = face + size + 10;
+            String name = member.name().isEmpty() ? format("room.mchjong.empty") : screen.name(i);
+            text(name, x, mid - (height >= 30 ? 11 : 4), right - x, member.name().isEmpty() ? MUTED : IVORY);
+            if (member.name().isEmpty()) continue;
+            String status = member.maid() ? format("room.mchjong.maid") : member.bot() ? format("ui.mchjong.bot", "").strip()
+                : format("room.mchjong." + switch (member.presence()) {
+                    case SEATED -> "present";
+                    case AWAY -> "away.short";
+                    case DISCONNECTED -> "disconnected.short";
+                });
+            if (height >= 30) {
+                if (i == view.host()) x = word("room.mchjong.host.short", x, mid + 3, right, GOLD);
+                text(status, x, mid + 3, right - x, MUTED);
+                x += font.getStringWidth(status) + 10;
+                if (member.ready()) word("ui.mchjong.ready", x, mid + 3, right, POSITIVE);
+            }
+            if (over(left, y, right - left, height) && (height < 30 || !host()))
+                hint(name + "   " + status + (member.bot() ? "   " + format(member.difficulty()) : "")
+                    + (member.ready() ? "   " + format("ui.mchjong.ready") : ""));
+        }
+    }
+
+    private int word(String key, int x, int y, int right, int color) {
+        String label = format(key);
+        text(label, x, y, right - x, color);
+        return x + font.getStringWidth(label) + 10;
+    }
+
+    private void portrait(TableView.Member member, int x, int y, int size) {
+        GlStateManager.color(1, 1, 1, 1);
+        if (member.bot()) {
+            mc.getTextureManager().bindTexture(BOT);
+            drawModalRectWithCustomSizedTexture(x, y, 0, 0, size, size, size, size);
+        } else {
+            var info = mc.getConnection().getPlayerInfo(member.name());
+            if (info == null) return;
+            mc.getTextureManager().bindTexture(info.getLocationSkin());
+            drawScaledCustomSizeModalRect(x, y, 8, 8, 8, 8, size, size, 64, 64);
+            GlStateManager.enableBlend();
+            drawScaledCustomSizeModalRect(x, y, 40, 8, 8, 8, size, size, 64, 64);
+            GlStateManager.disableBlend();
+        }
+    }
+
+    private int seatControls(int seat, TableView.Member member, int mid, int h) {
+        int right = left + span - 10, y = mid - h / 2;
+        var choices = new ArrayList<Choice>();
+        for (var option : view.controls()) {
+            var args = option.arguments();
+            if (args.isEmpty() || args.getFirst() != seat) continue;
+            if (option.name().equals("set_bot"))
+                choices.add(new Choice(format(BotDifficulty.values()[args.get(1)].translationKey()), send(option)));
+            if (option.name().equals("remove_bot")) choices.add(new Choice(format("action.mchjong.remove_bot"), send(option)));
+        }
+        if (!choices.isEmpty()) {
+            right -= 72;
+            if (choices.size() == 1) control(right, y, 72, h, choices.getFirst().label(), Style.TILE, choices.getFirst().action());
+            else dropdown(right, y, 72, h, format(member.bot() ? member.difficulty() : "room.mchjong.add_bot"), choices);
+        } else {
+            for (String type : List.of("kick", "transfer_host")) {
+                Runnable click = action(type, seat);
+                if (click == null) continue;
+                boolean kick = type.equals("kick");
+                int w = Math.min(72, (span - 92) / 2);
+                right -= w;
+                control(right, y, w, h, format(kick ? "room.mchjong.kick" : "room.mchjong.transfer"), kick ? Style.DANGER : Style.TILE, click);
+                if (over(right, y, w, h)) hint(format(kick ? "room.mchjong.kick_player" : "room.mchjong.transfer_host", member.name()));
+                right -= 4;
+            }
+        }
+        return right - 4;
+    }
+
+    private void footer() {
+        if (view.lobby().stage() == RoomSeating.Stage.DRAWING) {
+            int count = view.members().size(), step = (span + 4) / count;
+            for (int i = 0; i < count; i++)
+                control(left + i * step, footer, step - 4, 24, format("room.mchjong.wind_tile", i + 1), Style.PRIMARY, action("draw_wind", i));
+            return;
+        }
+        Runnable fill = action("fill_bots"), next = action(gathering() ? "begin_seating" : "ready");
+        String label = gathering()
+            ? next != null ? view.lobby().manual() ? "room.mchjong.start_manual" : "room.mchjong.start_auto"
+                : host() ? "lobby.mchjong.wait_players" : "room.mchjong.wait_host"
+            : next == null ? "room.mchjong.take_seats" : view.members().get(view.viewer()).ready() ? "action.mchjong.unready" : "action.mchjong.ready";
+        String primary = format(label), secondary = format("action.mchjong.fill_bots");
+        int w = Math.min(fill == null ? span : (span - 4) / 2, Math.max(170,
+            Math.max(font.getStringWidth(primary), fill == null ? 0 : font.getStringWidth(secondary)) + 40));
+        int x = left + span - w;
+        if (fill != null) control(x - w - 4, footer, w, 24, secondary, Style.PRIMARY, fill);
+        control(x, footer, w, 24, primary, Style.PRIMARY, next);
+    }
+
+    private record Setting(String label, String value, java.util.function.IntConsumer click) {}
+
+    private void settings() {
+        var options = new ArrayList<Setting>();
+        var room = view.lobby();
+        boolean free = view.profile() != null;
+        options.add(new Setting(format(free ? "free_play.mchjong.profile" : "rules.mchjong.title"), subtitle(),
+            host() && gathering() && (free || view.preset() >= 0) ? this::presets : null));
+        if (room.visibility() != null) {
+            options.add(new Setting(format("settings.mchjong.hand_visibility.label"), visibility(room.visibility()), host() ? y -> {
+                var choices = new ArrayList<Choice>();
+                for (var v : PlayerHandVisibility.values()) choices.add(new Choice(visibility(v),
+                    () -> screen.choose(VISIBILITY, view.roomDecision(), v.ordinal())));
+                openMenu(left, y, span, 22, choices);
+            } : null));
+            toggle(options, "open_hands", room.openHands(), OPEN_HANDS);
+        }
+        if (!free) {
+            var time = room.clock();
+            options.add(new Setting(format("ui.mchjong.clock_settings"),
+                format("lobby.mchjong.clock_summary", time.moveSeconds(), time.reserveSeconds()), host() ? y -> {
+                    reserve = number(Integer.toString(time.reserveSeconds()), 200, 3, false);
+                    move = number(Integer.toString(time.moveSeconds()), 200, 3, false);
+                } : null));
+            if (room.manual()) toggle(options, "manual_timeout", room.manualTimeout(), MANUAL_TIMEOUT);
+        }
+        if (view.allowHints()) toggle(options, "convenience_hints", view.hints(), HINTS);
+        int rows = (footer - 6 - 47) / 22;
+        boolean paged = rows < options.size();
+        if (paged) rows--;
+        int pages = Math.ceilDiv(options.size(), rows);
+        page = Math.min(page, pages - 1);
+        int count = Math.min(rows, options.size() - page * rows);
+        groove(left, 47, span, count * 22 + 2, false, false);
+        for (int i = 0; i < count; i++) {
+            int y = 48 + 22 * i;
+            if (i > 0) drawRect(left + 5, y - 1, left + span - 5, y, 0x55000000);
+            var option = options.get(page * rows + i);
+            row(left, y, span, option.label(), option.value(), option.click() == null ? null : () -> option.click().accept(y));
+        }
+        if (paged) {
+            int y = footer - 26;
+            control(left, y, 30, 20, "<", Style.TILE, page > 0 ? () -> page-- : null);
+            centered((page + 1) + " / " + pages, left + span / 2, y + 5, span - 64, IVORY);
+            control(left + span - 30, y, 30, 20, ">", Style.TILE, page + 1 < pages ? () -> page++ : null);
+        }
+    }
+
+    private static String visibility(PlayerHandVisibility v) {
+        return format("settings.mchjong.hand_visibility." + v.name().toLowerCase(Locale.ROOT));
+    }
+
+    private void toggle(List<Setting> options, String key, boolean enabled, TableNetwork.Kind kind) {
+        options.add(new Setting(format("settings.mchjong." + key), format(enabled ? "options.on" : "options.off"),
+            host() ? y -> screen.choose(kind, view.roomDecision(), enabled ? 0 : 1) : null));
+    }
+
+    private void presets(int y) {
+        var choices = new ArrayList<Choice>();
+        boolean fourth = view.members().size() == 4 && !view.members().get(3).name().isEmpty();
+        if (view.profile() != null) {
+            for (var profile : VariantDefinitions.freePlayProfiles()) {
+                int index = choices.size();
+                choices.add(new Choice(FreePlayPanel.profileName(profile), fourth && profile.seats() == 3 ? null
+                    : () -> screen.choose(PROFILE, view.roomDecision(), index)));
+            }
+        } else {
+            for (int i = 0; i < ScoredPreset.ALL.size(); i++) {
+                int index = i;
+                var preset = ScoredPreset.ALL.get(i);
+                if (!preset.variant().key().equals(view.variant())) continue;
+                var rules = preset.rules() instanceof RiichiRules r ? r : null;
+                String title = format(preset.translationKey()) + (rules == null ? "" : "   " + format(rules.redFives().translationKey()));
+                choices.add(new Choice(title, fourth && rules != null && rules.players() == 3 ? null
+                    : () -> screen.choose(PRESET, view.roomDecision(), index)));
+            }
+        }
+        openMenu(left, y, span, 22, choices);
+    }
+
+    private void clock() {
+        int x = screen.width / 2 - 100, y = (screen.height - 180) / 2;
+        panel(x - 12, y, 224, 180);
+        text(format("ui.mchjong.clock_settings"), x, y + 12, 200, IVORY);
+        text(format("ui.mchjong.reserve_time"), x, y + 34, 200, MUTED);
+        text(format("ui.mchjong.move_time"), x, y + 80, 200, MUTED);
+        int r = integer(reserve), m = integer(move);
+        boolean validReserve = r >= 0 && r <= 600, validMove = m >= 1 && m <= 120;
+        field(reserve, x, y + 48, validReserve);
+        field(move, x, y + 94, validMove);
+        control(x, y + 148, 96, 20, format("gui.done"), Style.PRIMARY, validReserve && validMove ? () -> {
+            TableNetwork.choose(screen.inventorySlots.windowId, view.incarnation(), CLOCK, view.roomDecision(), r, List.of(m));
+            reserve = move = null;
+        } : null);
+        control(x + 104, y + 148, 96, 20, format("gui.cancel"), Style.TILE, () -> reserve = move = null);
+    }
+
+    void focus(int x, int y) {
+        if (reserve != null) {
+            reserve.mouseClicked(x, y, 0);
+            move.mouseClicked(x, y, 0);
+        }
+    }
+
+    boolean keyTyped(char character, int key) {
+        if (menuKey(key)) return true;
+        if (reserve != null) {
+            if (key == Keyboard.KEY_ESCAPE) {
+                reserve = move = null;
+                screen.clearTargets();
+            } else if (key == Keyboard.KEY_TAB) {
+                move.setFocused(reserve.isFocused());
+                reserve.setFocused(!move.isFocused());
+            } else {
+                reserve.textboxKeyTyped(character, key);
+                move.textboxKeyTyped(character, key);
+            }
+            return true;
+        }
+        return false;
+    }
+
+    void scroll(int x, int y, int delta) {
+        if (menuOpen()) scrollMenu(delta);
+        else if (reserve == null && x >= 16 && x < 16 + sidebar && y >= 45 && y < links - 6) {
+            first = Math.clamp(first + delta, 0, Math.max(0, MahjongVariant.values().size() - visible()));
+            screen.clearTargets();
+        }
+    }
+}

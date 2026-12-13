@@ -19,15 +19,22 @@ final class MahjongUi extends Gui {
         LACQUER = texture("material/lacquer"), STONE = texture("material/stone");
 
     enum Style {
-        TILE(BONE, JADE, INK), SELECTED(BONE, JADE, INK), DOWN(JADE, BONE, IVORY),
-        PRIMARY(BRASS, BRASS, INK), DANGER(LACQUER, LACQUER, IVORY), DISABLED(STONE, STONE, 0xff51514a);
+        TILE(BONE, JADE, -1, 0xfffcf8ec, 0xffd6cbb0, INK),
+        SELECTED(BONE, JADE, -1, 0xfffcf8ec, 0xffd6cbb0, INK),
+        DOWN(JADE, BONE, 0xffe3ded1, 0xff42967a, 0xff1f5846, IVORY),
+        PRIMARY(BRASS, BRASS, 0xff81733f, 0xfff0d48a, 0xffb08a3c, INK),
+        DANGER(LACQUER, LACQUER, 0xff896c66, 0xffd65646, 0xff92241c, IVORY),
+        DISABLED(STONE, STONE, 0xff889c99, 0xffaaaaa0, 0xff828278, 0xff5f5f58);
 
         final ResourceLocation face, body;
-        final int caption;
+        final int bodyTint, highlight, shade, caption;
 
-        Style(ResourceLocation face, ResourceLocation body, int caption) {
+        Style(ResourceLocation face, ResourceLocation body, int bodyTint, int highlight, int shade, int caption) {
             this.face = face;
             this.body = body;
+            this.bodyTint = bodyTint;
+            this.highlight = highlight;
+            this.shade = shade;
             this.caption = caption;
         }
     }
@@ -78,6 +85,7 @@ final class MahjongUi extends Gui {
     }
 
     static void panel(int x, int y, int w, int h) {
+        drawRect(x + 3, y + 3, x + w + 3, y + h + 3, 0x6e000000);
         surface(FELT, x + 4, y + 4, w - 8, h - 8, -1);
         rim(FRAME, x, y, w, h, 96, 5);
     }
@@ -102,15 +110,16 @@ final class MahjongUi extends Gui {
 
     static void button(int x, int y, int w, int h, String text, Style style, boolean hover) {
         int lift = style == Style.SELECTED ? 2 : 0;
-        drawRect(x + 1, y + 1, x + w + 1, y + h + 1, 0x60000000);
+        drawRect(x + 1 + lift, y + 1, x + w + 1 + lift, y + h + 1, 0x6e000000);
         y -= lift;
-        drawRect(x, y, x + w, y + h, 0xff18261f);
-        int bottom = y + h - 3;
-        surface(style.body, x + 1, bottom, w - 2, 2, style.body == style.face ? 0xff907e65 : -1);
-        surface(style.face, x + 1, y + 1, w - 2, h - 4, -1);
-        drawRect(x + 1, y + 1, x + w - 1, y + 2, 0x55ffffff);
-        drawRect(x + 1, bottom - 1, x + w - 1, bottom, 0x40271c10);
-        if (hover) drawRect(x + 1, y + 1, x + w - 1, bottom, 0x30ffffff);
+        drawRect(x, y, x + w, y + h, 0xff2f261c);
+        int edge = Math.clamp(h / 7, 2, 4);
+        int bottom = y + h - 1 - edge;
+        surface(style.body, x + 1, bottom, w - 2, edge, style.bodyTint);
+        surface(style.face, x + 1, y + 1, w - 2, h - edge - 2, -1);
+        drawRect(x + 1, y + 1, x + w - 1, y + 2, style.highlight);
+        drawRect(x + 1, bottom - 1, x + w - 1, bottom, style.shade);
+        if (hover) drawRect(x + 1, y + 1, x + w - 1, bottom, 0x26ffffff);
         if (!text.isEmpty()) centered(text, x + w / 2, y + (h - 10) / 2, w - 6, style.caption);
     }
 

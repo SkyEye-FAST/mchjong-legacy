@@ -175,6 +175,23 @@ public final class TableEntity extends TileEntity implements ITickable {
                     if (player != null) player.sendMessage(new TextComponentTranslation("legacy.mchjong.no_maid"));
                 }
             }
+            case CLOCK -> {
+                if (session.decision() != token || index < 0 || index > 600 || request.arguments.size() != 1) return;
+                int move = request.arguments.getFirst();
+                if (move < 1 || move > 120 || !session.configureClock(actor, new TimeControl(index, move))) return;
+            }
+            case MANUAL_TIMEOUT -> {
+                if (index < 0 || index > 1 || !session.configureManualTimeout(actor, token, index == 1)) return;
+            }
+            case VISIBILITY -> {
+                var values = PlayerHandVisibility.values();
+                if (!(session instanceof RiichiSession s) || index < 0 || index >= values.length
+                        || !s.configureHandVisibility(actor, token, values[index])) return;
+            }
+            case OPEN_HANDS -> {
+                if (!(session instanceof RiichiSession s) || index < 0 || index > 1
+                        || !s.configureOpenHands(actor, token, index == 1)) return;
+            }
             case HINTS -> {
                 if (index < 0 || index > 1 || !session.configureConvenienceHints(actor, token, index == 1)) return;
             }
