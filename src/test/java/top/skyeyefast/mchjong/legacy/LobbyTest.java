@@ -24,6 +24,88 @@ final class LobbyTest {
     @Test void automaticSeating() { opening(false); }
     @Test void manualWindDraw() { opening(true); }
 
+    @Test void worldPolicyRoundTripAndLiveRestrictions(@TempDir Path root) throws IOException {
+        var path = root.resolve("config/mchjong-world.toml");
+        var settings = new LegacyWorldSettings(path);
+        require(settings.policy().gamePolicy().equals(WorldPolicy.DEFAULT), "default world rules");
+        require(!settings.policy().invitationTeleport() && settings.policy().invitationsEnabled(), "travel opt-in");
+        settings.set("invitationTeleport", true);
+        settings.set("allowBots", false);
+        settings.set("allowCustomRules", false);
+        settings.set("allowExperienceRewards", true);
+        settings.set("deductNegativeExperience", false);
+        settings.setMaxExperienceChange(325);
+        settings.setSpectatorHandVisibility(SpectatorHandVisibility.FOLLOW_PLAYERS);
+        settings.setForcedPreset(RiichiPreset.TENHOU_3);
+        var restored = new LegacyWorldSettings(path);
+        require(restored.policy().equals(settings.policy()), "all settings survive a restart");
+        var policy = restored.policy().gamePolicy();
+        require(policy.limitExperienceChange(350) == 325 && policy.limitExperienceChange(-350) == 0, "bounded rewards");
+        var room = room(MahjongVariant.RIICHI, false);
+        act(room, "fill_bots");
+        room.configureWorld(policy);
+        require(room.capacity() == 3 && !room.occupied(1) && !room.occupied(2), "remove bots before resizing");
+        require(snapshot(room).controls().stream().noneMatch(o -> o.name().equals("fill_bots")), "bot lock");
+        require(!MatchRules.of(room.variant(), RiichiPreset.WRC.config()).apply(room, HOST, room.decision()), "preset lock");
+        java.nio.file.Files.writeString(path, "allowBots = true");
+        org.junit.jupiter.api.Assertions.assertThrows(IOException.class, restored::reload);
+        require(restored.policy().equals(settings.policy()), "failed reload keeps the last valid policy");
+    }
+
+    @Test void privateAutomationUsesTheMatchDecision() {
+        for (var variant : MahjongVariant.values()) {
+            if (!VariantDefinitions.keepsRecords(variant)) continue;
+            var s = room(variant, false);
+            require(snapshot(s).automation() == null, "no lobby switches");
+            act(s, "fill_bots");
+            act(s, "begin_seating");
+            s.synchronizeSeats(Map.of(HOST, s.seatOf(HOST)));
+            act(s, "ready");
+            for (int i = 0; i < 200 && s.lobby(); i++) s.tick();
+            var view = snapshot(s);
+            require(MatchAutomation.DEFAULT.equals(view.automation()), "default automation " + variant);
+            var option = MatchAutomation.Option.WIN;
+            require(!s.configureAutomation(HOST, s.tableId(), view.incarnation(), view.matchDecision() - 1, option, true),
+                "stale decision " + variant);
+            require(!s.configureAutomation(UUID.randomUUID(), s.tableId(), view.incarnation(), view.matchDecision(), option, true),
+                "outsider " + variant);
+            require(s.configureAutomation(HOST, s.tableId(), view.incarnation(), view.matchDecision(), option, true),
+                "set automation " + variant);
+            require(snapshot(s).automation().win() && s.roomView(UUID.randomUUID()).automation() == null, "private preference");
+            var copy = TableSessionCodec.restore(TableSessionCodec.save(s));
+            copy.synchronizeSeats(Map.of(HOST, copy.seatOf(HOST)));
+            require(snapshot(copy).automation().win(), "restore automation " + variant);
+        }
+    }
+
+    @Test void policyProjectionSeparatesHostAndOperator(@TempDir Path root) throws IOException {
+        var settings = new LegacyWorldSettings(root.resolve("mchjong-world.toml"));
+        settings.set("invitationsEnabled", false);
+        settings.set("replaysEnabled", false);
+        settings.set("allowCustomRules", false);
+        settings.setForcedPreset(RiichiPreset.TENHOU_4);
+        var policy = settings.policy();
+        var room = room(MahjongVariant.RIICHI, false);
+        room.configureWorld(policy.gamePolicy());
+        for (boolean operator : new boolean[]{false, true}) {
+            var view = TableView.of(room, HOST, null, false, null, null, policy, operator);
+            var received = JSON.fromJson(JSON.toJson(view), TableView.class);
+            require(received.host() == received.viewer() && received.canEditWorld() == operator, "operator is not the host role");
+            require(received.worldPolicy().equals(policy) && !received.worldPolicy().invitationsEnabled()
+                && !received.worldPolicy().replaysEnabled(), "published world policy");
+        }
+        var preset = RiichiPreset.TENHOU_4.config();
+        require("forced_preset".equals(RulesEditor.policyError(policy, RiichiPreset.WRC.config())), "forced preset");
+        require("custom_locked".equals(RulesEditor.policyError(policy, preset.with(RiichiRuleOption.STARTING_POINTS, 28700))),
+            "fixed riichi settings locked");
+        require(RulesEditor.policyError(policy, preset.with(RiichiRuleOption.KUITAN, 0)) == null,
+            "preset-adjustable riichi settings stay available");
+        require("custom_locked".equals(RulesEditor.policyError(policy, SichuanPreset.SBR_2025.config())), "Sichuan lock");
+        require(RulesEditor.policyError(policy, TaiwanGameState.Rules.of(TaiwanPreset.values()[0].rules())) == null,
+            "Taiwan presets stay available");
+        require(RulesEditor.policyError(policy, new HongKongRules(false)) == null, "Hong Kong flower switch is a preset");
+    }
+
     @Test void liveSceneUsesOnlyRecipientTiles() {
         for (var variant : MahjongVariant.values()) {
             if (!VariantDefinitions.keepsRecords(variant)) continue;
@@ -40,7 +122,7 @@ final class LobbyTest {
             var board = new TableBoard(view, List.of(), true);
             long wall = board.pieces.stream().filter(p -> p.area() == ChineseTableScene.Area.WALL).count();
             require(wall > 0 && wall == view.game().wall().stream().filter(t -> t != Tile.ABSENT).count(), "wall " + variant);
-            var hand = new TableHand(board.state, 740);
+            var hand = new TableHand(board.state, 740, TableAppearance.EMPTY);
             var own = board.state.seats().get(view.viewer()).hand();
             require(!own.isEmpty(), "deal " + variant);
             for (int id : own) {
@@ -70,6 +152,89 @@ final class LobbyTest {
         profiles.record(match);
         require(before.equals(profiles.load(HOST, "Host", replays)), "no duplicate on archive retry");
         require(profiles.load(UUID.randomUUID(), "Other", replays).totalMatches() == 0, "private history");
+    }
+
+    @Test void debugMatchRetainsSeatsAndCannotEarnAdvancements() {
+        var previous = room(MahjongVariant.RIICHI, false);
+        var guest = UUID.randomUUID();
+        require(previous.join(guest, "Guest", 2), "guest ready for debugging");
+        require(previous.queueDebugRig("YAKUMAN"), "rig queued");
+        var debug = new TableDebugSettings();
+        debug.autoplay = debug.unattended = true;
+        debug.seed = 42L;
+        debug.paceMillis = 50;
+        var game = VariantDefinitions.createDebugSession(previous.tableId(), 42, MahjongVariant.RIICHI, "MAHJONG_SOUL_4");
+        game.configureDebug(debug);
+        game.configureEquipment(false, game.requiredTiles());
+        game.inheritDebugRig(previous);
+        var events = new java.util.ArrayList<AdvancementFacts.Event>();
+        AdvancementFacts.observe(game, events::add, failure -> { throw failure; });
+        require(game.startSeatedMatch(previous), "debug start");
+        require(game.host() == 0 && game.seatOf(guest) == 2 && game.trainingSeat(1), "debug seating");
+        for (int tick = 0; tick < 200 && game.pendingReplays().isEmpty(); tick++) game.tick();
+        var view = snapshot(game);
+        require(view.settlement() && view.riichi().wins().getFirst().score().yakuman() > 0, "deterministic settlement");
+        require(view.riichi().wins().getFirst().seat() == game.host(), "rig targets host");
+        require(events.isEmpty() && LegacyDebug.tainted(game), "debug record suppression");
+        var restored = TableSessionCodec.restore(TableSessionCodec.save(game));
+        require(LegacyDebug.tainted(restored), "debug flag survives chunk unload");
+        restored.closeMatch();
+        require(!LegacyDebug.tainted(restored), "debug flag clears for the next lobby");
+    }
+
+    @Test void lastPlayerPromptIsBoundToItsTableIncarnation() {
+        var s = room(MahjongVariant.RIICHI, false);
+        act(s, "fill_bots");
+        act(s, "begin_seating");
+        s.synchronizeSeats(Map.of(HOST, s.seatOf(HOST)));
+        act(s, "ready");
+        for (int i = 0; i < 200 && s.lobby(); i++) s.tick();
+        s.unseat(HOST, true);
+        var token = UUID.randomUUID();
+        var prompt = new TableLeave.Pending(HOST, s.incarnation(), s.decision(), token, 100);
+        require(s.paused() && prompt.accepts(s, HOST, token, 101), "last player may answer");
+        require(!prompt.accepts(s, HOST, UUID.randomUUID(), 101), "unknown token");
+        require(!prompt.accepts(s, UUID.randomUUID(), token, 101), "other player");
+        require(!prompt.accepts(s, HOST, token, 100 + TableLeave.LIFETIME), "expired token");
+        var restored = TableSessionCodec.restore(TableSessionCodec.save(s));
+        require(!prompt.accepts(restored, HOST, token, 101), "unloaded table");
+        require(s.resolveLeave(HOST, true) && s.paused() && !prompt.accepts(s, HOST, token, 102), "retain once");
+        require(s.join(HOST, "Host", s.seatOf(HOST)) && !s.paused(), "resume");
+        s.unseat(HOST, true);
+        require(s.resolveLeave(HOST, false) && s.lobby() && s.host() < 0, "end when requested");
+    }
+
+    @Test void leaveNetworkRejectsTrailingDataAndNonBooleanAnswers() {
+        var packet = new TableLeave.Answer();
+        packet.pos = new net.minecraft.util.math.BlockPos(18, 65, -4);
+        packet.token = UUID.randomUUID();
+        packet.retain = true;
+        var wire = io.netty.buffer.Unpooled.buffer();
+        try {
+            packet.toBytes(wire);
+            var received = new TableLeave.Answer();
+            received.fromBytes(wire.duplicate());
+            require(received.retain && packet.pos.equals(received.pos) && packet.token.equals(received.token), "leave answer");
+            wire.setByte(24, 2);
+            org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> received.fromBytes(wire.duplicate()));
+            wire.setByte(24, 1).writeByte(0);
+            org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> received.fromBytes(wire.duplicate()));
+        } finally { wire.release(); }
+    }
+
+    @Test void debugPresetsCoverEveryScoredVariant() {
+        for (var variant : MahjongVariant.values()) {
+            if (!VariantDefinitions.keepsRecords(variant)) continue;
+            var presets = new java.util.ArrayList<>(VariantDefinitions.debugPresets(variant, false));
+            if (presets.isEmpty()) presets.add(null);
+            for (var preset : presets) {
+                var game = VariantDefinitions.createDebugSession(UUID.randomUUID(), 42, variant, preset);
+                game.configureEquipment(false, game.requiredTiles());
+                require(game.startBotMatch() && game.botOnlyMatch() && LegacyDebug.tainted(game), "bot match " + variant + "/" + preset);
+                var restored = TableSessionCodec.restore(TableSessionCodec.save(game));
+                require(restored.botOnlyMatch() && LegacyDebug.tainted(restored), "restored bots " + variant + "/" + preset);
+            }
+        }
     }
 
     private static TableSession room(MahjongVariant variant, boolean manual) {
@@ -132,6 +297,7 @@ final class LobbyTest {
         act(s, "ready");
         for (int i = 0; i < 200 && s.lobby(); i++) s.tick();
         require(!s.lobby() && snapshot(s).game().seats().size() == 3, "open three-player game");
+        if (manual) require(snapshot(s).automation() == null, "manual tables do not automate plays");
     }
 
     private static void act(TableSession s, String name) {

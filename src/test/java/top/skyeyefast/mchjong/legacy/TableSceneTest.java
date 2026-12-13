@@ -81,6 +81,38 @@ final class TableSceneTest {
         assertEquals(Math.toDegrees(Math.atan2(2.10 - 15.0 / 16, 1.8)), camera.pitch(), 1e-5);
     }
 
+    @Test void seatedLeanKeepsTheBottomEdgeAndPickerAlignedForEveryWind() {
+        float tilt = new SeatedCameraState(2, 2.10).pitch();
+        var size = TileDimensions.SMALL;
+        for (int side = 0; side < 4; side++) {
+            var center = TableGeometry.orient(.2, TableGeometry.FELT_Y + size.height() / 2, 1.2, side);
+            var piece = new ChineseTableScene.Piece(0, side, ChineseTableScene.Area.HAND, 0, center,
+                90 * side, false, false, size);
+            assertSame(center, SeatedLean.center(piece, 0));
+            var bottom = SeatedLean.local(center.add(0, -size.height() / 2, 0), piece, tilt);
+            assertEquals(0, bottom.x, 1e-8);
+            assertEquals(-size.height() / 2, bottom.y, 1e-8);
+            assertEquals(0, bottom.z, 1e-8);
+            var right = TableGeometry.orient(size.width() / 2, 0, 0, side);
+            var edge = SeatedLean.local(SeatedLean.center(piece, tilt).add(right), piece, tilt);
+            assertEquals(size.width() / 2, edge.x, 1e-8);
+            assertEquals(0, edge.y, 1e-8);
+            assertEquals(0, edge.z, 1e-8);
+        }
+    }
+
+    @Test void tableLightKeepsTransparencyAndDifferentiatesTheThreeAxes() {
+        int tint = 0x509cd4db;
+        int top = TableLighting.shade(tint, 0, 1, 0);
+        int front = TableLighting.shade(tint, 0, 0, 1);
+        int side = TableLighting.shade(tint, 1, 0, 0);
+        assertEquals(0x50, top >>> 24);
+        assertEquals(0x50, side >>> 24);
+        assertTrue((top & 255) > (front & 255));
+        assertTrue((front & 255) > (side & 255));
+        assertEquals(side, TableLighting.shade(tint, -1, 0, 0));
+    }
+
     @Test void immersiveProjectionKeepsViewerAtNearRail() {
         var center = TableProjection.project(0, 0, 0);
         assertEquals(640, center.x());
