@@ -6,6 +6,7 @@
   settings and separate steps for assigning seats, drawing winds and getting ready.
 - Added editable rules for Riichi, Sichuan, Taiwanese and Hong Kong mahjong.
   In-game calculations now use the room's custom rules.
+- Added local rule templates for the four editable variants.
 - Added time control, manual action timeouts, Riichi hand visibility and open hands.
 - Added player invitations, private replay browsing and personal match statistics
   to the lobby. Clients and servers need the same build for the new packets.

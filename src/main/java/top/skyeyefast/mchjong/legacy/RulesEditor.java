@@ -43,6 +43,7 @@ final class RulesEditor {
     private boolean pending, rejected;
     private int category, page, pages, x, width;
     private String help;
+    private RuleTemplatesPanel templates;
 
     RulesEditor(LobbyUi ui, TableView view, Runnable close) {
         this.ui = ui;
@@ -134,6 +135,10 @@ final class RulesEditor {
     }
 
     void draw() {
+        if (templates != null) {
+            templates.draw();
+            return;
+        }
         int w = ui.screen.width, h = ui.screen.height;
         if (help != null) {
             int span = Math.min(360, w - 48);
@@ -228,7 +233,33 @@ final class RulesEditor {
             case HongKongRules h -> rows.add(y -> toggle(y, 0, format("hong_kong.mchjong.rules.flowers"), width));
             case null, default -> { }
         }
+        if (category == 0 && model != null) rows.add(y -> ui.control(x, y, width, 20, format("rules.mchjong.templates"),
+            Style.TILE, !invalid.isEmpty() || pending ? null : this::openTemplates));
         return rows;
+    }
+
+    private void openTemplates() {
+        templates = new RuleTemplatesPanel(ui, draft, this::templateError, loaded -> {
+            if (loaded != null) {
+                reset(loaded);
+                page = 0;
+            }
+            templates = null;
+        });
+    }
+
+    private String templateError(MatchRules rules) {
+        if (rules == null) return format("rules.mchjong.templates.invalid");
+        if (stale()) return format("rules.mchjong.stale");
+        if (!editable()) return format("rules.mchjong.host_only");
+        if (rules.variant() == MahjongVariant.RIICHI) {
+            int count = RiichiPreset.values()[rules.preset()].players();
+            if (count != view.members().size()) {
+                if (view.lobby().stage() != RoomSeating.Stage.GATHERING) return format("rules.mchjong.count_stage_locked");
+                if (count == 3 && !view.members().get(3).name().isEmpty()) return format("rules.mchjong.count_occupied");
+            }
+        }
+        return null;
     }
 
     private void players(RiichiRules r, int y) {
@@ -369,6 +400,11 @@ final class RulesEditor {
     }
 
     void scroll(int delta) {
+        if (templates != null) {
+            templates.scroll(delta);
+            ui.screen.clearTargets();
+            return;
+        }
         if (help == null && pages > 1) {
             page = Math.clamp(page + delta, 0, pages - 1);
             ui.screen.clearTargets();
@@ -376,11 +412,19 @@ final class RulesEditor {
     }
 
     void focus(int x, int y) {
+        if (templates != null) {
+            templates.focus(x, y);
+            return;
+        }
         if (help != null) return;
         for (int index : visible) fields.get(index).mouseClicked(x, y, 0);
     }
 
     void keyTyped(char character, int key) {
+        if (templates != null) {
+            templates.keyTyped(character, key);
+            return;
+        }
         if (key == Keyboard.KEY_ESCAPE) {
             ui.dismiss();
             if (help != null) help = null;

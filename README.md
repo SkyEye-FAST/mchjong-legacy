@@ -33,6 +33,9 @@ Scroll the list on the left to choose a variant. The table supplies the tiles.
    adjust its options, then select **Apply Rules**. Escape discards your draft.
    For three-player Riichi, leave the fourth seat empty and change the player
    count before assigning seats. MCR and Zung Jung use fixed rules.
+   Use **Rule Templates** to save up to 24 named drafts per editable variant
+   on this client. Loading a template replaces the draft. The room keeps its
+   current settings until the host selects **Apply Rules**.
 2. Set the time per decision and the reserve per hand under **Time Control**.
    Manual tables can also advance idle actions when time runs out. Riichi
    hosts can change hand visibility and open hands.
