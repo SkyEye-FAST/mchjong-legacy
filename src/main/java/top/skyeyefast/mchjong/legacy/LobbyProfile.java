@@ -51,14 +51,14 @@ final class LobbyProfile extends Gui {
         ui.portrait(player, x + 1, top + 12, 26);
         ui.large(view.name(), x + 36, top + 12, IVORY);
         ui.text(format("profile.mchjong.matches." + (view.totalMatches() == 1 ? "one" : "other"), view.totalMatches()),
-            x + 36, top + 31, span - 36, LobbyUi.MUTED);
+            x + 36, top + 31, span - 36, MUTED);
         int y = top + 52, half = (span - 4) / 2, third = (span - 8) / 3;
         var variants = new ArrayList<Choice>();
-        for (var g : groups) variants.add(new Choice(g.name(), () -> { group = g; first = 0; }));
+        for (var g : groups) variants.add(new Choice(g.name(), () -> { group = g; first = 0; }, g.equals(group)));
         ui.dropdown(x, y, half, 18, group.name(), variants);
         var windows = new ArrayList<Choice>();
         for (var w : PlayerStatistics.Window.values())
-            windows.add(new Choice(windowName(w), () -> { window = w; first = 0; }));
+            windows.add(new Choice(windowName(w), () -> { window = w; first = 0; }, w == window));
         ui.dropdown(x + half + 4, y, span - half - 4, 18, windowName(window), windows);
         String[] titles = {format("profile.mchjong.section.results"), format("profile.mchjong.section.play"), term("patterns")};
         for (int i = 0; i < titles.length; i++) {
@@ -70,7 +70,7 @@ final class LobbyProfile extends Gui {
             && e.window() == window).map(ProfileView.Entry::statistics).findFirst().orElse(null);
         y += 48;
         limit = 0;
-        if (s == null) ui.text(format("profile.mchjong.no_data"), x, y + 8, span, LobbyUi.MUTED);
+        if (s == null) ui.text(format("profile.mchjong.no_data"), x, y + 8, span, MUTED);
         else if (section == 0) results(s, x, y, span);
         else if (section == 1) play(s, x, y, span);
         else patterns(s, x, y, span, footer - y - 4);
@@ -90,10 +90,10 @@ final class LobbyProfile extends Gui {
         for (int rank = 0; rank < group.players(); rank++) {
             int line = y + 50 + rank * 10;
             int count = s.placementCounts().get(rank);
-            ui.text("#" + (rank + 1), x, line, 20, LobbyUi.MUTED);
+            ui.text("#" + (rank + 1), x, line, 20, rankColor(rank + 1));
             drawRect(x + 20, line + 1, middle - 34, line + 7, 0xff163a32);
             int bar = (span / 2 - 54) * count / Math.max(1, s.completeMatches());
-            if (bar > 0) drawRect(x + 20, line + 1, x + 20 + bar, line + 7, GOLD);
+            if (bar > 0) drawRect(x + 20, line + 1, x + 20 + bar, line + 7, rankColor(rank + 1));
             ui.text(Integer.toString(count), middle - 30, line, 28, IVORY);
         }
         var points = s.placements();
@@ -117,13 +117,13 @@ final class LobbyProfile extends Gui {
 
     private void cell(int x, int y, int w, String label, String value) {
         groove(x, y, w, 30, false, false);
-        ui.text(label, x + 6, y + 4, w - 12, LobbyUi.MUTED);
+        ui.text(label, x + 6, y + 4, w - 12, MUTED);
         ui.text(value, x + 6, y + 17, w - 12, GOLD);
     }
 
     private void patterns(PlayerStatistics s, int x, int y, int span, int height) {
         var patterns = s.topPatterns();
-        if (patterns.isEmpty()) ui.text(format("profile.mchjong.no_wins"), x, y + 8, span, LobbyUi.MUTED);
+        if (patterns.isEmpty()) ui.text(format("profile.mchjong.no_wins"), x, y + 8, span, MUTED);
         int rows = height / 18;
         limit = Math.max(0, patterns.size() - rows);
         first = Math.min(first, limit);
@@ -138,10 +138,7 @@ final class LobbyProfile extends Gui {
             ui.text(I18n.hasKey(key) ? format(key) : id, x + 4, y + i * 18 + 4, span - 48, IVORY);
             ui.text(Integer.toString(pattern.count()), x + span - 40, y + i * 18 + 4, 36, GOLD);
         }
-        if (limit > 0) {
-            int thumb = rows * height / patterns.size(), offset = (height - thumb) * first / limit;
-            drawRect(x + span - 2, y + offset, x + span, y + offset + thumb, LobbyUi.MUTED);
-        }
+        scrollThumb(x + span - 2, y, height, first, rows, patterns.size());
     }
 
     void scroll(int delta) { first = Math.clamp(first + delta, 0, limit); }

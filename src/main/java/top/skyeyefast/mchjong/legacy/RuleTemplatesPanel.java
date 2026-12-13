@@ -95,7 +95,7 @@ final class RuleTemplatesPanel {
         }
         ui.field(name, x, content, true);
         if (!name.isFocused() && name.getText().isEmpty())
-            ui.text(format("rules.mchjong.templates.name"), x + 5, content + 6, fieldWidth - 10, LobbyUi.MUTED);
+            ui.text(format("rules.mchjong.templates.name"), x + 5, content + 6, fieldWidth - 10, MUTED);
         String key = name.getText().trim();
         boolean full = entries.size() >= RuleTemplates.MAX_TEMPLATES && entries.stream().noneMatch(e -> e.getKey().equals(key));
         ui.control(x + span - saveWidth, content, saveWidth, 20, format("rules.mchjong.templates.save"), Style.PRIMARY,
@@ -107,7 +107,7 @@ final class RuleTemplatesPanel {
         pages = Math.max(1, Math.ceilDiv(entries.size(), rows));
         page = Math.clamp(page, 0, pages - 1);
         if (entries.isEmpty() && !unreadable)
-            ui.text(format("rules.mchjong.templates.empty"), x, content + 34, span, LobbyUi.MUTED);
+            ui.text(format("rules.mchjong.templates.empty"), x, content + 34, span, MUTED);
         for (int i = 0; i < rows && page * rows + i < entries.size(); i++) {
             var entry = entries.get(page * rows + i);
             String label = entry.getKey(), error = reason.apply(entry.getValue());
@@ -116,12 +116,12 @@ final class RuleTemplatesPanel {
             ui.control(x + span - 120, y, 58, 20, format("rules.mchjong.templates.load"), Style.TILE,
                 error == null ? () -> load(label) : null);
             if (error != null && ui.over(x + span - 120, y, 58, 20)) ui.hint(error);
-            ui.control(x + span - 58, y, 58, 20, format("rules.mchjong.templates.delete"), Style.TILE, () -> delete(label));
+            ui.control(x + span - 58, y, 58, 20, format("rules.mchjong.templates.delete"), Style.DANGER, () -> delete(label));
         }
         if (notice != null) ui.text(notice, x, paging - 12, span, GOLD);
-        ui.control(x, paging, 30, 20, "<", Style.TILE, page > 0 ? () -> page-- : null);
+        ui.arrow(x, paging, 30, Icon.LEFT, page > 0 ? () -> page-- : null);
         centered((page + 1) + " / " + pages, ui.screen.width / 2, paging + 6, span - 68, IVORY);
-        ui.control(x + span - 30, paging, 30, 20, ">", Style.TILE, page + 1 < pages ? () -> page++ : null);
+        ui.arrow(x + span - 30, paging, 30, Icon.RIGHT, page + 1 < pages ? () -> page++ : null);
         ui.control(x, footer, span, 20, format("gui.back"), Style.TILE, () -> done.accept(null));
     }
 

@@ -185,9 +185,9 @@ final class RulesEditor {
         for (int i = 0; i < perPage && page * perPage + i < rows.size(); i++)
             rows.get(page * perPage + i).accept(content + i * 24);
         if (pages > 1) {
-            ui.control(x, paging, 30, 20, "<", Style.TILE, page > 0 ? () -> page-- : null);
+            ui.arrow(x, paging, 30, Icon.LEFT, page > 0 ? () -> page-- : null);
             centered((page + 1) + " / " + pages, x + width / 2, paging + 5, width - 68, IVORY);
-            ui.control(x + width - 30, paging, 30, 20, ">", Style.TILE, page + 1 < pages ? () -> page++ : null);
+            ui.arrow(x + width - 30, paging, 30, Icon.RIGHT, page + 1 < pages ? () -> page++ : null);
         }
         String status = pending ? "pending" : stale() ? "stale" : rejected ? "rejected"
             : !editable() ? "host_only" : !invalid.isEmpty() ? "invalid" : null;
@@ -218,7 +218,7 @@ final class RulesEditor {
                 if (category == 0) rows.add(y -> {
                     var choices = new ArrayList<Choice>();
                     for (var preset : SichuanPreset.values()) choices.add(new Choice(format(preset.translationKey()),
-                        () -> reset(MatchRules.of(draft.variant(), preset.config()))));
+                        () -> reset(MatchRules.of(draft.variant(), preset.config())), preset == SichuanPreset.match(s)));
                     picker(y, format("rules.mchjong.preset", summary(draft)), choices);
                 });
                 for (var o : SichuanRuleOption.values()) {
@@ -291,7 +291,7 @@ final class RulesEditor {
             if (p.players() != count) continue;
             choices.add(new Choice(format(p.presetKey()), () -> {
                 if (p != r.preset()) reset(MatchRules.of(draft.variant(), r.withPreset(p)));
-            }));
+            }, p == r.preset()));
         }
         return choices;
     }
@@ -333,13 +333,13 @@ final class RulesEditor {
                 var choices = new ArrayList<Choice>();
                 for (var p : TaiwanPreset.values()) choices.add(new Choice(taiwanName(p), () -> {
                     if (draft.preset() != p.ordinal()) reset(MatchRules.of(draft.variant(), p.rules()));
-                }));
+                }, draft.preset() == p.ordinal()));
                 picker(y, format("rules.mchjong.preset", summary(draft)), choices);
             });
             rows.add(y -> {
                 var choices = new ArrayList<Choice>();
                 for (var reserve : TaiwanRules.Reserve.values())
-                    choices.add(new Choice(reserveName(reserve), () -> set(0, reserve.ordinal())));
+                    choices.add(new Choice(reserveName(reserve), () -> set(0, reserve.ordinal()), reserve == t.reserve()));
                 picker(y, reserveName(t.reserve()), choices);
             });
             rows.add(y -> defaults(y, () -> reset(MatchRules.of(draft.variant(), TaiwanPreset.values()[draft.preset()].rules()))));

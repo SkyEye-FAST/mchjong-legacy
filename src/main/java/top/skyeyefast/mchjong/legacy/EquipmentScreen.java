@@ -19,8 +19,7 @@ final class EquipmentScreen extends GuiContainer {
         MahjongUi.panel(guiLeft, guiTop, xSize, ySize);
         for (var slot : inventorySlots.inventorySlots) {
             int left = guiLeft + slot.xPos, top = guiTop + slot.yPos;
-            drawRect(left - 1, top - 1, left + 17, top + 17, 0xff887552);
-            drawRect(left, top, left + 16, top + 16, 0xff20382e);
+            MahjongUi.groove(left - 1, top - 1, 18, 18, false, false);
         }
     }
 

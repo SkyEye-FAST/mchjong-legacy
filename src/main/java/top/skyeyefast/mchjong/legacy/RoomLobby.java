@@ -128,27 +128,25 @@ final class RoomLobby extends LobbyUi {
             int y = 47 + (i - first) * 26;
             int index = i;
             boolean active = i == selected, editable = host() && gathering();
-            Style style = active ? Style.SELECTED : editable ? Style.DOWN : Style.DISABLED;
+            Style style = active ? Style.SELECTED : editable ? Style.DOWN : Style.DOWN_DISABLED;
             boolean hover = !menuOpen() && !active && editable && screen.target(16, y, w, 22,
                 () -> screen.choose(VARIANT, view.roomDecision(), index));
             MahjongUi.button(16, y, w, 22, "", style, hover);
-            text(format("variant.mchjong." + variants.get(i).key()), 24, y + (active ? 3 : 5), w - 16, style.caption);
+            text(format("variant.mchjong." + variants.get(i).key()), 24, faceCenter(y, 22, style), w - 16, style.caption);
             if (!editable && over(16, y, w, 22)) hint(format("lobby.mchjong.variant_host_only"));
         }
         if (rows < count) {
             int track = rows * 26 - 4, x = 16 + sidebar - 3;
-            int y = 47 + first * track / count;
-            drawRect(x, 47, x + 2, 47 + track, 0x55000000);
-            drawRect(x, y, x + 2, y + rows * track / count, MUTED);
+            scrollThumb(x, 47, track, first, rows, count);
             if (!menuOpen()) screen.target(x - 2, 47, 6, track, () -> first = Math.clamp((my - 47) * count / track, 0, count - rows));
         }
         groove(16, links, sidebar, 90, false, false);
         for (int i = 1; i < 4; i++) drawRect(21, links + 22 * i, 11 + sidebar, links + 22 * i + 1, 0x55000000);
-        row(16, links + 1, sidebar, format(settings ? "room.mchjong.participants" : "lobby.mchjong.match_settings"),
-            ">", () -> settings = !settings);
-        row(16, links + 23, sidebar, format("ui.mchjong.invite"), ">", () -> { inviting = true; invitePage = 0; });
-        row(16, links + 45, sidebar, format("replay.mchjong.title"), ">", () -> mc.player.sendChatMessage("/mchjong replays"));
-        row(16, links + 67, sidebar, format("profile.mchjong.title"), ">",
+        link(16, links + 1, sidebar, format(settings ? "room.mchjong.participants" : "lobby.mchjong.match_settings"),
+            () -> settings = !settings);
+        link(16, links + 23, sidebar, format("ui.mchjong.invite"), () -> { inviting = true; invitePage = 0; });
+        link(16, links + 45, sidebar, format("replay.mchjong.title"), () -> mc.player.sendChatMessage("/mchjong replays"));
+        link(16, links + 67, sidebar, format("profile.mchjong.title"),
             () -> screen.choose(STATISTICS, view.roomDecision(), 0));
     }
 
@@ -185,8 +183,8 @@ final class RoomLobby extends LobbyUi {
                 inviting = false;
             });
         }
-        control(x, paging, 32, 20, "<", Style.TILE, invitePage > 0 ? () -> invitePage-- : null);
-        control(x + w - 32, paging, 32, 20, ">", Style.TILE, invitePage + 1 < pages ? () -> invitePage++ : null);
+        arrow(x, paging, 32, Icon.LEFT, invitePage > 0 ? () -> invitePage-- : null);
+        arrow(x + w - 32, paging, 32, Icon.RIGHT, invitePage + 1 < pages ? () -> invitePage++ : null);
         if (pages > 1) centered((invitePage + 1) + " / " + pages, screen.width / 2, paging + 6, w - 70, MUTED);
         control(x, paging + 26, w, 20, format("gui.done"), Style.TILE, () -> inviting = false);
     }
@@ -219,7 +217,7 @@ final class RoomLobby extends LobbyUi {
                 });
             if (height >= 30) {
                 if (i == view.host()) x = word("room.mchjong.host.short", x, mid + 3, right, GOLD);
-                text(status, x, mid + 3, right - x, MUTED);
+                text(status, x, mid + 3, right - x, member.presence() == PlayerPresence.DISCONNECTED ? NEGATIVE : MUTED);
                 x += font.getStringWidth(status) + 10;
                 if (member.ready()) word("ui.mchjong.ready", x, mid + 3, right, POSITIVE);
             }
@@ -258,8 +256,10 @@ final class RoomLobby extends LobbyUi {
         for (var option : view.controls()) {
             var args = option.arguments();
             if (args.isEmpty() || args.getFirst() != seat) continue;
-            if (option.name().equals("set_bot"))
-                choices.add(new Choice(format(BotDifficulty.values()[args.get(1)].translationKey()), send(option)));
+            if (option.name().equals("set_bot")) {
+                String key = BotDifficulty.values()[args.get(1)].translationKey();
+                choices.add(new Choice(format(key), send(option), member.bot() && key.equals(member.difficulty())));
+            }
             if (option.name().equals("remove_bot")) choices.add(new Choice(format("action.mchjong.remove_bot"), send(option)));
         }
         if (!choices.isEmpty()) {
@@ -297,25 +297,25 @@ final class RoomLobby extends LobbyUi {
         int w = Math.min(fill == null ? span : (span - 4) / 2, Math.max(170,
             Math.max(font.getStringWidth(primary), fill == null ? 0 : font.getStringWidth(secondary)) + 40));
         int x = left + span - w;
-        if (fill != null) control(x - w - 4, footer, w, 24, secondary, Style.PRIMARY, fill);
+        if (fill != null) control(x - w - 4, footer, w, 24, secondary, next == null ? Style.PRIMARY : Style.TILE, fill);
         control(x, footer, w, 24, primary, Style.PRIMARY, next);
     }
 
-    private record Setting(String label, String value, java.util.function.IntConsumer click) {}
+    private record Setting(String label, String value, Boolean checked, Icon icon, java.util.function.IntConsumer click) {}
 
     private void settings() {
         var options = new ArrayList<Setting>();
         var room = view.lobby();
         boolean free = view.profile() != null;
-        if (free) options.add(new Setting(format("free_play.mchjong.profile"), subtitle(),
+        if (free) options.add(new Setting(format("free_play.mchjong.profile"), subtitle(), null, Icon.DROP,
             host() && gathering() ? this::profiles : null));
-        else options.add(new Setting(format("rules.mchjong.title"), subtitle(),
+        else options.add(new Setting(format("rules.mchjong.title"), subtitle(), null, Icon.RIGHT,
             y -> editor = new RulesEditor(this, view, () -> editor = null)));
         if (room.visibility() != null) {
-            options.add(new Setting(format("settings.mchjong.hand_visibility.label"), visibility(room.visibility()), host() ? y -> {
+            options.add(new Setting(format("settings.mchjong.hand_visibility.label"), visibility(room.visibility()), null, Icon.DROP, host() ? y -> {
                 var choices = new ArrayList<Choice>();
                 for (var v : PlayerHandVisibility.values()) choices.add(new Choice(visibility(v),
-                    () -> screen.choose(VISIBILITY, view.roomDecision(), v.ordinal())));
+                    () -> screen.choose(VISIBILITY, view.roomDecision(), v.ordinal()), v == room.visibility()));
                 openMenu(left, y, span, 22, choices);
             } : null));
             toggle(options, "open_hands", room.openHands(), OPEN_HANDS);
@@ -323,7 +323,7 @@ final class RoomLobby extends LobbyUi {
         if (!free) {
             var time = room.clock();
             options.add(new Setting(format("ui.mchjong.clock_settings"),
-                format("lobby.mchjong.clock_summary", time.moveSeconds(), time.reserveSeconds()), host() ? y -> {
+                format("lobby.mchjong.clock_summary", time.moveSeconds(), time.reserveSeconds()), null, Icon.RIGHT, host() ? y -> {
                     reserve = number(Integer.toString(time.reserveSeconds()), 200, 3, false);
                     move = number(Integer.toString(time.moveSeconds()), 200, 3, false);
                 } : null));
@@ -341,13 +341,14 @@ final class RoomLobby extends LobbyUi {
             int y = 48 + 22 * i;
             if (i > 0) drawRect(left + 5, y - 1, left + span - 5, y, 0x55000000);
             var option = options.get(page * rows + i);
-            row(left, y, span, option.label(), option.value(), option.click() == null ? null : () -> option.click().accept(y));
+            row(left, y, span, option.label(), option.value(), option.checked(), option.icon(),
+                option.click() == null ? null : () -> option.click().accept(y));
         }
         if (paged) {
             int y = footer - 26;
-            control(left, y, 30, 20, "<", Style.TILE, page > 0 ? () -> page-- : null);
+            arrow(left, y, 30, Icon.LEFT, page > 0 ? () -> page-- : null);
             centered((page + 1) + " / " + pages, left + span / 2, y + 5, span - 64, IVORY);
-            control(left + span - 30, y, 30, 20, ">", Style.TILE, page + 1 < pages ? () -> page++ : null);
+            arrow(left + span - 30, y, 30, Icon.RIGHT, page + 1 < pages ? () -> page++ : null);
         }
     }
 
@@ -356,7 +357,7 @@ final class RoomLobby extends LobbyUi {
     }
 
     private void toggle(List<Setting> options, String key, boolean enabled, TableNetwork.Kind kind) {
-        options.add(new Setting(format("settings.mchjong." + key), format(enabled ? "options.on" : "options.off"),
+        options.add(new Setting(format("settings.mchjong." + key), "", enabled, null,
             host() ? y -> screen.choose(kind, view.roomDecision(), enabled ? 0 : 1) : null));
     }
 
@@ -366,7 +367,7 @@ final class RoomLobby extends LobbyUi {
         for (var profile : VariantDefinitions.freePlayProfiles()) {
             int index = choices.size();
             choices.add(new Choice(FreePlayPanel.profileName(profile), fourth && profile.seats() == 3 ? null
-                : () -> screen.choose(PROFILE, view.roomDecision(), index)));
+                : () -> screen.choose(PROFILE, view.roomDecision(), index), profile.id().equals(view.profile())));
         }
         openMenu(left, y, span, 22, choices);
     }

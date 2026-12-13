@@ -58,22 +58,38 @@ def unpack = tasks.register('unpackEngine', Sync) {
         include '*/common/src/main/java/top/skyeyefast/mchjong/stats/StatisticsIndex.java'
         include '*/common/src/main/resources/assets/mchjong/textures/point_stick/*.png'
         include '*/common/src/main/resources/assets/mchjong/textures/scoring_card/*.png'
-        include '*/common/src/main/resources/assets/mchjong/textures/gui/sprites/felt.png'
-        include '*/common/src/main/resources/assets/mchjong/textures/gui/sprites/frame.png'
-        include '*/common/src/main/resources/assets/mchjong/textures/gui/sprites/groove.png'
-        include '*/common/src/main/resources/assets/mchjong/textures/gui/sprites/plaque.png'
-        include '*/common/src/main/resources/assets/mchjong/textures/gui/sprites/material/*.png'
-        include '*/common/src/main/resources/assets/mchjong/textures/gui/sprites/portrait/bot.png'
+        include '*/common/src/main/resources/assets/mchjong/textures/gui/sprites/**/*.png'
         include '*/common/src/main/resources/assets/mchjong/textures/furniture/cloth_pattern.png'
         include '*/common/src/main/resources/assets/mchjong/textures/furniture/brass.png'
         include '*/common/src/main/resources/assets/mchjong/textures/furniture/steel.png'
         include '*/common/src/main/resources/assets/mchjong/textures/furniture/edge.png'
-        include '*/common/src/main/resources/assets/mchjong/textures/tile_material/bone.png'
+        include '*/common/src/main/resources/assets/mchjong/textures/furniture/wood_*.png'
+        exclude '*/common/src/main/resources/assets/mchjong/textures/furniture/wood_oak.png'
+        include '*/common/src/main/resources/assets/mchjong/textures/tile_material/*.png'
         include '*/common/src/main/resources/assets/mchjong/textures/tile/back.png'
-        include '*/common/src/main/resources/assets/mchjong/textures/gui/sprites/hud/*stick.png'
+        include '*/common/src/main/resources/assets/mchjong/textures/tile/back.png.mcmeta'
+        include '*/common/src/main/resources/assets/mchjong/textures/tile/plain.png'
         include '*/common/src/main/resources/assets/mchjong/textures/item/mahjong_calculator.png'
         include '*/common/src/main/resources/assets/mchjong/models/item/mahjong_calculator.json'
+        for (supply in ['mahjong_tile', 'table_cloth', 'point_stick', 'scoring_card', 'mahjong_dye',
+                       'creative_mahjong_dye', 'red_dora_dye', 'undo_dye', 'shuffling_mechanism',
+                       'tile_elevator', 'electronic_scorer']) {
+            include "*/common/src/main/resources/assets/mchjong/models/item/${supply}.json"
+            include "*/common/src/main/resources/assets/mchjong/textures/item/${supply}.png"
+        }
         eachFile { path = relativePath.segments.drop(4).join('/') }
+        includeEmptyDirs = false
+    }
+    from({ zipTree(archive.singleFile) }) {
+        for (preset in ['kansai', 'hong_kong', 'sichuan', 'taiwan', 'fujian']) {
+            include "*/presets/tile_faces/${preset}/tiles/*.png"
+        }
+        include '*/presets/tile_faces/NOTICE.md'
+        eachFile { details ->
+            details.path = details.name == 'NOTICE.md'
+                ? 'resources/META-INF/licenses/tile-face-presets-NOTICE.md'
+                : 'resources/assets/mchjong/textures/' + details.relativePath.segments.drop(2).join('/')
+        }
         includeEmptyDirs = false
     }
     // Compile the main mod's client geometry in the Cleanroom project, separate from the engine jar.
