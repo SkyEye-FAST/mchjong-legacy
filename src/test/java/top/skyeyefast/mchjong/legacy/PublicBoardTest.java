@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import io.netty.buffer.Unpooled;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
@@ -100,6 +102,17 @@ final class PublicBoardTest {
             }
         }
         assertNull(CalculatorUse.draft(start(MahjongVariant.RIICHI, false), HOST, true));
+    }
+
+    @Test void calculatorKeepsImportedHistoryUntilTheHandIsCleared() {
+        var input = new CalculatorInput(MahjongVariant.RIICHI, RiichiPreset.TENHOU_4.config(), List.of(), List.of(),
+            null, List.of(), List.of(), List.of(), List.of(), Map.of("history", "calls", "honba", "0"), List.of());
+        var draft = CalculatorDraft.fromInput(input);
+        draft.change(draft.setup.fields().stream().filter(f -> f.id().equals("honba")).findFirst().orElseThrow(), 1);
+        assertEquals("calls", draft.input().situation().get("history"));
+        assertEquals("1", draft.input().situation().get("honba"));
+        draft.clear();
+        assertFalse(draft.input().situation().containsKey("history"));
     }
 
     private static PublicBoard.Pose pose(int tile, boolean back) {

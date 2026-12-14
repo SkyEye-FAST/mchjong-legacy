@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Preserved kan declaration order in imported Riichi hands so upgrading a
+  pon last does not assign Suukantsu liability to an earlier supplier.
+
 - Updated the shared rules and replay storage. The Riichi calculator now
   distinguishes simple and terminal or honor groups, triplets completed by
   ron, and different value pairs, and shows the raw and rounded fu totals.

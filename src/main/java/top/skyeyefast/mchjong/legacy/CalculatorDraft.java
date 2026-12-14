@@ -42,6 +42,7 @@ final class CalculatorDraft {
     final List<Integer> norths = new ArrayList<>(), flowers = new ArrayList<>();
     private final List<Integer> available = new ArrayList<>();
     private List<Integer> seen = List.of();
+    private Map<String, String> importedFacts = Map.of();
     CalculatorSetup.Constrained situation;
     Target target = Target.HAND;
 
@@ -78,6 +79,7 @@ final class CalculatorDraft {
         draft.flowers.addAll(input.flowers());
         draft.norths.addAll(input.norths());
         draft.seen = input.seen();
+        draft.importedFacts = input.situation();
         draft.available.removeAll(draft.seen);
         for (var group : draft.melds) draft.available.removeAll(group.tiles());
         for (var tiles : List.of(draft.hand, draft.dora, draft.ura, draft.flowers, draft.norths))
@@ -88,6 +90,7 @@ final class CalculatorDraft {
 
     void clear() {
         seen = List.of();
+        importedFacts = Map.of();
         winningFlower = null;
         hand.clear();
         melds.clear();
@@ -106,8 +109,11 @@ final class CalculatorDraft {
     CalculatorInput input() {
         int size = Math.min(hand.size(), setup.handSize() - 3 * melds.size());
         Integer win = needed() < 0 ? hand.getLast() : winningFlower;
+        // Call chronology belongs to the imported hand, not the editable situation fields.
+        var facts = new HashMap<>(importedFacts);
+        facts.putAll(situation.values());
         return new CalculatorInput(calculator.variant(), rules, hand.subList(0, size), melds, win,
-            dora, ura, flowers, norths, situation.values(), seen);
+            dora, ura, flowers, norths, facts, seen);
     }
 
     private Meld meld(Meld.Type type, List<Integer> tiles) {
