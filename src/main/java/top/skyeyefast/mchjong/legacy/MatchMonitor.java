@@ -131,6 +131,9 @@ public final class MatchMonitor extends Block {
                 BlockPos target = NBTUtil.getPosFromTag(stack.getTagCompound().getCompoundTag("linked_table"));
                 tooltip.add(net.minecraft.util.text.TextFormatting.GRAY + net.minecraft.client.resources.I18n.format(
                     "monitor.mchjong.linked_table", target.getX(), target.getY(), target.getZ()));
+            } else {
+                tooltip.add(net.minecraft.util.text.TextFormatting.GRAY + net.minecraft.client.resources.I18n.format(
+                    "monitor.mchjong.unlinked_hint"));
             }
         }
 

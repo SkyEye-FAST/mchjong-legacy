@@ -15,6 +15,7 @@ import net.minecraft.util.EnumActionResult;
 import net.minecraft.util.EnumHand;
 import net.minecraft.util.NonNullList;
 import net.minecraft.util.text.TextComponentTranslation;
+import net.minecraft.util.text.TextFormatting;
 import net.minecraft.world.World;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
@@ -255,6 +256,8 @@ final class Equipment {
                 lines.add(text(count == 1 ? "box.mchjong.tiles.one" : "box.mchjong.tiles.other", count));
             } else if ((this == STICK || this == CARD) && points(stack) == 0)
                 lines.add(text("item.mchjong." + (this == STICK ? "unmarked" : "card_unmarked")));
+            else if (this == SHUFFLER || this == ELEVATOR || this == SCORER || this == MAGAZINE)
+                lines.add(TextFormatting.GRAY + text(getTranslationKey() + ".description"));
         }
     }
 }

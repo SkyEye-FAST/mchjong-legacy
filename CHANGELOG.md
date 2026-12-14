@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Updated match monitor textures and added tooltips for linking a monitor
+  and using the four automatic table components.
+
 - Preserved kan declaration order in imported Riichi hands so upgrading a
   pon last does not assign Suukantsu liability to an earlier supplier.
 
