@@ -22,6 +22,7 @@ final class CalculatorReceipt {
     private final List<String> summary = new ArrayList<>();
     private final int owner;
     private String limit;
+    private String fuTotal;
     private boolean showFu;
     private int page, pages = 1;
 
@@ -93,11 +94,10 @@ final class CalculatorReceipt {
         if (breakdown == null) return;
         for (var item : breakdown.items()) {
             String key = "calculator.mchjong.fu." + item.kind().name().toLowerCase(Locale.ROOT);
-            String name = item.tile() == Tile.ABSENT ? format(key) : format(key, format("tile.mchjong." + Tile.notation(item.tile())));
-            fu.add(new Row(name, screen.text("fu", item.fu())));
+            fu.add(new Row(format(key), screen.text("fu", item.fu())));
         }
-        if (breakdown.fu() > breakdown.raw())
-            fu.add(new Row(screen.text("fu.rounding"), screen.text("fu", breakdown.fu() - breakdown.raw())));
+        fuTotal = breakdown.fu() > breakdown.raw()
+            ? screen.text("fu.rounded", breakdown.raw(), breakdown.fu()) : screen.text("fu", breakdown.fu());
     }
 
     static String next(NextHan next) {
@@ -214,7 +214,8 @@ final class CalculatorReceipt {
         y += (h - stamp - summary.size() * 13) / 2;
         if (stamp > 0) seal(format(ScoreAnnouncements.SUBTITLES.get(limit)), x + w / 2, y + stamp / 2, w, stamp);
         y += stamp;
-        for (String text : summary) {
+        for (int i = 0; i < summary.size(); i++) {
+            String text = showFu && i == 0 ? fuTotal : summary.get(i);
             centered(text, x + w / 2, y + 2, w, INK);
             if (Minecraft.getMinecraft().fontRenderer.getStringWidth(text) > w) screen.tip(x, y, w, 13, List.of(text));
             y += 13;

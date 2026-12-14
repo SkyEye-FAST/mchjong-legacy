@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Updated the shared rules and replay storage. The Riichi calculator now
+  distinguishes simple and terminal or honor groups, triplets completed by
+  ron, and different value pairs, and shows the raw and rounded fu totals.
+
 - Aligned seated and immersive table rendering, HUD, lobby preparation,
   personal settings and Riichi settlement with the main mod.
 
