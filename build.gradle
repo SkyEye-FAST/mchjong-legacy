@@ -46,9 +46,10 @@ test {
     workingDir = layout.buildDirectory.get().asFile
 }
 
+def modVersion = project.version.toString()
 processResources {
-    inputs.property 'version', project.version
-    filesMatching(['mcmod.info', 'version.properties']) { expand version: project.version }
+    inputs.property 'version', modVersion
+    filesMatching(['mcmod.info', 'version.properties']) { expand version: modVersion }
 }
 
 jar {

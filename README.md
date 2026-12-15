@@ -1,7 +1,8 @@
 # MChjong Legacy
 
 Play mahjong in Minecraft 1.12.2 with [Cleanroom](https://github.com/CleanroomMC/Cleanroom)
-and Java 25. Install the same MChjong Legacy JAR on the server and every client.
+and Java 25. Standard Forge 1.12.2 and Java 8 are not supported. Install the
+same MChjong Legacy JAR on the server and every client.
 The mod ID is `mchjong`. The JAR includes the rules engine from
 [MChjong](https://github.com/SkyEye-FAST/mchjong).
 
@@ -257,3 +258,11 @@ The renderer adapts those coordinates to Minecraft 1.12.2.
 To update the shared code, set `engine_revision`
 to a public commit, update `engine_sha256` to the SHA-256 of its GitHub
 source ZIP, and check the dependency versions against that revision.
+
+## Prepare a release candidate
+
+From a clean checkout with JDK 25, run `./gradlew clean build '-Pmod_version=0.1.0'`.
+On Windows, use `.\gradlew.bat` with the same quoted arguments. The version override leaves the
+development version unchanged. Verify that `build/libs/mchjong-legacy-0.1.0.jar` loads with
+Cleanroom on the client and server. Distribute that reobfuscated JAR, not the
+`-mcp` development JAR.

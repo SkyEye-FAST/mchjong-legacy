@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Show only current-hand Riichi sticks at the table and on the immersive wind
+  display. Carried deposits remain in the HUD counter after a draw.
+- Show one natural yakuman grade in the calculator and settlement. Counted
+  yakuman still shows its han and fu.
+- Sync the shared 0.14.1 engine, keep removed maid companions out of the same
+  room, and use the updated recorded table sounds and fixed-pitch countdown.
+
 - Updated match monitor textures and added tooltips for linking a monitor
   and using the four automatic table components.
 
