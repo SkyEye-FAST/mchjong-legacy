@@ -51,7 +51,7 @@ final class TableAudio {
                     default -> pos;
                 };
                 if (cue.delay() > 0) effects.add(new Effect(cue.sound(), source, ticks + cue.delay()));
-                else effect(cue.sound(), source, pitch(cue.sound()));
+                else effect(cue.sound(), source);
             }
             if (cue.voice() != null && settings.voices && settings.voiceVolume > 0) {
                 String remote = cue.seat() < 0 || cue.seat() == after.viewer() ? null : after.members().get(cue.seat()).name();
@@ -66,7 +66,7 @@ final class TableAudio {
             int seconds = game.seconds();
             if (seconds > 0 && seconds <= 5 && seconds != lastSecond) {
                 lastSecond = seconds;
-                if (settings.countdownSounds) effect("countdown", null, .94f + (5 - seconds) * .05f);
+                if (settings.countdownSounds) effect("countdown", null);
             }
         }
     }
@@ -74,7 +74,7 @@ final class TableAudio {
     void preview(TableSettings settings) {
         this.settings = settings;
         stopVoices();
-        effect("ron", null, 1);
+        effect("ron", null);
         speak("ron", null);
     }
 
@@ -83,7 +83,7 @@ final class TableAudio {
         ticks++;
         effects.removeIf(effect -> {
             if (effect.tick() > ticks) return false;
-            effect(effect.name(), effect.pos(), pitch(effect.name()));
+            effect(effect.name(), effect.pos());
             return true;
         });
         if (!settings.voices || settings.voiceVolume <= 0) stopVoices();
@@ -114,12 +114,12 @@ final class TableAudio {
         }
     }
 
-    private void effect(String name, BlockPos pos, float pitch) {
+    private void effect(String name, BlockPos pos) {
         float volume = (float) settings.effectsVolume;
         if (volume <= 0) return;
         var id = new ResourceLocation(MchjongLegacy.ID, "table." + name);
         var sound = new PositionedSoundRecord(id, pos == null ? SoundCategory.MASTER : SoundCategory.BLOCKS,
-            volume, pitch, false, 0, pos == null ? ISound.AttenuationType.NONE : ISound.AttenuationType.LINEAR,
+            volume, pitch(name), false, 0, pos == null ? ISound.AttenuationType.NONE : ISound.AttenuationType.LINEAR,
             pos == null ? 0 : pos.getX() + .5f, pos == null ? 0 : pos.getY() + .94f, pos == null ? 0 : pos.getZ() + .5f);
         Minecraft.getMinecraft().getSoundHandler().playSound(sound);
     }
@@ -172,12 +172,12 @@ final class TableAudio {
                 speak(rows.get(row++).voice(), remote);
                 next = now + 750;
             } else if (row++ == rows.size()) {
-                effect("score_reveal", null, 1);
+                effect("score_reveal", null);
                 next = now + 750;
             } else {
                 var limit = ScoreAnnouncements.limit(win.score(), win.seat() == view.dealer());
                 if (limit != null) {
-                    effect("grade_reveal", null, 1);
+                    effect("grade_reveal", null);
                     speak(limit, remote);
                 }
                 if (++winner == view.wins().size()) result = null;
