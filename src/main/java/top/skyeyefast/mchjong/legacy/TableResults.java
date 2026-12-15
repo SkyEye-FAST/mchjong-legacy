@@ -194,28 +194,32 @@ final class TableResults extends Gui {
             top += Math.round(size * TileDimensions.LARGE.ratio()) + 2 + (compact ? 10 : 15);
         }
         int height = screen.height - 46 - top, paper = width * 56 / 100;
-        int paperHeight = Math.min(height, rows.size() * 10 + 30);
-        receipt(left, top, paper, paperHeight);
-        lines(rows, left + 9, top + 6, paper - 18, paperHeight - 30);
-        int separator = top + paperHeight - 22;
-        drawRect(left + 7, separator, left + paper - 7, separator + 1, 0xffb4a684);
         var score = win.score();
-        String summary = score.yakuman() > 0 ? format("ui.mchjong.yakuman", score.yakuman())
-            : format("ui.mchjong.han_fu", score.han(), score.fu());
+        boolean subtotal = score.yakuman() == 0;
+        int receiptPadding = subtotal ? 30 : 12;
+        int paperHeight = Math.min(height, rows.size() * 10 + receiptPadding);
+        receipt(left, top, paper, paperHeight);
+        lines(rows, left + 9, top + 6, paper - 18, paperHeight - receiptPadding);
+        if (subtotal) subtotal(score, left, top + paperHeight - 22, paper);
+        int paperY = top;
+        withAsciiNumbers(() -> total(state, win, left + paper + 16, paperY, width - paper - 16, height));
+    }
+
+    private void subtotal(top.skyeyefast.mchjong.engine.HandScore score, int left, int y, int paper) {
+        drawRect(left + 7, y, left + paper - 7, y + 1, 0xffb4a684);
         var font = Minecraft.getMinecraft().fontRenderer;
         String total = format("ui.mchjong.total");
         int labelWidth = Math.min(font.getStringWidth(total), paper / 3);
-        centered(total, left + 9 + labelWidth / 2, separator + 6, labelWidth, INK);
-        int paperY = top;
+        centered(total, left + 9 + labelWidth / 2, y + 6, labelWidth, INK);
+        String summary = format("ui.mchjong.han_fu", score.han(), score.fu());
         withAsciiNumbers(() -> {
             int span = Math.min(font.getStringWidth(summary), paper - labelWidth - 24);
             float scale = span / (float) Math.max(1, font.getStringWidth(summary));
             GlStateManager.pushMatrix();
-            GlStateManager.translate(left + paper - 10 - span, separator + 6, 0);
+            GlStateManager.translate(left + paper - 10 - span, y + 6, 0);
             GlStateManager.scale(scale, scale, 1);
             font.drawString(summary, 0, 0, 0xffb02921);
             GlStateManager.popMatrix();
-            total(state, win, left + paper + 16, paperY, width - paper - 16, height);
         });
     }
 
@@ -319,9 +323,7 @@ final class TableResults extends Gui {
 
     private void total(RiichiView state, RiichiView.Win win, int x, int y, int width, int height) {
         var score = win.score();
-        String limit = ScoreAnnouncements.limit(score, win.seat() == state.dealer());
-        String summary = score.yakuman() > 0 ? format("ui.mchjong.yakuman", score.yakuman())
-            : format("ui.mchjong.han_fu", score.han(), score.fu());
+        String grade = CalculatorReceipt.riichiGrade(score, win.seat() == state.dealer());
         long points = score.handPoints(win.seat(), state.dealer(), state.rules().players(), win.from() < 0);
         boolean bonuses = winner == 0 && !state.result().equals("nagashi");
         long honba = bonuses ? (long) state.honba() * 100 * (state.rules().players() - 1) : 0;
@@ -344,9 +346,9 @@ final class TableResults extends Gui {
             line += 11;
         }
         int stamp = Math.min(52, y + height - line - 2);
-        if (limit != null && stamp > 0) {
+        if (grade != null && stamp > 0) {
             int center = Math.clamp(number + unitWidth, width / 2, width * 2 / 3);
-            seal(format(ScoreAnnouncements.SUBTITLES.get(limit)), x + center, line + stamp / 2 + 2,
+            seal(grade, x + center, line + stamp / 2 + 2,
                 2 * Math.min(center, width - center), stamp);
         }
     }

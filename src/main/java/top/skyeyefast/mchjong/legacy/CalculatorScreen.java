@@ -425,7 +425,7 @@ final class CalculatorScreen extends GuiScreen {
 
     String scoreText(CalculatorScore score) {
         return switch (score.nativeScore()) {
-            case HandScore s -> s.yakuman() > 0 ? I18n.format("ui.mchjong.yakuman", s.yakuman())
+            case HandScore s -> s.yakuman() > 0 ? CalculatorReceipt.naturalGrade(s.yakuman())
                 : I18n.format("ui.mchjong.han_fu", s.han(), s.fu());
             case McrHandScore s -> I18n.format("mcr.mchjong.total_fan", s.totalFan());
             case SichuanSettlement.Score s -> I18n.format("sichuan.mchjong.fan_value", s.fan(), s.value());

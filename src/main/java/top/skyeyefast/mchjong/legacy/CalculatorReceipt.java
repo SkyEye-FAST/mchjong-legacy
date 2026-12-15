@@ -21,7 +21,7 @@ final class CalculatorReceipt {
     private final List<Integer> ura;
     private final List<String> summary = new ArrayList<>();
     private final int owner;
-    private String limit;
+    private String grade;
     private String fuTotal;
     private boolean showFu;
     private int page, pages = 1;
@@ -34,7 +34,8 @@ final class CalculatorReceipt {
         hand.addAll(input.concealed().stream().sorted(Tile.ORDER).toList());
         if (input.winningTile() != null && !Tile.isFlower(input.winningTile())) hand.add(input.winningTile());
         ura = "none".equals(input.situation().get("riichi")) ? List.of() : input.uraIndicators();
-        summary.add(screen.scoreText(score));
+        if (!(score.nativeScore() instanceof HandScore riichi) || riichi.yakuman() == 0)
+            summary.add(screen.scoreText(score));
         summary.add(screen.text("standings.gain", "+" + score.winnerGain()));
         if (next != null) summary.add(next(next));
         switch (score.nativeScore()) {
@@ -69,7 +70,7 @@ final class CalculatorReceipt {
     }
 
     private void riichi(RiichiRules rules, HandScore win, FuBreakdown breakdown) {
-        limit = ScoreAnnouncements.limit(win, owner == 0);
+        grade = riichiGrade(win, owner == 0);
         int red = 0, north = 0, hidden = 0;
         if (win.yakuman() == 0 && win.dora() > 0) {
             var tiles = new ArrayList<>(hand);
@@ -91,13 +92,25 @@ final class CalculatorReceipt {
         long pots = Long.parseLong(input.situation().getOrDefault("deposits", "0")) * 1000;
         if (honba > 0) summary.add(format("ui.mchjong.result_honba", honba));
         if (pots > 0) summary.add(format("ui.mchjong.result_deposits", pots));
-        if (breakdown == null) return;
+        if (win.yakuman() > 0 || breakdown == null) return;
         for (var item : breakdown.items()) {
             String key = "calculator.mchjong.fu." + item.kind().name().toLowerCase(Locale.ROOT);
             fu.add(new Row(format(key), screen.text("fu", item.fu())));
         }
         fuTotal = breakdown.fu() > breakdown.raw()
             ? screen.text("fu.rounded", breakdown.raw(), breakdown.fu()) : screen.text("fu", breakdown.fu());
+    }
+
+    /** Display a natural grade without changing the finite set of voice recording IDs. */
+    static String naturalGrade(int yakuman) {
+        if (yakuman > 6) return format("ui.mchjong.yakuman", yakuman);
+        return format("score.mchjong.yakuman" + (yakuman == 1 ? "" : "_" + yakuman));
+    }
+
+    static String riichiGrade(HandScore score, boolean dealer) {
+        if (score.yakuman() > 0) return naturalGrade(score.yakuman());
+        String limit = ScoreAnnouncements.limit(score, dealer);
+        return limit == null ? null : format(ScoreAnnouncements.SUBTITLES.get(limit));
     }
 
     static String next(NextHan next) {
@@ -210,9 +223,9 @@ final class CalculatorReceipt {
     }
 
     private void total(int x, int y, int w, int h) {
-        int stamp = limit == null ? 0 : Math.min(50, Math.max(0, h - summary.size() * 13));
+        int stamp = grade == null ? 0 : Math.min(50, Math.max(0, h - summary.size() * 13));
         y += (h - stamp - summary.size() * 13) / 2;
-        if (stamp > 0) seal(format(ScoreAnnouncements.SUBTITLES.get(limit)), x + w / 2, y + stamp / 2, w, stamp);
+        if (stamp > 0) seal(grade, x + w / 2, y + stamp / 2, w, stamp);
         y += stamp;
         for (int i = 0; i < summary.size(); i++) {
             String text = showFu && i == 0 ? fuTotal : summary.get(i);
