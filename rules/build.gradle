@@ -91,6 +91,12 @@ def unpack = tasks.register('unpackEngine', Sync) {
         eachFile { path = relativePath.segments.drop(4).join('/') }
         includeEmptyDirs = false
     }
+    // The pinned 0.14.1 archive stores these engine credits at the repository root.
+    from({ zipTree(archive.singleFile) }) {
+        include '*/NOTICE.md'
+        eachFile { path = 'resources/META-INF/licenses/mchjong-rule-references.md' }
+        includeEmptyDirs = false
+    }
     from({ zipTree(archive.singleFile) }) {
         for (preset in ['kansai', 'hong_kong', 'sichuan', 'taiwan', 'fujian']) {
             include "*/presets/tile_faces/${preset}/tiles/*.png"
