@@ -59,3 +59,20 @@ jar {
         exclude 'META-INF/MANIFEST.MF', 'LICENSE', 'NOTICE.md'
     }
 }
+
+// Buildship maps project(':rules') to raw unrelocated classes instead of the shaded embeddedEngine jar.
+plugins.withId('eclipse') {
+    eclipse {
+        synchronizationTasks ':rules:shadowJar'
+        classpath.file.whenMerged { classpath ->
+            classpath.entries.removeAll {
+                it instanceof org.gradle.plugins.ide.eclipse.model.ProjectDependency && it.path == '/rules'
+            }
+            def engineLib = new org.gradle.plugins.ide.eclipse.model.Library(
+                eclipse.classpath.fileReferenceFactory.fromFile(configurations.engine.singleFile)
+            )
+            engineLib.entryAttributes['gradle_used_by_scope'] = 'main,test'
+            classpath.entries.add(engineLib)
+        }
+    }
+}
