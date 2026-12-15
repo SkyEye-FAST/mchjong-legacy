@@ -34,7 +34,7 @@ public final class MaidSeats {
                 || !(world.getTileEntity(pos) instanceof TableEntity table) || table.session() != room) return false;
         var maid = world.getEntitiesWithinAABB(EntityTameable.class, new AxisAlignedBB(pos).grow(4),
                 entity -> present(entity, pos) && !entity.isRiding() && owner.equals(entity.getOwnerId())
-                    && room.seatOf(entity.getUniqueID()) < 0)
+                    && room.canAddCompanion(owner, entity.getUniqueID()))
             .stream().min(Comparator.comparingDouble(entity -> entity.getDistanceSqToCenter(pos))).orElse(null);
         if (maid == null) return false;
         for (int seat = 0; seat < room.capacity(); seat++)

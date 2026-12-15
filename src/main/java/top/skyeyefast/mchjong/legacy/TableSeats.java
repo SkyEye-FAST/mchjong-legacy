@@ -142,7 +142,7 @@ public final class TableSeats {
     public static boolean joinCompanion(EntityTameable maid, TableEntity table, int seat) {
         var room = table.session();
         if (room == null || maid.world != table.getWorld() || maid.isRiding() || !maid.isEntityAlive()
-                || !room.canAddCompanion(maid.getOwnerId()) || !available(table, seat)) return false;
+                || !room.canAddCompanion(maid.getOwnerId(), maid.getUniqueID()) || !available(table, seat)) return false;
         SeatEntity mount = null;
         if (physical(table)) {
             mount = SeatEntity.mount(maid, table, seat);
