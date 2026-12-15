@@ -171,7 +171,8 @@ final class RoomLobby extends LobbyUi {
         if (view.invite()) choices.add(new Choice(format("legacy.mchjong.invite"),
             () -> screen.choose(INVITE, view.roomDecision(), 0)));
         boolean full = view.members().stream().noneMatch(m -> m.name().isEmpty());
-        if (view.worldPolicy().invitationsEnabled()) mc.getConnection().getPlayerInfoMap().stream().map(info -> info.getGameProfile())
+        var connection = mc.getConnection();
+        if (view.worldPolicy().invitationsEnabled() && connection != null) connection.getPlayerInfoMap().stream().map(info -> info.getGameProfile())
             .filter(p -> !p.getId().equals(mc.player.getUniqueID()))
             .sorted(java.util.Comparator.comparing(p -> p.getName(), String.CASE_INSENSITIVE_ORDER))
             .forEach(p -> {
@@ -252,7 +253,8 @@ final class RoomLobby extends LobbyUi {
             mc.getTextureManager().bindTexture(BOT);
             drawModalRectWithCustomSizedTexture(x, y, 0, 0, size, size, size, size);
         } else {
-            var info = mc.getConnection().getPlayerInfo(member.name());
+            var connection = mc.getConnection();
+            var info = connection == null ? null : connection.getPlayerInfo(member.name());
             if (info == null) return;
             mc.getTextureManager().bindTexture(info.getLocationSkin());
             drawScaledCustomSizeModalRect(x, y, 8, 8, 8, 8, size, size, 64, 64);
@@ -363,7 +365,7 @@ final class RoomLobby extends LobbyUi {
         if (free) options.add(new Setting(format("free_play.mchjong.profile"), subtitle(), null, Icon.DROP,
             host() && gathering() ? this::profiles : null));
         else options.add(new Setting(format("rules.mchjong.title"), subtitle(), null, Icon.RIGHT,
-            y -> editor = new RulesEditor(this, view, () -> editor = null)));
+            _ -> editor = new RulesEditor(this, view, () -> editor = null)));
         if (room.visibility() != null) {
             options.add(new Setting(format("settings.mchjong.hand_visibility.label"), visibility(room.visibility()), null, Icon.DROP, host() ? y -> {
                 var choices = new ArrayList<Choice>();
@@ -376,7 +378,7 @@ final class RoomLobby extends LobbyUi {
         if (!free) {
             var time = room.clock();
             options.add(new Setting(format("ui.mchjong.clock_settings"),
-                format("lobby.mchjong.clock_summary", time.moveSeconds(), time.reserveSeconds()), null, Icon.RIGHT, host() ? y -> {
+                format("lobby.mchjong.clock_summary", time.moveSeconds(), time.reserveSeconds()), null, Icon.RIGHT, host() ? _ -> {
                     reserve = number(Integer.toString(time.reserveSeconds()), 200, 3, false);
                     move = number(Integer.toString(time.moveSeconds()), 200, 3, false);
                 } : null));
@@ -411,7 +413,7 @@ final class RoomLobby extends LobbyUi {
 
     private void toggle(List<Setting> options, String key, boolean enabled, TableNetwork.Kind kind) {
         options.add(new Setting(format("settings.mchjong." + key), "", enabled, null,
-            host() ? y -> screen.choose(kind, view.roomDecision(), enabled ? 0 : 1) : null));
+            host() ? _ -> screen.choose(kind, view.roomDecision(), enabled ? 0 : 1) : null));
     }
 
     private void profiles(int y) {

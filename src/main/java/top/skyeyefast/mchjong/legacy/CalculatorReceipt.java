@@ -152,8 +152,8 @@ final class CalculatorReceipt {
         if (!fu.isEmpty()) {
             int tab = Math.min(80, span / 4);
             room -= 2 * tab + 6;
-            screen.button(left + room + 4, top, tab, screen.text("details.yaku"), showFu ? Style.DOWN : Style.SELECTED, step -> tab(false));
-            screen.button(left + room + 6 + tab, top, tab, screen.text("details.fu"), showFu ? Style.SELECTED : Style.DOWN, step -> tab(true));
+            screen.button(left + room + 4, top, tab, screen.text("details.yaku"), showFu ? Style.DOWN : Style.SELECTED, _ -> tab(false));
+            screen.button(left + room + 6 + tab, top, tab, screen.text("details.fu"), showFu ? Style.SELECTED : Style.DOWN, _ -> tab(true));
         }
         centered(screen.text("details"), left + room / 2, top + 5, room, GOLD);
         int x = left + span;
@@ -178,7 +178,7 @@ final class CalculatorReceipt {
         drawRect(split, y + 7, split + 1, y + h - 7, 0xffb4a684);
         rows(left + 7, y + 6, split - left - 14, h - 12);
         total(split + 5, y + 4, left + span - split - 10, h - 8);
-        screen.button(left + (span - 120) / 2, bottom, 120, format("gui.back"), Style.PRIMARY, step -> screen.closePage());
+        screen.button(left + (span - 120) / 2, bottom, 120, format("gui.back"), Style.PRIMARY, _ -> screen.closePage());
     }
 
     private int indicators(List<Integer> tiles, String label, int right, int y) {
@@ -199,9 +199,9 @@ final class CalculatorReceipt {
         if (pages > 1) {
             int arrows = y + h + 2;
             iconButton(x, arrows, 22, 19, Icon.LEFT, Style.TILE,
-                screen.hit(x, arrows, 22, 19, step -> keyTyped(Keyboard.KEY_LEFT)));
+                screen.hit(x, arrows, 22, 19, _ -> keyTyped(Keyboard.KEY_LEFT)));
             iconButton(x + w - 22, arrows, 22, 19, Icon.RIGHT, Style.TILE,
-                screen.hit(x + w - 22, arrows, 22, 19, step -> keyTyped(Keyboard.KEY_RIGHT)));
+                screen.hit(x + w - 22, arrows, 22, 19, _ -> keyTyped(Keyboard.KEY_RIGHT)));
             centered((page + 1) + " / " + pages, x + w / 2, arrows + 5, w - 48, INK);
         }
         var font = Minecraft.getMinecraft().fontRenderer;

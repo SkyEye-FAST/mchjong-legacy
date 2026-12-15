@@ -1,5 +1,6 @@
 package top.skyeyefast.mchjong.legacy;
 
+import javax.annotation.Nullable;
 import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
 import net.minecraft.block.state.IBlockState;
@@ -85,7 +86,7 @@ public final class TableBlock extends Block {
     }
 
     @Override public void harvestBlock(World world, EntityPlayer player, BlockPos pos, IBlockState state,
-                                       TileEntity table, ItemStack tool) {
+                                       @Nullable TileEntity table, ItemStack tool) {
         super.harvestBlock(world, player, pos, state, table, tool);
         world.setBlockToAir(pos);
     }

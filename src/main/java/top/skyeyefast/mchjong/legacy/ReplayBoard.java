@@ -61,7 +61,7 @@ final class ReplayBoard {
             centered(round, 0, -5, 67, IVORY);
             if (board.remaining() >= 0) centered(format("ui.mchjong.remaining.short", board.remaining()), 0, 6, 67, GOLD);
             GlStateManager.popMatrix();
-            if (hand != null) hand.draw(id -> false, Tile.ABSENT, null, now);
+            if (hand != null) hand.draw(_ -> false, Tile.ABSENT, null, now);
         } finally {
             GlStateManager.popMatrix();
             GlStateManager.clear(GL11.GL_DEPTH_BUFFER_BIT);

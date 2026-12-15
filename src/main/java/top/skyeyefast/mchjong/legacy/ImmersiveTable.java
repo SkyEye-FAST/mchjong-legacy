@@ -23,7 +23,6 @@ final class ImmersiveTable {
     }
 
     ImmersiveTable(TileDimensions dimensions, TileFaces faceset, TableAppearance appearance) {
-        this.appearance = appearance;
         bodyColor = appearance.bodyTint();
         backColor = appearance.backTint();
         bodyTexture = TileMesh.material(appearance.material());
@@ -35,7 +34,6 @@ final class ImmersiveTable {
     }
 
     double thickness(double width) { return width * dimensions.depth() / dimensions.width(); }
-    private final TableAppearance appearance;
     private final int backColor, bodyColor;
     private final ResourceLocation bodyTexture, backTexture;
     private static final ResourceLocation BACK = new ResourceLocation("mchjong:textures/tile/back.png");

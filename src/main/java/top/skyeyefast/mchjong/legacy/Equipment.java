@@ -2,6 +2,7 @@ package top.skyeyefast.mchjong.legacy;
 
 import java.util.List;
 import java.util.Locale;
+import javax.annotation.Nullable;
 import net.minecraft.client.util.ITooltipFlag;
 import net.minecraft.creativetab.CreativeTabs;
 import net.minecraft.entity.player.EntityPlayer;
@@ -70,7 +71,8 @@ final class Equipment {
     }
 
     static Material wood(ItemStack stack) {
-        var wood = stack.hasTagCompound() ? Material.find(stack.getTagCompound().getString("MchjongWood"), Material.OAK) : Material.OAK;
+        var tag = stack.getTagCompound();
+        var wood = tag != null ? Material.find(tag.getString("MchjongWood"), Material.OAK) : Material.OAK;
         return wood.wood() ? wood : Material.OAK;
     }
 
@@ -81,8 +83,9 @@ final class Equipment {
     }
 
     static int color(ItemStack stack) {
-        if (!stack.hasTagCompound() || !stack.getTagCompound().hasKey("MchjongColor", 99)) return -1;
-        int value = stack.getTagCompound().getInteger("MchjongColor");
+        var tag = stack.getTagCompound();
+        if (tag == null || !tag.hasKey("MchjongColor", 99)) return -1;
+        int value = tag.getInteger("MchjongColor");
         return value >= 0 && value < 16 ? value : -1;
     }
 
@@ -96,10 +99,13 @@ final class Equipment {
     static ItemStack dyed(ItemStack stack, int color) {
         var result = stack.copy();
         if (color >= 0) tag(result).setInteger("MchjongColor", color);
-        else if (result.hasTagCompound()) {
-            // 1.12 removeSubCompound ignores primitive values such as our integer dye.
-            result.getTagCompound().removeTag("MchjongColor");
-            if (result.getTagCompound().isEmpty()) result.setTagCompound(null);
+        else {
+            var tag = result.getTagCompound();
+            if (tag != null) {
+                // 1.12 removeSubCompound ignores primitive values such as our integer dye.
+                tag.removeTag("MchjongColor");
+                if (tag.isEmpty()) result.setTagCompound(null);
+            }
         }
         return result;
     }
@@ -111,26 +117,29 @@ final class Equipment {
     }
 
     static int points(ItemStack stack) {
-        return stack.hasTagCompound() ? stack.getTagCompound().getInteger("MchjongPoints") : 0;
+        var tag = stack.getTagCompound();
+        return tag != null ? tag.getInteger("MchjongPoints") : 0;
     }
 
     static String preset(ItemStack stack) {
-        String key = stack.hasTagCompound() ? stack.getTagCompound().getString("MchjongPreset") : "";
+        var tag = stack.getTagCompound();
+        String key = tag != null ? tag.getString("MchjongPreset") : "";
         return PRESETS.contains(key) ? key : "kansai";
     }
 
     static Material material(ItemStack stack) {
-        return stack.hasTagCompound() ? Material.find(stack.getTagCompound().getString("MchjongMaterial"), Material.BONE)
-            : Material.BONE;
+        var tag = stack.getTagCompound();
+        return tag != null ? Material.find(tag.getString("MchjongMaterial"), Material.BONE) : Material.BONE;
     }
 
     static int face(ItemStack stack) {
-        return stack.hasTagCompound() && stack.getTagCompound().hasKey("MchjongFace", 99)
-            ? stack.getTagCompound().getInteger("MchjongFace") : -1;
+        var tag = stack.getTagCompound();
+        return tag != null && tag.hasKey("MchjongFace", 99) ? tag.getInteger("MchjongFace") : -1;
     }
 
     static boolean red(ItemStack stack) {
-        return stack.hasTagCompound() && stack.getTagCompound().getBoolean("MchjongRed");
+        var tag = stack.getTagCompound();
+        return tag != null && tag.getBoolean("MchjongRed");
     }
 
     static boolean five(int face) { return face == 4 || face == 13 || face == 22; }
@@ -178,7 +187,9 @@ final class Equipment {
         }
 
         @Override public String getItemStackDisplayName(ItemStack stack) {
-            return text("block.mchjong." + getRegistryName().getPath() + "." + wood(stack).key);
+            var name = getRegistryName();
+            return name == null ? super.getItemStackDisplayName(stack)
+                : text("block.mchjong." + name.getPath() + "." + wood(stack).key);
         }
     }
 
@@ -239,7 +250,7 @@ final class Equipment {
         }
 
         @Override @SideOnly(Side.CLIENT)
-        public void addInformation(ItemStack stack, World world, List<String> lines, ITooltipFlag flags) {
+        public void addInformation(ItemStack stack, @Nullable World world, List<String> lines, ITooltipFlag flags) {
             if (this == TILE) {
                 lines.add(text("legacy.mchjong.material." + material(stack).key));
                 int id = tileId(stack);

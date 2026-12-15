@@ -2,6 +2,7 @@ package top.skyeyefast.mchjong.legacy;
 
 import java.util.LinkedHashMap;
 import java.util.List;
+import javax.annotation.Nonnull;
 import net.minecraft.init.Items;
 import net.minecraft.item.EnumDyeColor;
 import net.minecraft.item.ItemStack;
@@ -17,12 +18,14 @@ final class BoxInventory extends ItemStackHandler {
 
     BoxInventory(ItemStack box) {
         super(SIZE);
-        if (box.hasTagCompound() && box.getTagCompound().hasKey(STORAGE, 10))
-            deserializeNBT(box.getTagCompound().getCompoundTag(STORAGE));
+        var tag = box.getTagCompound();
+        if (tag != null && tag.hasKey(STORAGE, 10))
+            deserializeNBT(tag.getCompoundTag(STORAGE));
     }
 
     static boolean physical(ItemStack box) {
-        return box.hasTagCompound() && (box.getTagCompound().getBoolean(CASE) || box.getTagCompound().hasKey(STORAGE));
+        var tag = box.getTagCompound();
+        return tag != null && (tag.getBoolean(CASE) || tag.hasKey(STORAGE));
     }
 
     void write(ItemStack box) {
@@ -37,9 +40,10 @@ final class BoxInventory extends ItemStackHandler {
     // Never resize, discard invalid entries or load another container into a carrier.
     static boolean valid(ItemStack box) {
         if (box.getItem() != MchjongLegacy.BOX || box.getCount() != 1) return false;
-        if (!box.hasTagCompound() || !box.getTagCompound().hasKey(STORAGE)) return true;
-        if (!box.getTagCompound().hasKey(STORAGE, 10)) return false;
-        var tag = box.getTagCompound().getCompoundTag(STORAGE);
+        var root = box.getTagCompound();
+        if (root == null || !root.hasKey(STORAGE)) return true;
+        if (!root.hasKey(STORAGE, 10)) return false;
+        var tag = root.getCompoundTag(STORAGE);
         if (tag.getInteger("Size") != SIZE || !tag.hasKey("Items", 9)) return false;
         var list = (net.minecraft.nbt.NBTTagList) tag.getTag("Items");
         if (list.tagCount() > SIZE || list.tagCount() != 0 && list.getTagType() != 10) return false;
@@ -55,11 +59,12 @@ final class BoxInventory extends ItemStackHandler {
         return true;
     }
 
-    @Override public boolean isItemValid(int slot, ItemStack stack) { return accepts(slot, stack); }
+    @Override public boolean isItemValid(int slot, @Nonnull ItemStack stack) { return accepts(slot, stack); }
 
     static boolean accepts(int slot, ItemStack stack) {
-        if (stack.isEmpty() || slot < 0 || slot >= SIZE || stack.hasTagCompound()
-                && (stack.getTagCompound().hasKey(STORAGE) || stack.getTagCompound().hasKey("BlockEntityTag"))) return false;
+        var tag = stack.getTagCompound();
+        if (stack.isEmpty() || slot < 0 || slot >= SIZE || tag != null
+                && (tag.hasKey(STORAGE) || tag.hasKey("BlockEntityTag"))) return false;
         var item = stack.getItem();
         if (slot < TILES) return Equipment.validTile(stack);
         if (slot < REAGENT) return item == Equipment.STICK && Equipment.STICKS.contains(Equipment.points(stack))
@@ -106,7 +111,7 @@ final class BoxInventory extends ItemStackHandler {
             if (stack.isEmpty() || Equipment.face(stack) < 0) continue;
             var style = new Design(Equipment.material(stack), Equipment.color(stack), Equipment.preset(stack));
             int key = Equipment.face(stack) * 2 + (Equipment.red(stack) ? 1 : 0);
-            stock.computeIfAbsent(style, k -> new int[84])[key] += stack.getCount();
+            stock.computeIfAbsent(style, _ -> new int[84])[key] += stack.getCount();
         }
         for (var entry : stock.entrySet()) {
             boolean fits = true;

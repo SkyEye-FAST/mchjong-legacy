@@ -40,7 +40,7 @@ final class ManualPage extends ReplayPage {
         List<String> entries;
     }
     private static final class Entry {
-        String name, description;
+        String name;
         List<Page> pages;
     }
     private static final class Page {

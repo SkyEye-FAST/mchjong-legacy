@@ -1,5 +1,6 @@
 package top.skyeyefast.mchjong.legacy;
 
+import javax.annotation.Nonnull;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.inventory.ClickType;
 import net.minecraft.inventory.Container;
@@ -27,10 +28,10 @@ final class EquipmentContainer extends Container {
             addSlotToContainer(new SlotItemHandler(table.equipment, index, x[i], i < 5 ? 20 : 52) {
                 // Forge's simulated validity/limit checks temporarily clear the slot, which would
                 // invalidate a lobby and broadcast a spurious equipment change on every probe.
-                @Override public boolean isItemValid(ItemStack stack) {
+                @Override public boolean isItemValid(@Nonnull ItemStack stack) {
                     return !stack.isEmpty() && table.equipment.isItemValid(index, stack);
                 }
-                @Override public int getItemStackLimit(ItemStack stack) { return 1; }
+                @Override public int getItemStackLimit(@Nonnull ItemStack stack) { return 1; }
                 @Override public boolean canTakeStack(EntityPlayer player) {
                     return (index != TableEquipment.MAGAZINE || !table.equipment.magazineLocked()) && super.canTakeStack(player);
                 }

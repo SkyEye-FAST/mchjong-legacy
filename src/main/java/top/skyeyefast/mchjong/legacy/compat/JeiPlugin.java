@@ -2,6 +2,7 @@ package top.skyeyefast.mchjong.legacy.compat;
 
 import java.util.ArrayList;
 import java.util.List;
+import javax.annotation.Nonnull;
 import mezz.jei.api.IModPlugin;
 import mezz.jei.api.IModRegistry;
 import mezz.jei.api.ISubtypeRegistry;
@@ -22,7 +23,7 @@ import top.skyeyefast.mchjong.legacy.SupplyExamples;
 
 @JEIPlugin
 public final class JeiPlugin implements IModPlugin {
-    @Override public void registerItemSubtypes(ISubtypeRegistry registry) {
+    @Override public void registerItemSubtypes(@Nonnull ISubtypeRegistry registry) {
         for (String id : List.of("automatic_mahjong_table", "mahjong_table", "mahjong_stool", "mahjong_box",
                 "mahjong_tile", "table_cloth", "point_stick", "scoring_card")) {
             var item = SupplyExamples.item(id);
@@ -30,7 +31,7 @@ public final class JeiPlugin implements IModPlugin {
         }
     }
 
-    @Override public void register(IModRegistry registry) {
+    @Override public void register(@Nonnull IModRegistry registry) {
         info(registry, Item.getItemFromBlock(MchjongLegacy.AUTOMATIC), "play", "turn", "view");
         info(registry, Item.getItemFromBlock(MchjongLegacy.MANUAL), "equipment", "manual");
         info(registry, MchjongLegacy.BOX, "print", "equipment");
@@ -56,7 +57,7 @@ public final class JeiPlugin implements IModPlugin {
         private final SupplyExamples.Example data;
         Example(SupplyExamples.Example data) { this.data = data; }
         @Override public ResourceLocation getRegistryName() { return data.recipe(); }
-        @Override public void getIngredients(IIngredients ingredients) {
+        @Override public void getIngredients(@Nonnull IIngredients ingredients) {
             ingredients.setInputs(VanillaTypes.ITEM, data.inputs());
             ingredients.setOutput(VanillaTypes.ITEM, data.output());
         }

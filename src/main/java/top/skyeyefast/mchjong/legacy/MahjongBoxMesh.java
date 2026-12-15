@@ -33,7 +33,7 @@ final class MahjongBoxMesh extends FurnitureShape {
     }
 
     private void face(String surface, int u, int v, int width, int height, float... p) {
-        var layer = surfaces.computeIfAbsent(surface, key -> new ArrayList<>());
+        var layer = surfaces.computeIfAbsent(surface, _ -> new ArrayList<>());
         var a = new Vec3d(p[3]-p[0], p[4]-p[1], p[5]-p[2]);
         var b = new Vec3d(p[9]-p[0], p[10]-p[1], p[11]-p[2]);
         double brightness = .8 + .2 * a.crossProduct(b).normalize().y;

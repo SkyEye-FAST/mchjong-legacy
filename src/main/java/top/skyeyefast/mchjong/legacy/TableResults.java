@@ -112,7 +112,7 @@ final class TableResults extends Gui {
         for (int i = 0; i < count; i++) order.add(i);
         var riichi = view.riichi();
         boolean ranked = view.standings() && riichi != null && riichi.finalRanks().size() == count;
-        if (ranked) order.sort(Comparator.comparingInt(riichi.finalRanks()::get));
+        if (ranked && riichi != null) order.sort(Comparator.comparingInt(riichi.finalRanks()::get));
         int row = (screen.height - top - (screen.renderer.live() ? 42 : 33)) / count;
         for (int index = 0; index < count; index++) {
             int i = order.get(index), y = top + index * row;
@@ -124,7 +124,7 @@ final class TableResults extends Gui {
             RoomLobby.portrait(member, 18, mid - 11, 11);
             String name = member.seated() ? screen.name(i) : "(" + screen.name(i) + ")";
             centered(name, 62, mid - 10, 60, won ? GOLD : IVORY);
-            if (ranked) {
+            if (ranked && riichi != null) {
                 int rank = riichi.finalRanks().get(i);
                 centered(format("ui.mchjong.rank", rank), 114, mid - 10, 36, rankColor(rank));
             } else if (i == game.dealer()) TableScreen.tile(Tile.id(Tile.EAST, 0, false), 101, mid - 12, 8, variant);
@@ -133,7 +133,7 @@ final class TableResults extends Gui {
                 long delta = game.deltas().get(i);
                 centered((delta > 0 ? "+" : "") + delta, 88, mid + 2, 39, deltaColor(delta));
             }
-            if (ranked && riichi.finalScores().size() == count) {
+            if (ranked && riichi != null && riichi.finalScores().size() == count) {
                 String score = String.format(Locale.ROOT, "%+.1f", riichi.finalScores().get(i));
                 centered(format("ui.mchjong.final_score", score), 102, mid + 2, 60, GOLD);
             } else if (!view.standings() && riichi != null && riichi.exhaustiveDraw()) {

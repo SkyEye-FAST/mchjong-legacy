@@ -8,6 +8,7 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.network.datasync.DataParameter;
 import net.minecraft.network.datasync.DataSerializers;
 import net.minecraft.network.datasync.EntityDataManager;
+import net.minecraft.util.EnumFacing;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
 
@@ -107,7 +108,7 @@ public final class SeatEntity extends Entity {
         var outside = stool.offset(side);
         for (var target : new BlockPos[]{outside, outside.up(), outside.offset(side.rotateY()), outside.offset(side.rotateYCCW())}) {
             if (!world.isAreaLoaded(target, 1) || !world.getWorldBorder().contains(target)
-                    || !world.getBlockState(target.down()).isTopSolid()) continue;
+                    || !world.getBlockState(target.down()).isSideSolid(world, target.down(), EnumFacing.UP)) continue;
             var box = player.getEntityBoundingBox().offset(target.getX() + .5 - player.posX,
                 target.getY() - player.posY, target.getZ() + .5 - player.posZ);
             if (!world.getCollisionBoxes(player, box).isEmpty() || world.containsAnyLiquid(box)

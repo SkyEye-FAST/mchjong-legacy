@@ -146,6 +146,7 @@ def unpack = tasks.register('unpackEngine', Sync) {
         filteringCharset = 'UTF-8'
         filter { String line ->
             line.replace('top.skyeyefast.mchjong.client', 'top.skyeyefast.mchjong.legacy')
+                .replace('import top.skyeyefast.mchjong.world.TableGeometry;', '')
                 .replace('top.skyeyefast.mchjong.world.TableGeometry', 'top.skyeyefast.mchjong.legacy.TableGeometry')
                 .replace('net.minecraft.world.phys.Vec3', 'net.minecraft.util.math.Vec3')
                 .replaceAll(/\bVec3\b/, 'Vec3d').replace('.dot(', '.dotProduct(')

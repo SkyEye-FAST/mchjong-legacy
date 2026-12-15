@@ -26,7 +26,7 @@ final class MahjongTableRenderer extends TileEntitySpecialRenderer<TableEntity> 
         var appearance = table.appearance();
         boolean cloth = appearance.cloth() >= 0;
         var model = models.computeIfAbsent((automatic ? 1 : 0) + (drawers ? 2 : 0) + (cloth ? 4 : 0),
-            key -> new FurnitureMesh(automatic, drawers, cloth));
+            _ -> new FurnitureMesh(automatic, drawers, cloth));
         GlStateManager.pushMatrix();
         GlStateManager.translate(x + .5, y, z + .5);
         draw(model, appearance.wood(), appearance.cloth(), true);

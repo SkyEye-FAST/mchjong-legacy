@@ -145,15 +145,20 @@ final class TileFaces {
                 graphics.setColor(Color.WHITE);
                 graphics.fillRect(4, 4, WIDTH - 8, HEIGHT - 8);
                 if (!blank) {
-                    try (var resource = png == null ? resources.getResource(source) : null) {
-                        var ink = TextureUtil.readBufferedImage(png == null ? resource.getInputStream() : new ByteArrayInputStream(png));
-                        if (ink == null) throw new IOException("Invalid engraving: " + source);
-                        double scale = Math.min(240.0 / ink.getWidth(), 320.0 / ink.getHeight());
-                        int w = Math.max(1, (int) Math.round(ink.getWidth() * scale));
-                        int h = Math.max(1, (int) Math.round(ink.getHeight() * scale));
-                        graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-                        graphics.drawImage(ink, (WIDTH - w) / 2, (HEIGHT - h) / 2, w, h, null);
+                    BufferedImage ink;
+                    if (png != null) {
+                        ink = TextureUtil.readBufferedImage(new ByteArrayInputStream(png));
+                    } else {
+                        try (var resource = resources.getResource(source)) {
+                            ink = TextureUtil.readBufferedImage(resource.getInputStream());
+                        }
                     }
+                    if (ink == null) throw new IOException("Invalid engraving: " + source);
+                    double scale = Math.min(240.0 / ink.getWidth(), 320.0 / ink.getHeight());
+                    int w = Math.max(1, (int) Math.round(ink.getWidth() * scale));
+                    int h = Math.max(1, (int) Math.round(ink.getHeight() * scale));
+                    graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+                    graphics.drawImage(ink, (WIDTH - w) / 2, (HEIGHT - h) / 2, w, h, null);
                 }
             } finally {
                 graphics.dispose();

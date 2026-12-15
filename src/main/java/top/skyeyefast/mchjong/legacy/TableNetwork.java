@@ -38,20 +38,20 @@ public final class TableNetwork implements IGuiHandler {
             });
             return null;
         }, Choice.class, 0, Side.SERVER);
-        CHANNEL.registerMessage((Snapshot packet, MessageContext ctx) -> {
+        CHANNEL.registerMessage((Snapshot packet, MessageContext _) -> {
             TableScreen.receive(packet.window, packet.view);
             return null;
         }, Snapshot.class, 1, Side.CLIENT);
-        CHANNEL.registerMessage((Replay packet, MessageContext ctx) -> {
+        CHANNEL.registerMessage((Replay packet, MessageContext _) -> {
             ReplayScreen.receive(packet);
             return null;
         }, Replay.class, 2, Side.CLIENT);
-        CHANNEL.registerMessage((Profile packet, MessageContext ctx) -> {
+        CHANNEL.registerMessage((Profile packet, MessageContext _) -> {
             if (packet.window == 0) StatisticsScreen.receive(packet.view);
             else TableScreen.receiveProfile(packet.window, packet.view);
             return null;
         }, Profile.class, 3, Side.CLIENT);
-        CHANNEL.registerMessage((Leaderboard packet, MessageContext ctx) -> {
+        CHANNEL.registerMessage((Leaderboard packet, MessageContext _) -> {
             StatisticsScreen.receive(packet.view);
             return null;
         }, Leaderboard.class, 8, Side.CLIENT);

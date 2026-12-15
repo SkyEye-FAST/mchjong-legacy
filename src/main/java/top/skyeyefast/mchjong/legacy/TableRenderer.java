@@ -29,7 +29,7 @@ public final class TableRenderer {
     private float handLean;
     private ImmersiveTable indicator;
     private int hovered = Tile.ABSENT;
-    private IntPredicate selected = id -> false;
+    private IntPredicate selected = _ -> false;
     private boolean console;
     private TableAppearance appearance = TableAppearance.EMPTY;
     private long flightStart;
@@ -175,6 +175,7 @@ public final class TableRenderer {
         refreshTiles();
         if (world == null || handLean != controller.lean()) buildWorld();
         var eye = Minecraft.getMinecraft().getRenderViewEntity();
+        if (eye == null) return;
         var pos = controller.pos;
         GlStateManager.pushMatrix();
         GlStateManager.translate(pos.getX() + .5 - eye.lastTickPosX - (eye.posX - eye.lastTickPosX) * partial,

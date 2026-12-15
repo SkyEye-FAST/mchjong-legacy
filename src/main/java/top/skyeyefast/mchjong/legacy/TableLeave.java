@@ -38,7 +38,7 @@ final class TableLeave {
 
     static void register(SimpleNetworkWrapper network, int id) {
         channel = network;
-        network.registerMessage((Prompt prompt, MessageContext context) -> {
+        network.registerMessage((Prompt prompt, MessageContext _) -> {
             receive(prompt);
             return null;
         }, Prompt.class, id, Side.CLIENT);

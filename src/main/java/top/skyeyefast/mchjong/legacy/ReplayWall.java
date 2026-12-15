@@ -36,12 +36,12 @@ record ReplayWall(List<Integer> tiles, List<List<Integer>> sides, int deadStart,
                 int[] positions = new int[size];
                 for (int i = 0; i < size; i++)
                     positions[2 * WallLayout.stack(i, wall.breakOffset(), size) + i % 2] = i;
-                var sides = sides(players, side -> stacks, (s, c, layer) -> positions[2 * (s * stacks + c) + layer]);
+                var sides = sides(players, _ -> stacks, (s, c, layer) -> positions[2 * (s * stacks + c) + layer]);
                 yield new ReplayWall(wall.tiles(), sides, size - 14, wall.dora(), wall.ura(), order(size));
             }
             case "mcr" -> {
                 var tiles = match.payload(McrReplay.class).hands().get(hand).wall();
-                var sides = sides(players, side -> 18, (s, c, layer) ->
+                var sides = sides(players, _ -> 18, (s, c, layer) ->
                     McrWallLayout.slot(McrWallLayout.stack(s, c), McrWallLayout.Layer.values()[layer]));
                 yield new ReplayWall(tiles, sides, tiles.size(), List.of(), List.of(), order(tiles.size()));
             }
@@ -54,7 +54,7 @@ record ReplayWall(List<Integer> tiles, List<List<Integer>> sides, int deadStart,
             case "taiwan" -> {
                 var deal = match.payload(TaiwanReplay.class).hands().get(hand).recording();
                 int size = deal.wall().size();
-                var sides = sides(players, side -> TaiwanWallLayout.stacks(size),
+                var sides = sides(players, _ -> TaiwanWallLayout.stacks(size),
                     (s, c, layer) -> TaiwanWallLayout.slot(size, s, c, TaiwanWallLayout.Layer.values()[layer]));
                 var opening = deal.opening().restore();
                 var order = IntStream.range(0, size).mapToObj(i -> TaiwanWallLayout.drawSlot(size, opening, i)).toList();
@@ -85,7 +85,7 @@ record ReplayWall(List<Integer> tiles, List<List<Integer>> sides, int deadStart,
             offset[index] = i;
             tiles.add(original.get(index));
         }
-        var sides = sides(4, s -> stacks, (s, c, layer) -> offset[position.at(s, c, layer)]);
+        var sides = sides(4, _ -> stacks, (s, c, layer) -> offset[position.at(s, c, layer)]);
         return new ReplayWall(List.copyOf(tiles), sides, tiles.size() - reserve, List.of(), List.of(), order(tiles.size()));
     }
 

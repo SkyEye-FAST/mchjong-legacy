@@ -1,7 +1,6 @@
 package top.skyeyefast.mchjong.legacy;
 
 import static top.skyeyefast.mchjong.legacy.MahjongUi.*;
-import static net.minecraft.client.resources.I18n.format;
 
 import java.util.List;
 import net.minecraft.client.Minecraft;

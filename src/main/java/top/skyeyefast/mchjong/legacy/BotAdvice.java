@@ -31,7 +31,7 @@ public final class BotAdvice {
             player.getServerWorld().addScheduledTask(() -> handle(player, request));
             return null;
         }, Request.class, firstId, Side.SERVER);
-        network.registerMessage((Reply reply, MessageContext context) -> {
+        network.registerMessage((Reply reply, MessageContext _) -> {
             AdvicePanel.receive(reply.window, reply.requestId, reply.index);
             return null;
         }, Reply.class, firstId + 1, Side.CLIENT);
@@ -92,6 +92,7 @@ public final class BotAdvice {
         }
         var issued = position.forBot(request.bot, position.sessionId());
         var server = player.getServerWorld().getMinecraftServer();
+        if (server == null) return;
         var future = BotServiceClient.requestDecision(issued);
         PENDING.put(actor, future);
         future.whenComplete((response, failure) -> server.addScheduledTask(() -> {

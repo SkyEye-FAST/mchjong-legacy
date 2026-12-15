@@ -22,6 +22,7 @@ public final class AdvancementCareers extends WorldSavedData {
 
     static AdvancementCareers get(MinecraftServer server) {
         var storage = server.getWorld(0).getMapStorage();
+        if (storage == null) return new AdvancementCareers(NAME);
         var careers = (AdvancementCareers) storage.getOrLoadData(AdvancementCareers.class, NAME);
         if (careers == null) {
             careers = new AdvancementCareers(NAME);

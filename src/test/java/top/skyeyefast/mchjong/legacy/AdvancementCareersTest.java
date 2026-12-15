@@ -44,7 +44,7 @@ final class AdvancementCareersTest {
 
     @Test void onlyNormalGamesCertifyHumanSeats() {
         assertEquals(List.of(new Event(Stage.START, PLAYER, List.of("basics/table_ready"), false, false)),
-            start(room -> {}));
+            start(_ -> {}));
         assertEquals(1, start(room -> assertTrue(room.configureConvenienceHints(PLAYER, room.decision(), true))).size());
         assertTrue(start(room -> assertTrue(room.configureOpenHands(PLAYER, room.decision(), true))).isEmpty());
         assertTrue(start(room -> assertTrue(room.configureHandVisibility(PLAYER, room.decision(),

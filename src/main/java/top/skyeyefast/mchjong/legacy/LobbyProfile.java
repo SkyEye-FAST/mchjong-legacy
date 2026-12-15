@@ -48,7 +48,7 @@ final class LobbyProfile extends Gui {
         int span = Math.min(580, ui.screen.width - 40), height = Math.min(ui.screen.height - 16, 360);
         int x = (ui.screen.width - span) / 2, top = (ui.screen.height - height) / 2, footer = top + height - 32;
         panel(x - 12, top, span + 24, height);
-        ui.portrait(player, x + 1, top + 12, 26);
+        RoomLobby.portrait(player, x + 1, top + 12, 26);
         ui.large(view.name(), x + 36, top + 12, IVORY);
         ui.text(format("profile.mchjong.matches." + (view.totalMatches() == 1 ? "one" : "other"), view.totalMatches()),
             x + 36, top + 31, span - 36, MUTED);

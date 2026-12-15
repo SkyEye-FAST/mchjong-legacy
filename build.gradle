@@ -68,6 +68,11 @@ plugins.withId('eclipse') {
             classpath.entries.removeAll {
                 it instanceof org.gradle.plugins.ide.eclipse.model.ProjectDependency && it.path == '/rules'
             }
+            classpath.entries.findAll {
+                it instanceof org.gradle.plugins.ide.eclipse.model.SourceFolder && it.path == 'rules/build/engine/table'
+            }.each {
+                it.entryAttributes['ignore_optional_problems'] = 'true'
+            }
             def engineLib = new org.gradle.plugins.ide.eclipse.model.Library(
                 eclipse.classpath.fileReferenceFactory.fromFile(configurations.engine.singleFile)
             )

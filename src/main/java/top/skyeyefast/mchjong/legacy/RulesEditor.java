@@ -52,10 +52,10 @@ final class RulesEditor {
         this.view = view;
         reload();
         categories = switch (model) {
-            case RiichiRules r -> Arrays.stream(Category.values())
+            case RiichiRules _ -> Arrays.stream(Category.values())
                 .map(c -> "rules.mchjong.group." + c.name().toLowerCase(Locale.ROOT)).toList();
-            case SichuanRules s -> Arrays.stream(SichuanRuleOption.Group.values()).map(SichuanRuleOption.Group::translationKey).toList();
-            case TaiwanGameState.Rules t -> List.of("rules.mchjong.group.basic", "taiwan.mchjong.payment_rules");
+            case SichuanRules _ -> Arrays.stream(SichuanRuleOption.Group.values()).map(SichuanRuleOption.Group::translationKey).toList();
+            case TaiwanGameState.Rules _ -> List.of("rules.mchjong.group.basic", "taiwan.mchjong.payment_rules");
             case null, default -> List.of();
         };
     }
@@ -259,7 +259,7 @@ final class RulesEditor {
                     SichuanPreset.match(s) == null ? SichuanPreset.SBR_2025.config() : s))));
             }
             case TaiwanGameState.Rules t -> taiwan(rows, t);
-            case HongKongRules h -> rows.add(y -> toggle(y, 0, format("hong_kong.mchjong.rules.flowers"), width));
+            case HongKongRules _ -> rows.add(y -> toggle(y, 0, format("hong_kong.mchjong.rules.flowers"), width));
             case null, default -> { }
         }
         if (category == 0 && model != null) rows.add(y -> ui.control(x, y, width, 20, format("rules.mchjong.templates"),

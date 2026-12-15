@@ -24,7 +24,7 @@ class FurnitureShape {
     }
 
     void clothTop(float half) {
-        var layer = surfaces.computeIfAbsent("cloth", key -> new ArrayList<>());
+        var layer = surfaces.computeIfAbsent("cloth", _ -> new ArrayList<>());
         for (int i = 0; i < 4; i++) {
             float u = i == 1 || i == 2 ? 1 : 0, v = i < 2 ? 1 : 0;
             layer.add(new Vertex(new Vec3d((2 * u - 1) * half, TableGeometry.FELT_Y, (2 * v - 1) * half), u, v, -1));
@@ -159,7 +159,7 @@ class FurnitureShape {
             float v = plane == Plane.XZ ? z : y;
             var pos = transform(x, y, z);
             double shade = normal.y > 0 ? .8 + .2 * normal.y : .8 + .25 * normal.y;
-            surfaces.computeIfAbsent(out, key -> new ArrayList<>()).add(
+            surfaces.computeIfAbsent(out, _ -> new ArrayList<>()).add(
                 new Vertex(pos, u, v, ImmersiveTable.shade(color, shade)));
         }
     }

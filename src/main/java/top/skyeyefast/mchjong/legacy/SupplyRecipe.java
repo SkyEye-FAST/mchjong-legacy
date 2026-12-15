@@ -3,6 +3,7 @@ package top.skyeyefast.mchjong.legacy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import javax.annotation.Nonnull;
 import net.minecraft.block.Block;
 import net.minecraft.init.Blocks;
 import net.minecraft.init.Items;
@@ -156,13 +157,14 @@ public final class SupplyRecipe extends IForgeRegistryEntry.Impl<IRecipe> implem
                 'E', Equipment.SCORER, 'L', Equipment.ELEVATOR, 'T', MchjongLegacy.MANUAL, 'C', "ingotGold", 'S', Equipment.SHUFFLER);
         }
 
-        @Override public boolean matches(InventoryCrafting inv, World world) {
+        @Override public boolean matches(@Nonnull InventoryCrafting inv, @Nonnull World world) {
             if (inv.getWidth() != 3 || inv.getHeight() != 3 || !super.matches(inv, world)) return false;
             var table = inv.getStackInSlot(4);
-            return !table.hasTagCompound() || !table.getTagCompound().hasKey("BlockEntityTag");
+            var tag = table.getTagCompound();
+            return tag == null || !tag.hasKey("BlockEntityTag");
         }
 
-        @Override public ItemStack getCraftingResult(InventoryCrafting inv) {
+        @Override public @Nonnull ItemStack getCraftingResult(@Nonnull InventoryCrafting inv) {
             var source = inv.getStackInSlot(4);
             var result = Equipment.table(MchjongLegacy.AUTOMATIC, Equipment.wood(source));
             if (source.hasDisplayName()) result.setStackDisplayName(source.getDisplayName());

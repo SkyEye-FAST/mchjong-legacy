@@ -1,5 +1,6 @@
 package top.skyeyefast.mchjong.legacy;
 
+import javax.annotation.Nullable;
 import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
 import net.minecraft.block.state.IBlockState;
@@ -135,7 +136,7 @@ public final class StoolBlock extends Block {
         return harvest || super.removedByPlayer(state, world, pos, player, false);
     }
 
-    @Override public void harvestBlock(World world, EntityPlayer player, BlockPos pos, IBlockState state, TileEntity tile, ItemStack tool) {
+    @Override public void harvestBlock(World world, EntityPlayer player, BlockPos pos, IBlockState state, @Nullable TileEntity tile, ItemStack tool) {
         super.harvestBlock(world, player, pos, state, tile, tool);
         world.setBlockToAir(pos);
     }

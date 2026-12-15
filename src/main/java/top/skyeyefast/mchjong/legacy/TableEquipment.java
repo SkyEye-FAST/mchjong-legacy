@@ -1,6 +1,7 @@
 package top.skyeyefast.mchjong.legacy;
 
 import java.util.List;
+import javax.annotation.Nonnull;
 import net.minecraft.item.EnumDyeColor;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
@@ -30,7 +31,7 @@ final class TableEquipment extends ItemStackHandler {
     }
 
     @Override public int getSlotLimit(int slot) { return 1; }
-    @Override public boolean isItemValid(int slot, ItemStack stack) {
+    @Override public boolean isItemValid(int slot, @Nonnull ItemStack stack) {
         return switch (slot) {
             case 0, SECOND -> BoxInventory.valid(stack);
             case MAGAZINE -> table.getBlockType() == MchjongLegacy.AUTOMATIC && stack.getItem() == Equipment.MAGAZINE;

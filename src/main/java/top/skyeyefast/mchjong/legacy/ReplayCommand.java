@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
+import javax.annotation.Nullable;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -135,7 +136,7 @@ final class ReplayCommand extends CommandBase {
         UUID id = player.getUniqueID();
         var server = player.getServerWorld().getMinecraftServer();
         String name = player.getName();
-        if (!table.inLobby() || !pending.add(id)) return;
+        if (server == null || !table.inLobby() || !pending.add(id)) return;
         reader.execute(() -> {
             TableNetwork.Profile result = null;
             try { result = new TableNetwork.Profile(table.windowId, profiles.load(id, name, store)); }
@@ -158,7 +159,7 @@ final class ReplayCommand extends CommandBase {
     }
 
     @Override public List<String> getTabCompletions(MinecraftServer server, ICommandSender sender,
-                                                     String[] args, BlockPos pos) {
+                                                     String[] args, @Nullable BlockPos pos) {
         var results = new ArrayList<String>();
         if (args.length == 1) results.addAll(getListOfStringsMatchingLastWord(args,
             "replays", "profile", "leaderboard", "invite", "accept", "decline"));
@@ -318,7 +319,7 @@ final class ReplayCommand extends CommandBase {
             var packet = new TableNetwork.Replay();
             if (remove) synchronized (store) { store.delete(owner, id); }
             packet.index = query != null;
-            packet.json = ReplayCodec.encode(packet.index ? store.list(owner, query.page(), query.search(),
+            packet.json = ReplayCodec.encode(query != null ? store.list(owner, query.page(), query.search(),
                 query.oldestFirst(), query.variant(), query.completion()) : store.load(owner, id));
             return packet;
         } catch (IOException | RuntimeException failure) {

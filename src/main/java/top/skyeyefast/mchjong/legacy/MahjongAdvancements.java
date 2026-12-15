@@ -71,7 +71,7 @@ public final class MahjongAdvancements {
 
     static void observe(WorldServer world, TableSession session) {
         var server = world.getMinecraftServer();
-        AdvancementFacts.observe(session, event -> QUEUED.computeIfAbsent(server, ignored -> new ArrayList<>()).add(event),
+        AdvancementFacts.observe(session, event -> QUEUED.computeIfAbsent(server, _ -> new ArrayList<>()).add(event),
             failure -> LOGGER.error("Cannot evaluate mahjong advancements for a settled hand", failure));
     }
 
@@ -126,7 +126,7 @@ public final class MahjongAdvancements {
         }
 
         @Override public void addListener(PlayerAdvancements player, Listener<Fact> listener) {
-            listeners.computeIfAbsent(player, ignored -> new HashSet<>()).add(listener);
+            listeners.computeIfAbsent(player, _ -> new HashSet<>()).add(listener);
         }
 
         @Override public void removeListener(PlayerAdvancements player, Listener<Fact> listener) {

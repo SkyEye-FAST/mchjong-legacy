@@ -203,7 +203,7 @@ final class SettlementPoints {
             long below = pixel((int) (key >> 32) + 1, (int) key + 1);
             if (!pixels.containsKey(below)) shadow.put(below, 0);
         }
-        runs(output, shadow, shade -> 0x8c000000);
+        runs(output, shadow, _ -> 0x8c000000);
         runs(output, pixels, shade -> IVORY & 0xffffff | (102 + 51 * shade) << 24);
     }
 

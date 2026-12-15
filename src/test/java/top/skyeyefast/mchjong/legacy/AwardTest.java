@@ -66,14 +66,14 @@ final class AwardTest {
         var set = YakuSetCodec.parse("example:house", DOCUMENT);
         var selection = YakuSelection.of(set);
         var request = YakuSelectionRequest.of(selection);
-        assertEquals(selection, request.resolve(set.variant(), id -> set));
-        assertNull(request.resolve(set.variant(), id -> null));
-        assertNull(request.resolve(MahjongVariant.RIICHI, id -> set));
+        assertEquals(selection, request.resolve(set.variant(), _ -> set));
+        assertNull(request.resolve(set.variant(), _ -> null));
+        assertNull(request.resolve(MahjongVariant.RIICHI, _ -> set));
         var other = YakuSetCodec.parse(set.id(), DOCUMENT.replace("House", "New"));
-        assertNull(request.resolve(set.variant(), id -> other));
+        assertNull(request.resolve(set.variant(), _ -> other));
         var forged = new YakuSelectionRequest(Map.of(set.id(), new YakuSelectionRequest.Choice(YakuSetCodec.digest(set), 2)), Set.of());
-        assertNull(forged.resolve(set.variant(), id -> set));
-        assertNull(new YakuSelectionRequest(Map.of(), Set.of("example:fake")).resolve(set.variant(), id -> set));
+        assertNull(forged.resolve(set.variant(), _ -> set));
+        assertNull(new YakuSelectionRequest(Map.of(), Set.of("example:fake")).resolve(set.variant(), _ -> set));
 
         var output = new AwardNetwork.CatalogPacket();
         output.catalog = new LegacyAwards.Catalog(List.of(BuiltinYakuSets.MAHJONG_SOUL_ANCIENT, set));

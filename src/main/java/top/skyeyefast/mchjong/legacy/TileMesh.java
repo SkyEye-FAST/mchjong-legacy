@@ -105,7 +105,7 @@ final class TileMesh {
         var pose = new Pose(pos, Math.cos(yaw), Math.sin(yaw), Math.cos(pitch), Math.sin(pitch), highlight);
         tiles.add(pose);
         // A closed hand and a wall never request an engraving, even under a free camera.
-        if (tile >= 0) faces.computeIfAbsent(faceset.texture(tile, !item), key -> new ArrayList<>()).add(pose);
+        if (tile >= 0) faces.computeIfAbsent(faceset.texture(tile, !item), _ -> new ArrayList<>()).add(pose);
     }
 
     void place(ChineseTableScene.Piece piece, double lift, boolean highlight) {

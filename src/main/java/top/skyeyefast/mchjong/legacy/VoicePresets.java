@@ -76,7 +76,7 @@ final class VoicePresets {
         if (!files.isEmpty() && Minecraft.getMinecraft().getResourceManager() instanceof SimpleReloadableResourceManager resources) {
             if (resources != manager) {
                 manager = resources;
-                resources.registerReloadListener(ignored -> mount(resources));
+                resources.registerReloadListener(_ -> mount(resources));
             } else mount(resources);
         }
     }

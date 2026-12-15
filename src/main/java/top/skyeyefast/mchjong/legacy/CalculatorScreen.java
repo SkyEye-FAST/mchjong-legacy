@@ -14,7 +14,6 @@ import net.minecraft.client.resources.I18n;
 import org.apache.logging.log4j.LogManager;
 import org.lwjgl.input.Keyboard;
 import top.skyeyefast.mchjong.engine.*;
-import top.skyeyefast.mchjong.legacy.CalculatorDraft.Target;
 
 final class CalculatorScreen extends GuiScreen {
     private final List<Hit> hits = new ArrayList<>();
@@ -191,11 +190,11 @@ final class CalculatorScreen extends GuiScreen {
         int pointsWidth = Math.min(span / 3, fontRenderer.getStringWidth(text("standings")) + 18);
         int header = span - pointsWidth - 4;
         int half = header / 2 - 2;
-        button(left + header + 4, 11, pointsWidth, text("standings"), Style.TILE, step -> openStandings());
+        button(left + header + 4, 11, pointsWidth, text("standings"), Style.TILE, _ -> openStandings());
         String game = I18n.format("variant.mchjong." + draft.calculator.variant().key());
         if (wins.isEmpty() && parent instanceof TableScreen table) {
             centered(game, left + half / 2, 16, half, GOLD);
-            button(left + half + 4, 11, header - half - 4, text("import_hand"), Style.TILE, step -> loadCurrent(table));
+            button(left + half + 4, 11, header - half - 4, text("import_hand"), Style.TILE, _ -> loadCurrent(table));
         } else if (wins.isEmpty()) {
             button(left, 11, presets.size() == 1 ? header : half, game, Style.PRIMARY, step -> select(variant + step, 0));
             if (presets.size() > 1) button(left + half + 4, 11, header - half - 4,
@@ -232,7 +231,7 @@ final class CalculatorScreen extends GuiScreen {
             }
             int x = left + col * w, y = top + row * step;
             var tiles = draft.selection(face);
-            boolean hover = !tiles.isEmpty() && hit(x, y, w, step, direction -> {
+            boolean hover = !tiles.isEmpty() && hit(x, y, w, step, _ -> {
                 invalidArrangement = false;
                 draft.add(draft.selection(face));
                 evaluate();
@@ -245,9 +244,9 @@ final class CalculatorScreen extends GuiScreen {
             int index = draft.targets.indexOf(draft.target);
             draft.target = draft.targets.get(Math.floorMod(index + direction, draft.targets.size()));
         });
-        button(controls, top + step, size, I18n.format("legacy.mchjong.situation"), Style.TILE, stepBy -> showPage(0));
-        button(controls, top + step * 2, size, text("clear"), Style.TILE, stepBy -> { draft.clear(); evaluate(); });
-        button(controls, top + step * 3, size, I18n.format("gui.done"), Style.TILE, stepBy -> close());
+        button(controls, top + step, size, I18n.format("legacy.mchjong.situation"), Style.TILE, _ -> showPage(0));
+        button(controls, top + step * 2, size, text("clear"), Style.TILE, _ -> { draft.clear(); evaluate(); });
+        button(controls, top + step * 3, size, I18n.format("gui.done"), Style.TILE, _ -> close());
     }
 
     private void hand() {
@@ -288,7 +287,7 @@ final class CalculatorScreen extends GuiScreen {
     }
 
     private int entry(int tile, int x, int y, int size, String label) {
-        boolean hover = hit(x, y, size, size * 3 / 2, direction -> { draft.remove(tile); evaluate(); });
+        boolean hover = hit(x, y, size, size * 3 / 2, _ -> { draft.remove(tile); evaluate(); });
         TableScreen.tile(tile, x, hover ? y - 2 : y, size, draft.calculator.variant());
         if (hover) tooltip = List.of(label);
         return x + size;
@@ -324,12 +323,12 @@ final class CalculatorScreen extends GuiScreen {
             centered(text("field." + field.id()), x + column / 2, y + 3, column - 8, active ? IVORY : 0xffa9aba6);
             centered(label, x + column / 2, y + 15, column - 8, active ? GOLD : 0xffa9aba6);
         }
-        button(width / 2 - 65, height - 31, 130, I18n.format("gui.done"), Style.PRIMARY, direction -> showPage(-1));
+        button(width / 2 - 65, height - 31, 130, I18n.format("gui.done"), Style.PRIMARY, _ -> showPage(-1));
         if (pages > 1) {
             iconButton(left, height - 31, 42, 19, Icon.LEFT, Style.TILE,
-                hit(left, height - 31, 42, 19, step -> showPage(Math.floorMod(page - 1, pages))));
+                hit(left, height - 31, 42, 19, _ -> showPage(Math.floorMod(page - 1, pages))));
             iconButton(left + span - 42, height - 31, 42, 19, Icon.RIGHT, Style.TILE,
-                hit(left + span - 42, height - 31, 42, 19, step -> showPage((page + 1) % pages)));
+                hit(left + span - 42, height - 31, 42, 19, _ -> showPage((page + 1) % pages)));
         }
     }
 
@@ -342,7 +341,7 @@ final class CalculatorScreen extends GuiScreen {
                 case "void_suit", "flower_event" -> "invalid." + invalid.reason();
                 default -> "invalid";
             });
-            case CalculatorResult.Incomplete ignored -> text("incomplete", Math.max(1, draft.needed()));
+            case CalculatorResult.Incomplete _ -> text("incomplete", Math.max(1, draft.needed()));
             case CalculatorResult.Complete complete -> {
                 var score = complete.score();
                 if (!score.qualifies()) yield text("unqualified");
@@ -383,11 +382,11 @@ final class CalculatorScreen extends GuiScreen {
             }
         };
         int room = span;
-        if (value instanceof CalculatorResult.Complete complete && complete.score().qualifies()) {
+        if (evaluation != null && value instanceof CalculatorResult.Complete complete && complete.score().qualifies()) {
             int w = Math.min(span / 3, fontRenderer.getStringWidth(text("details")) + 16);
             room -= w + 4;
             int x = left + span - w;
-            MahjongUi.button(x, y - 4, w, 17, text("details"), Style.TILE, hit(x, y - 4, w, 17, step -> {
+            MahjongUi.button(x, y - 4, w, 17, text("details"), Style.TILE, hit(x, y - 4, w, 17, _ -> {
                 hits.clear();
                 receipt = new CalculatorReceipt(this, draft.input(), complete.score(), evaluation.fu(), evaluation.next());
             }));

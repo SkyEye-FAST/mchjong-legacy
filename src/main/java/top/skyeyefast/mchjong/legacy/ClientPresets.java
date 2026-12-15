@@ -236,7 +236,7 @@ public final class ClientPresets {
     }
 
     private static ResourceLocation texture(byte[] image) {
-        return textures.computeIfAbsent(image, ignored -> {
+        return textures.computeIfAbsent(image, _ -> {
             var location = new ResourceLocation("mchjong:dynamic/presets/" + PresetArchives.sha256(image));
             Minecraft.getMinecraft().getTextureManager().loadTexture(location, new AbstractTexture() {
                 @Override public void loadTexture(IResourceManager resources) throws IOException {

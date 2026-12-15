@@ -186,7 +186,7 @@ public final class TableScreen extends GuiContainer {
         if (!renderer.live() || calculator != null) drawDefaultBackground();
         if (calculator != null) calculator.drawScreen(x, y, partialTicks);
         else if (archive != null) {
-            if (renderer.live() && renderer.controller.immersive()) renderer.draw(-1, -1, id -> false);
+            if (renderer.live() && renderer.controller.immersive()) renderer.draw(-1, -1, _ -> false);
             archive.drawScreen(x, y, partialTicks);
         }
         else super.drawScreen(x, y, partialTicks);
@@ -210,7 +210,7 @@ public final class TableScreen extends GuiContainer {
             return;
         }
         if (renderer.live() && view.settlement()) {
-            renderer.draw(-1, -1, id -> false);
+            renderer.draw(-1, -1, _ -> false);
             var game = view.game();
             results.draw(view, game);
             actions(game, height - 36);

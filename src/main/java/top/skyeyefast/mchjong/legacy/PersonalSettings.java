@@ -87,7 +87,7 @@ final class PersonalSettings extends ReplayPage implements SettingsHost {
         tooltip = null;
         var view = table == null ? null : table.currentView();
         if (view == null) worldPage = -1;
-        if (worldPage < 0 || !view.canEditWorld()) worldChoice = null;
+        if (view == null || worldPage < 0 || !view.canEditWorld()) worldChoice = null;
         int total = worldChoice != null ? 5 : worldPage >= 0 ? 12 : switch (tab) {
             case 0 -> TableSettings.Information.values().length;
             case 2 -> 5;
@@ -142,8 +142,8 @@ final class PersonalSettings extends ReplayPage implements SettingsHost {
         link(x + 4, bottom - step, rail - 4, step, "settings.mchjong.personal_presets",
             () -> show(new PresetsPage(this)));
 
-        if (worldChoice != null) worldOptions(content, view.worldPolicy());
-        else if (worldPage >= 0) world(view);
+        if (view != null && worldChoice != null) worldOptions(content, view.worldPolicy());
+        else if (view != null && worldPage >= 0) world(view);
         else switch (tab) {
             case 0 -> information();
             case 1 -> controls();
@@ -157,7 +157,7 @@ final class PersonalSettings extends ReplayPage implements SettingsHost {
             arrow(left + span - 30, paging, ">", current + 1 < pages, -1);
         }
         int column = (span - 6) / 2;
-        if (worldPage < 0) button(left, footer, column, format("settings.mchjong.reset_category"), Style.TILE, this::reset);
+        if (worldPage < 0 || view == null) button(left, footer, column, format("settings.mchjong.reset_category"), Style.TILE, this::reset);
         else if (!view.canEditWorld()) centered(format("settings.mchjong.world_locked"), left + column / 2,
             footer + 6, column, MUTED);
         button(left + column + 6, footer, column, format("gui.done"), Style.PRIMARY, this::close);

@@ -20,7 +20,7 @@ final class AccessoryMesh extends FurnitureShape {
     }
 
     private void face(String surface, float x, float z, float y, boolean top) {
-        var vertices = surfaces.computeIfAbsent(surface, key -> new ArrayList<>());
+        var vertices = surfaces.computeIfAbsent(surface, _ -> new ArrayList<>());
         for (int i = 0; i < 4; i++) {
             float u = i == 1 || i == 2 ? 1 : 0, v = (i < 2) == top ? 1 : 0;
             vertices.add(new Vertex(new Vec3d((2 * u - 1) * x, y, (2 * v - 1) * z), u, v, -1));

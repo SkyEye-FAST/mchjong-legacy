@@ -263,7 +263,7 @@ final class LobbyTest {
             case RiichiRules r -> MatchRules.of(variant, r.with(RiichiRuleOption.STARTING_POINTS, 28700));
             case SichuanRules r -> MatchRules.of(variant, SichuanRuleOption.MATCH_HANDS.with(r, 12));
             case HongKongRules r -> MatchRules.of(variant, new HongKongRules(!r.flowers()));
-            case TaiwanGameState.Rules r -> new MatchRules(variant, original.preset(), List.of(1, 13, 7, 2, 3));
+            case TaiwanGameState.Rules _ -> new MatchRules(variant, original.preset(), List.of(1, 13, 7, 2, 3));
             default -> throw new AssertionError(variant);
         };
         require(!proposal.apply(s, HOST, s.decision() - 1), "outdated decision");

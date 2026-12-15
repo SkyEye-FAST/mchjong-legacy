@@ -115,7 +115,7 @@ final class TableInvitations {
                 double x = pos.getX() + .5, y = pos.getY(), z = pos.getZ() + .5;
                 float yaw = TableSeats.yaw(seat);
                 if (player.dimension != dimension) {
-                    player.changeDimension(dimension, (target, entity, angle) -> entity.setLocationAndAngles(x, y, z, yaw, 0));
+                    player.changeDimension(dimension, (_, entity, _) -> entity.setLocationAndAngles(x, y, z, yaw, 0));
                     if (player.world != level) return false; // Forge travel event was cancelled
                 }
                 player.connection.setPlayerLocation(x, y, z, yaw, 0);

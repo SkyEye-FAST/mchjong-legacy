@@ -1,6 +1,7 @@
 package top.skyeyefast.mchjong.legacy;
 
 import java.util.Locale;
+import javax.annotation.Nullable;
 import net.minecraft.block.Block;
 import net.minecraft.block.SoundType;
 import net.minecraft.block.material.Material;
@@ -78,9 +79,9 @@ public final class MatchMonitor extends Block {
     @Override public TileEntity createTileEntity(World world, IBlockState state) { return new MonitorEntity(); }
 
     @Override public void onBlockPlacedBy(World world, BlockPos pos, IBlockState state, EntityLivingBase placer, ItemStack stack) {
-        if (world.isRemote || !(world.getTileEntity(pos) instanceof MonitorEntity monitor) || !stack.hasTagCompound()) return;
         NBTTagCompound tag = stack.getTagCompound();
-        if (!tag.hasKey("linked_table", 10)) return;
+        if (world.isRemote || !(world.getTileEntity(pos) instanceof MonitorEntity monitor)
+                || tag == null || !tag.hasKey("linked_table", 10)) return;
         BlockPos linked = NBTUtil.getPosFromTag(tag.getCompoundTag("linked_table"));
         if (tag.getInteger("linked_dimension") == world.provider.getDimension() && pos.distanceSq(linked) <= 32 * 32) {
             monitor.linked = linked;
@@ -125,10 +126,11 @@ public final class MatchMonitor extends Block {
 
         @Override
         @net.minecraftforge.fml.relauncher.SideOnly(net.minecraftforge.fml.relauncher.Side.CLIENT)
-        public void addInformation(ItemStack stack, World world, java.util.List<String> tooltip,
+        public void addInformation(ItemStack stack, @Nullable World world, java.util.List<String> tooltip,
                                    net.minecraft.client.util.ITooltipFlag flag) {
-            if (stack.hasTagCompound() && stack.getTagCompound().hasKey("linked_table", 10)) {
-                BlockPos target = NBTUtil.getPosFromTag(stack.getTagCompound().getCompoundTag("linked_table"));
+            var tag = stack.getTagCompound();
+            if (tag != null && tag.hasKey("linked_table", 10)) {
+                BlockPos target = NBTUtil.getPosFromTag(tag.getCompoundTag("linked_table"));
                 tooltip.add(net.minecraft.util.text.TextFormatting.GRAY + net.minecraft.client.resources.I18n.format(
                     "monitor.mchjong.linked_table", target.getX(), target.getY(), target.getZ()));
             } else {
@@ -144,7 +146,8 @@ public final class MatchMonitor extends Block {
                     && world.getTileEntity(target) instanceof TableEntity) {
                 if (!world.isRemote) {
                     var stack = player.getHeldItem(hand);
-                    var tag = stack.hasTagCompound() ? stack.getTagCompound() : new NBTTagCompound();
+                    var tag = stack.getTagCompound();
+                    if (tag == null) tag = new NBTTagCompound();
                     tag.setTag("linked_table", NBTUtil.createPosTag(target));
                     tag.setInteger("linked_dimension", world.provider.getDimension());
                     stack.setTagCompound(tag);

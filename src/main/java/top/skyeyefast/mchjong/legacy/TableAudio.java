@@ -32,16 +32,16 @@ final class TableAudio {
         var game = after.game();
         boolean fresh = before == null || !before.incarnation().equals(after.incarnation())
             || before.viewer() != after.viewer() || !before.variant().equals(after.variant());
-        if (fresh || after.lobby() != null && before.lobby() == null || game != null && before.game() != null
+        if (fresh || before == null || after.lobby() != null && before.lobby() == null || game != null && before.game() != null
             && game.handNumber() != before.game().handNumber()) close();
         if (after.lobby() != null) return;
         if (after.standings() || !after.settlement()) result = null;
-        if (!fresh && after.riichi() != null && after.settlement() && !before.settlement()
+        if (!fresh && before != null && after.riichi() != null && after.settlement() && !before.settlement()
             && !after.standings() && !after.riichi().wins().isEmpty()) {
             stopVoices();
             result = new Readout(after.riichi(), Minecraft.getSystemTime());
         }
-        if (after.standings() && !fresh && !before.standings()) stopVoices();
+        if (after.standings() && !fresh && before != null && !before.standings()) stopVoices();
         for (var cue : TableAudioEvents.between(before, after)) {
             if (cue.sound() != null) {
                 if (cue.sound().equals("table_mechanical")

@@ -29,7 +29,7 @@ final class TableDebugCommands {
     private TableDebugCommands() {}
 
     static TableDebugSettings settings(MinecraftServer server) {
-        return SETTINGS.computeIfAbsent(server, ignored -> new TableDebugSettings());
+        return SETTINGS.computeIfAbsent(server, _ -> new TableDebugSettings());
     }
 
     static void execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
@@ -169,7 +169,7 @@ final class TableDebugCommands {
             var member = seat < seats.size() ? seats.get(seat) : null;
             labels.appendText("\n").appendSibling(new TextComponentTranslation("message.mchjong.debug_stool",
                 new TextComponentTranslation("wind.mchjong." + SEATS.get(seat)), seat,
-                member != null && member.id() != null && (!member.bot() || member.entityBot())
+                session != null && member != null && member.id() != null && (!member.bot() || member.entityBot())
                     && session.viewerSeat(member.id()) == seat ? new TextComponentString(member.name())
                     : new TextComponentTranslation("message.mchjong.debug_empty_stool")));
         }

@@ -337,7 +337,9 @@ public final class TableEntity extends TileEntity implements ITickable {
     }
 
     private void flushExperience() {
-        var players = ((WorldServer) world).getMinecraftServer().getPlayerList();
+        var server = ((WorldServer) world).getMinecraftServer();
+        if (server == null) return;
+        var players = server.getPlayerList();
         for (var id : session.pendingExperience().keySet()) {
             var player = players.getPlayerByUUID(id);
             if (LegacyDebug.tainted(session)) {
@@ -384,7 +386,9 @@ public final class TableEntity extends TileEntity implements ITickable {
         TableSeats.reassign(this);
         var seats = new HashMap<UUID, Integer>();
         var connected = new HashSet<UUID>();
-        var players = ((WorldServer) world).getMinecraftServer().getPlayerList();
+        var server = ((WorldServer) world).getMinecraftServer();
+        if (server == null) return;
+        var players = server.getPlayerList();
         for (var member : session.participants()) {
             if (member.entityBot()) {
                 var maid = ((WorldServer) world).getEntityFromUuid(member.id());
@@ -543,6 +547,7 @@ public final class TableEntity extends TileEntity implements ITickable {
                 if (session.decision() == token) session.requestExit(actor);
             }
             case AGREE, DECLINE -> session.answerExit(actor, token, request.kind == TableNetwork.Kind.AGREE);
+            case STATISTICS -> { return; }
         }
         discardDebugEffects();
         syncDrawers();

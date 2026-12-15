@@ -92,7 +92,7 @@ final class CalculatorStandingsPanel {
         int title = span;
         if (source != null) {
             int load = Math.min(span / 2, font.getStringWidth(screen.text("standings.load")) + 18);
-            screen.button(left + span - load, top, load, screen.text("standings.load"), Style.TILE, step -> reload());
+            screen.button(left + span - load, top, load, screen.text("standings.load"), Style.TILE, _ -> reload());
             title -= load + 4;
         }
         cell(screen.text("standings"), left, top + 5, title, GOLD);
@@ -109,7 +109,7 @@ final class CalculatorStandingsPanel {
         }
         if (rows.isEmpty()) cell(screen.text("standings.leading"), left, top + 128, span, IVORY);
         else drawTable(left, top + 70, span);
-        screen.button(left + (span - 120) / 2, top + 195, 120, format("gui.back"), Style.PRIMARY, step -> screen.closePage());
+        screen.button(left + (span - 120) / 2, top + 195, 120, format("gui.back"), Style.PRIMARY, _ -> screen.closePage());
     }
 
     private String seat(int index) {

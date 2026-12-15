@@ -28,7 +28,7 @@ final class TableAutomation extends Gui {
         var result = new ArrayList<Option>(5);
         var riichi = view.riichi();
         var auto = riichi == null ? null : riichi.autoPlay();
-        if (auto != null) result.add(new Option("ui.mchjong.auto_sort", auto.sort(), null, RIICHI_CONTROL, 0, riichi.decision()));
+        if (riichi != null && auto != null) result.add(new Option("ui.mchjong.auto_sort", auto.sort(), null, RIICHI_CONTROL, 0, riichi.decision()));
         for (var option : MatchAutomation.Option.values()) {
             var binding = switch (option) {
                 case WIN -> TableKeys.WIN;
@@ -42,7 +42,7 @@ final class TableAutomation extends Gui {
             };
             result.add(new Option(key, view.automation().enabled(option), binding, AUTOMATION, option.ordinal(), view.matchDecision()));
         }
-        if (auto != null && riichi.rules().sanma())
+        if (riichi != null && auto != null && riichi.rules().sanma())
             result.add(new Option("ui.mchjong.auto_kita", auto.kita(), null, RIICHI_CONTROL, 1, riichi.decision()));
         return result;
     }
