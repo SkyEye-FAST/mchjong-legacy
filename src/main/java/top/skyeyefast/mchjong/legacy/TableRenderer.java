@@ -77,7 +77,7 @@ public final class TableRenderer {
         openings = level.getBlockState(controller.pos).getBlock() == MchjongLegacy.AUTOMATIC
             ? WallOpenings.layout(next, state) : List.of();
         indicator = null;
-        if (console || state.riichiSticks() > 0) {
+        if (console || state.tableDepositCount() > 0) {
             var variant = state.seats().getFirst().variant();
             indicator = new ImmersiveTable(TileDimensions.of(variant), TileFaces.of(variant));
             if (console) TableIndicator.render(indicator, state);

@@ -143,7 +143,8 @@ record ReplayFrame(List<TableView.Seat> players, int dealer, int turn, int remai
             var event = riichi.event();
             return new TableBoardState(viewer, players.size(), dealer, h.round(), h.honba(), sticks, turn, remaining,
                 riichi.seats().stream().map(TableBoardState::seat).toList(),
-                event != null && event.tile() >= 0 ? new TableBoardState.Focus(event.tile()) : null, true, true, true);
+                event != null && event.tile() >= 0 ? new TableBoardState.Focus(event.tile()) : null, true, true, true,
+                TableBoardState.currentDepositSeats(riichi.seats(), sticks, riichi.settled()), 0);
         }
         var variant = match.variant();
         var seats = players.stream().map(p -> new TableBoardState.Seat(p.points(), p.hand(), p.drawn(), p.melds(),

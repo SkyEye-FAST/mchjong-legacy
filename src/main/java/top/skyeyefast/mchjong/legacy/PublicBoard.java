@@ -12,7 +12,7 @@ import top.skyeyefast.mchjong.engine.Tile;
 
 /** Bounded draw instructions, not a serialized game view. No players, actions, tile copy IDs or item stacks. */
 record PublicBoard(MahjongVariant variant, int dealer, int turn, int round, int honba, int deposits,
-                   int remaining, List<Long> scores, List<Pose> tiles) {
+                   int depositSeats, int remaining, List<Long> scores, List<Pose> tiles) {
     private static final List<String> VARIANTS = List.of("riichi", "mcr", "sichuan", "taiwan", "hong_kong", "zung_jung");
     static final int MAX_PIECES = 192;
     private static final int POSE_BYTES = 10;
@@ -22,7 +22,9 @@ record PublicBoard(MahjongVariant variant, int dealer, int turn, int round, int 
         tiles = List.copyOf(tiles);
         if (!VARIANTS.contains(variant.key()) || scores.size() < 3 || scores.size() > 4 || tiles.size() > MAX_PIECES
                 || dealer < 0 || dealer >= scores.size() || turn < -1 || turn >= scores.size()
-                || remaining < 0 || remaining > MAX_PIECES) throw new IllegalArgumentException("Invalid public board");
+                || remaining < 0 || remaining > MAX_PIECES || deposits < 0 || depositSeats >>> scores.size() != 0
+                || depositSeats != 0 && Integer.bitCount(depositSeats) != deposits
+                || variant != MahjongVariant.RIICHI && deposits != 0) throw new IllegalArgumentException("Invalid public board");
     }
 
     static PublicBoard project(TableSession room, SpectatorHandVisibility visibility, boolean console) {
@@ -31,7 +33,8 @@ record PublicBoard(MahjongVariant variant, int dealer, int turn, int round, int 
         var state = board.state;
         if (state.viewerSeat() != -1) throw new IllegalStateException("Private board in spectator projection");
         return new PublicBoard(state.seats().getFirst().variant(), state.dealer(), state.turn(), state.round(),
-            state.honba(), state.riichiSticks(), state.remaining(), state.seats().stream().map(TableBoardState.Seat::points).toList(),
+            state.honba(), state.tableDepositCount(), state.depositSeats(), state.remaining(),
+            state.seats().stream().map(TableBoardState.Seat::points).toList(),
             board.pieces.stream().map(Pose::of).toList());
     }
 
@@ -69,7 +72,7 @@ record PublicBoard(MahjongVariant variant, int dealer, int turn, int round, int 
 
     void write(ByteBuf buffer) {
         buffer.writeByte(VARIANTS.indexOf(variant.key())).writeByte(dealer).writeByte(turn).writeInt(round)
-            .writeInt(honba).writeInt(deposits).writeByte(remaining).writeByte(scores.size());
+            .writeInt(honba).writeInt(deposits).writeByte(depositSeats).writeByte(remaining).writeByte(scores.size());
         for (long score : scores) buffer.writeLong(score);
         buffer.writeByte(tiles.size());
         for (Pose p : tiles) buffer.writeByte(p.face).writeShort(p.x).writeShort(p.y).writeShort(p.z)
@@ -81,7 +84,8 @@ record PublicBoard(MahjongVariant variant, int dealer, int turn, int round, int 
         if (key >= VARIANTS.size()) throw new IllegalArgumentException("Unknown public board type");
         var variant = MahjongVariant.valueOf(VARIANTS.get(key).toUpperCase(Locale.ROOT));
         int dealer = buffer.readByte(), turn = buffer.readByte(), round = buffer.readInt(), honba = buffer.readInt();
-        int deposits = buffer.readInt(), remaining = buffer.readUnsignedByte(), players = buffer.readUnsignedByte();
+        int deposits = buffer.readInt(), depositSeats = buffer.readUnsignedByte(), remaining = buffer.readUnsignedByte();
+        int players = buffer.readUnsignedByte();
         if (players < 3 || players > 4) throw new IllegalArgumentException("Invalid public seat count");
         var scores = new ArrayList<Long>(players);
         for (int i = 0; i < players; i++) scores.add(buffer.readLong());
@@ -91,6 +95,6 @@ record PublicBoard(MahjongVariant variant, int dealer, int turn, int round, int 
         var pieces = new ArrayList<Pose>(count);
         for (int i = 0; i < count; i++) pieces.add(new Pose(buffer.readByte(), buffer.readShort(), buffer.readShort(),
             buffer.readShort(), buffer.readShort(), buffer.readByte()));
-        return new PublicBoard(variant, dealer, turn, round, honba, deposits, remaining, scores, pieces);
+        return new PublicBoard(variant, dealer, turn, round, honba, deposits, depositSeats, remaining, scores, pieces);
     }
 }

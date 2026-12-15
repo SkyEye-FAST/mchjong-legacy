@@ -38,6 +38,24 @@ final class PublicBoardTest {
         }
     }
 
+    @Test void publicDepositPositionsRoundTripAndFreePlayKeepsItsManualStack() {
+        var marked = new PublicBoard(MahjongVariant.RIICHI, 0, 1, 0, 0, 2, 0b1001, 30,
+            List.of(24000L, 25000L, 25000L, 24000L), List.of());
+        roundTrip(marked);
+        assertThrows(IllegalArgumentException.class, () -> new PublicBoard(MahjongVariant.RIICHI,
+            0, 1, 0, 0, 2, 0b1001, 30, List.of(24000L, 25000L, 24000L), List.of()));
+
+        var free = (FreePlaySession) start(FreePlayDefinition.FREE_PLAY, false);
+        int players = free.capacity();
+        free.updateHoldings(java.util.Collections.nCopies(players, 24000L), players + 1);
+        var board = TableBoard.spectator(free, SpectatorHandVisibility.HIDDEN, true).state;
+        assertEquals(players + 1, board.riichiSticks());
+        assertEquals(players + 1, board.tableDepositCount());
+        assertEquals(0, board.depositSeats());
+        assertEquals(new RiichiDeposits.Placement(0, 1), RiichiDeposits.placements(board).getLast());
+        roundTrip(PublicBoard.project(free, SpectatorHandVisibility.HIDDEN, true));
+    }
+
     @Test void spectatorPolicyDoesNotOverrideMemberPermissions() {
         var room = start(MahjongVariant.RIICHI, false);
         assertEquals(SpectatorHandVisibility.HIDDEN, PublicTables.visibility(room, HOST, SpectatorHandVisibility.ALL));

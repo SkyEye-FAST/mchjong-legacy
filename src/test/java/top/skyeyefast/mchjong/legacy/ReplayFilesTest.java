@@ -96,6 +96,44 @@ final class ReplayFilesTest {
         }
     }
 
+    @Test void replayShowsPaidDeclarationsOnlyWhileTheHandIsActive() {
+        var tiles = Tile.set(false);
+        var hands = new java.util.ArrayList<List<Integer>>();
+        var finalSeats = new java.util.ArrayList<RiichiView.Seat>();
+        var players = new java.util.ArrayList<ReplayMatch.Participant>();
+        for (int seat = 0; seat < 4; seat++) {
+            var hand = List.copyOf(tiles.subList(seat * 13, (seat + 1) * 13));
+            hands.add(hand);
+            String name = "Player " + seat;
+            players.add(new ReplayMatch.Participant(new UUID(0, seat + 1), name, false));
+            finalSeats.add(new RiichiView.Seat(false, name, true, false, false, seat == 0 ? 24000 : 25000,
+                hand, Tile.ABSENT, List.of(), List.of(), List.of(), seat == 0, false, false));
+        }
+        int end = tiles.size();
+        var wall = new top.skyeyefast.mchjong.engine.ReplayWall(tiles, 0,
+            List.of(end - 1, end - 2, end - 3, end - 4), List.of(end - 5, end - 7, end - 9, end - 11, end - 13),
+            List.of(end - 6, end - 8, end - 10, end - 12, end - 14));
+        var events = List.of(
+            new ReplayHand.Event(ReplayHand.Kind.DRAW, 0, tiles.get(52), null, false, false, true),
+            new ReplayHand.Event(ReplayHand.Kind.DISCARD, 0, tiles.get(52), null, true, true, true),
+            new ReplayHand.Event(ReplayHand.Kind.RIICHI, 0, Tile.ABSENT, null, false, false, true),
+            new ReplayHand.Event(ReplayHand.Kind.DRAW, 1, tiles.get(53), null, false, false, true),
+            new ReplayHand.Event(ReplayHand.Kind.DISCARD, 1, tiles.get(53), null, true, true, true));
+        var hand = new ReplayHand(1, 0, 0, 0, 2, List.of(25000, 25000, 25000, 25000), hands, List.of(end - 5),
+            wall, events, List.of(), finalSeats, List.of(), "exhaustive", List.of(-1000, 0, 0, 0), List.of(end - 5),
+            List.of(), List.of(), List.of(), List.of());
+        var match = new ReplayMatch(new UUID(84, 1), new UUID(84, 2), 1, 2, players, MahjongVariant.RIICHI, false,
+            new RiichiReplay(RiichiPreset.MAHJONG_SOUL_4.config(), 0, RedFives.THREE, List.of(hand)));
+        var frames = ReplayFrame.playback(match, 0).frames();
+        assertEquals(6, frames.size());
+        for (int i = 0; i < frames.size(); i++) {
+            var board = frames.get(i).board(match, 0, 2);
+            assertEquals(i < 2 ? 2 : 3, board.riichiSticks());
+            assertEquals(i >= 2 && i <= 4 ? List.of(new RiichiDeposits.Placement(0, 0)) : List.of(),
+                RiichiDeposits.placements(board));
+        }
+    }
+
     private static ReplayMatch firstHand(MahjongVariant variant) {
         var host = UUID.randomUUID();
         var session = VariantDefinitions.createDefaultSession(UUID.randomUUID(), 42);

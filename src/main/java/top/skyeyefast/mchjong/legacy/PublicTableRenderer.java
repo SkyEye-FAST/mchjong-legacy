@@ -25,6 +25,7 @@ public final class PublicTableRenderer {
     private TableAppearance appearance;
     private TileFaces faces;
     private ImmersiveTable indicator;
+    private boolean console;
 
     private PublicTableRenderer(long instance) { this.instance = instance; }
 
@@ -80,12 +81,12 @@ public final class PublicTableRenderer {
         }
         var appearance = table.appearance();
         var faces = TileFaces.of(cached.board.variant(), appearance);
-        if (cached.mesh == null || !appearance.equals(cached.appearance) || faces != cached.faces)
-            cached.bake(appearance, faces);
+        if (cached.mesh == null || !appearance.equals(cached.appearance) || faces != cached.faces || console != cached.console)
+            cached.bake(appearance, faces, console);
         GlStateManager.pushMatrix();
         GlStateManager.translate(0, TableGeometry.FELT_Y + .001, 0);
         cached.mesh.draw();
-        if (console) {
+        if (cached.indicator != null) {
             GlStateManager.scale(1.0 / 320, 1.0 / 320, 1.0 / 320);
             cached.indicator.draw(null, true);
         }
@@ -94,17 +95,23 @@ public final class PublicTableRenderer {
         return true;
     }
 
-    private void bake(TableAppearance appearance, TileFaces faces) {
+    private void bake(TableAppearance appearance, TileFaces faces, boolean console) {
         this.appearance = appearance;
         this.faces = faces;
+        this.console = console;
         var dimensions = TileDimensions.of(board.variant());
         mesh = new TileMesh(dimensions, faces, appearance);
         for (var pose : board.tiles()) mesh.place(pose);
-        var seats = board.scores().stream().map(points -> new TableBoardState.Seat(points, List.of(), Tile.ABSENT,
-            List.of(), List.of(), List.of(), false, board.variant())).toList();
-        var display = new TableBoardState(0, seats.size(), board.dealer(), board.round(), board.honba(),
-            board.deposits(), board.turn(), board.remaining(), seats, null, false, false, false);
-        indicator = new ImmersiveTable(dimensions, faces);
-        TableIndicator.render(indicator, display);
+        indicator = null;
+        if (console || board.deposits() > 0) {
+            var seats = board.scores().stream().map(points -> new TableBoardState.Seat(points, List.of(), Tile.ABSENT,
+                List.of(), List.of(), List.of(), false, board.variant())).toList();
+            int freePlaySticks = board.depositSeats() == 0 ? board.deposits() : 0;
+            var display = new TableBoardState(-1, seats.size(), board.dealer(), board.round(), board.honba(),
+                0, board.turn(), board.remaining(), seats, null, false, false, false, board.depositSeats(), freePlaySticks);
+            indicator = new ImmersiveTable(dimensions, faces);
+            if (console) TableIndicator.render(indicator, display);
+            RiichiDeposits.render(indicator, display, console, false);
+        }
     }
 }

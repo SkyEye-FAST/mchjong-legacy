@@ -42,10 +42,11 @@ final class TableBoard {
             state = FreePlayTableScene.boardState(free, profile, ordered);
             pieces = FreePlayTableScene.build(free, profile, ordered, console);
         } else if (v != null) {
+            boolean settled = v.phase() == RiichiView.Phase.HAND_END || v.phase() == RiichiView.Phase.MATCH_END;
             state = new TableBoardState(v.viewerSeat(), v.rules().players(), v.dealer(), v.round(), v.honba(),
                 v.riichiSticks(), v.turn(), v.remaining(), v.seats().stream().map(TableBoardState::seat).toList(),
                 v.focus() == null ? null : new TableBoardState.Focus(v.focus().tile()), false, false,
-                v.openHands() && !v.exhaustiveDraw());
+                v.openHands() && !v.exhaustiveDraw(), TableBoardState.currentDepositSeats(v.seats(), v.riichiSticks(), settled), 0);
             pieces = RiichiTableScene.build(v, console).stream().map(p -> new Piece(p.tile(), p.seat(),
                 p.area() == RiichiTableScene.Area.NORTH ? ChineseTableScene.Area.FLOWER
                     : ChineseTableScene.Area.valueOf(p.area().name()),

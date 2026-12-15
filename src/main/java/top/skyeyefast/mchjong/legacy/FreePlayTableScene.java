@@ -219,11 +219,12 @@ final class FreePlayTableScene {
         }
         boolean riichi = profile.variant() == MahjongVariant.RIICHI;
         var markers = view.markers();
+        int sticks = riichi ? view.centreSticks() : 0;
         return new TableBoardState(view.viewerSeat(), seatCount, markers.dealer(), markers.roundWind() * seatCount,
-            riichi ? markers.repeatCount() : -1, riichi ? view.centreSticks() : 0, -1, wallRemaining(view),
+            riichi ? markers.repeatCount() : -1, sticks, -1, wallRemaining(view),
             // Free play has no claim window, so no discard waits for a response.
             seats, null,
-            false, false, false);
+            false, false, false, 0, sticks);
     }
 
     private static Piece piece(TileDimensions dimensions, int tile, int seat, Area area, int index,

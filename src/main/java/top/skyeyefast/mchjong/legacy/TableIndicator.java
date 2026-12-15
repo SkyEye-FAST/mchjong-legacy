@@ -22,7 +22,7 @@ final class TableIndicator {
         for (int seat = 0; seat < view.players(); seat++) {
             number(mesh, seat, view.seats().get(seat).points(), .032f, .176f, .048f, .214f, DIGIT);
         }
-        int side = view.viewerSeat();
+        int side = Math.max(view.viewerSeat(), 0);
         // Round number is a row of pips; the wall and stick pictograms identify their counters.
         for (int pip = 0; pip <= view.round() % view.players(); pip++)
             panel(mesh, side, .002f + pip * .022f, -.066f, .012f + pip * .022f, -.056f, LAMP);
@@ -33,7 +33,7 @@ final class TableIndicator {
         panel(mesh, side, -.104f, .065f, -.059f, .071f, LAMP);
         number(mesh, side, view.honba(), -.026f, .047f, .036f, .068f, LAMP);
         panel(mesh, side, .023f, .065f, .068f, .071f, DIGIT);
-        number(mesh, side, view.riichiSticks(), .102f, .047f, .036f, .068f, DIGIT);
+        number(mesh, side, view.tableDepositCount(), .102f, .047f, .036f, .068f, DIGIT);
         }
     }
 
