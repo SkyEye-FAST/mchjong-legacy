@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-27
+
+### Changed
+
+- Synced the pinned assets and engine archive to [MChjong 0.15.1](https://github.com/SkyEye-FAST/mchjong/tree/0.15.1), including the redrawn scoring chart icon, built-in riichi-stick textures, and table console texture.
+- Textured the automatic table console housing, score bays, and immersive console surface with `textures/furniture/console.png`.
+
 ## [0.2.0] - 2026-12-27
 
 ### Added
@@ -40,6 +47,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Local and opt-in server preset ZIP archives for custom tile faces, tile backs, Riichi sticks and voice packs, plus per-world custom scoring award sets (`<world>/config/mchjong/yaku_sets/`) for Riichi and Taiwanese mahjong.
 - English, Japanese, Simplified Chinese and Traditional Chinese localization, a built-in guide in Personal Settings, Forge ore dictionary recipe support, and optional integrations with JEI / Had Enough Items, Patchouli, The One Probe and Touhou Little Maid.
 
-[Unreleased]: https://github.com/SkyEye-FAST/mchjong-legacy/compare/0.2.0...HEAD
+[Unreleased]: https://github.com/SkyEye-FAST/mchjong-legacy/compare/0.2.1...HEAD
+[0.2.1]: https://github.com/SkyEye-FAST/mchjong-legacy/compare/0.2.0...0.2.1
 [0.2.0]: https://github.com/SkyEye-FAST/mchjong-legacy/compare/0.1.0...0.2.0
 [0.1.0]: https://github.com/SkyEye-FAST/mchjong-legacy/releases/tag/0.1.0

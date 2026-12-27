@@ -10,7 +10,7 @@ MChjong Legacy brings mahjong tables to **Minecraft 1.12.2** on [Cleanroom](http
 
 Put the same [Legacy JAR](https://github.com/SkyEye-FAST/mchjong-legacy/releases) in the `mods` folder on the server and every client. Legacy shares the `mchjong` mod ID with MChjong and uses its own network protocol. See the [Legacy changelog](CHANGELOG.md) for version changes.
 
-Legacy uses the rules engine from [MChjong 0.15.0][upstream]. The linked upstream guides explain shared gameplay and data formats.
+Legacy uses the rules engine from [MChjong 0.15.1][upstream]. The linked upstream guides explain shared gameplay and data formats.
 
 ## Start a match
 
@@ -59,21 +59,21 @@ Use JDK 25 and run `./gradlew build` (Windows: `gradlew.bat build`). Run `./grad
 
 The `rules` project compiles the embedded engine from the pinned MChjong source ZIP. `unpackEngine` also extracts the shared table scene and layout code, which Legacy adapts to Minecraft 1.12.2. To update the pin, set `engine_revision` to a public upstream commit and `engine_sha256` to the SHA-256 of its source ZIP. Check the engine dependency versions and the shared documentation links against that revision.
 
-To build a release candidate locally from a clean checkout, run `./gradlew clean build '-Pmod_version=0.2.0'` (Windows: `.\gradlew.bat clean build '-Pmod_version=0.2.0'`). This leaves the development version unchanged. Verify that `build/libs/mchjong-legacy-0.2.0.jar` loads on both a Cleanroom client and server. Distribute that reobfuscated JAR; the `-mcp` JAR is for development.
+To build a release candidate locally from a clean checkout, run `./gradlew clean build '-Pmod_version=0.2.1'` (Windows: `.\gradlew.bat clean build '-Pmod_version=0.2.1'`). This leaves the development version unchanged. Verify that `build/libs/mchjong-legacy-0.2.1.jar` loads on both a Cleanroom client and server. Distribute that reobfuscated JAR; the `-mcp` JAR is for development.
 
 Pushing a semantic version tag `x.y.z` (matching `mod_version=x.y.z-SNAPSHOT` in `gradle.properties` and a `## [x.y.z]` section in `CHANGELOG.md`) runs the [release workflow](.github/workflows/release.yml) to build, test and publish to GitHub Releases, Modrinth and CurseForge. Repository secrets `MODRINTH_TOKEN` and `CURSEFORGE_TOKEN` are required for platform uploads. After publication, advance `mod_version` to the next `-SNAPSHOT`.
 
 Code is licensed under [Apache License 2.0](LICENSE). See [NOTICE.md](NOTICE.md) for artwork and rule references.
 
-[upstream]: https://github.com/SkyEye-FAST/mchjong/tree/0.15.0
-[table]: https://github.com/SkyEye-FAST/mchjong/blob/0.15.0/README.md#preparing-a-mahjong-table
-[rooms]: https://github.com/SkyEye-FAST/mchjong/blob/0.15.0/README.md#starting-a-match
-[playing]: https://github.com/SkyEye-FAST/mchjong/blob/0.15.0/README.md#playing-and-leaving-the-table
-[free-play]: https://github.com/SkyEye-FAST/mchjong/blob/0.15.0/README.md#free-play
-[replays]: https://github.com/SkyEye-FAST/mchjong/blob/0.15.0/README.md#replays
-[statistics]: https://github.com/SkyEye-FAST/mchjong/blob/0.15.0/README.md#statistics-and-leaderboards
-[world-settings]: https://github.com/SkyEye-FAST/mchjong/blob/0.15.0/README.md#rooms-and-server-settings
-[debug]: https://github.com/SkyEye-FAST/mchjong/blob/0.15.0/README.md#table-debug-commands
-[bots]: https://github.com/SkyEye-FAST/mchjong/blob/0.15.0/README.md#external-computer-opponents
-[presets]: https://github.com/SkyEye-FAST/mchjong/blob/0.15.0/docs/ASSETS.md#preset-zips
-[awards]: https://github.com/SkyEye-FAST/mchjong/blob/0.15.0/docs/ASSETS.md#custom-scoring-awards
+[upstream]: https://github.com/SkyEye-FAST/mchjong/tree/0.15.1
+[table]: https://github.com/SkyEye-FAST/mchjong/blob/0.15.1/README.md#preparing-a-mahjong-table
+[rooms]: https://github.com/SkyEye-FAST/mchjong/blob/0.15.1/README.md#starting-a-match
+[playing]: https://github.com/SkyEye-FAST/mchjong/blob/0.15.1/README.md#playing-and-leaving-the-table
+[free-play]: https://github.com/SkyEye-FAST/mchjong/blob/0.15.1/README.md#free-play
+[replays]: https://github.com/SkyEye-FAST/mchjong/blob/0.15.1/README.md#replays
+[statistics]: https://github.com/SkyEye-FAST/mchjong/blob/0.15.1/README.md#statistics-and-leaderboards
+[world-settings]: https://github.com/SkyEye-FAST/mchjong/blob/0.15.1/README.md#rooms-and-server-settings
+[debug]: https://github.com/SkyEye-FAST/mchjong/blob/0.15.1/README.md#table-debug-commands
+[bots]: https://github.com/SkyEye-FAST/mchjong/blob/0.15.1/README.md#external-computer-opponents
+[presets]: https://github.com/SkyEye-FAST/mchjong/blob/0.15.1/docs/ASSETS.md#preset-zips
+[awards]: https://github.com/SkyEye-FAST/mchjong/blob/0.15.1/docs/ASSETS.md#custom-scoring-awards
