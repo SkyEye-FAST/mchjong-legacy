@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-27
+
+### Added
+
+- Synced the embedded rules engine, assets, handbook, and four-language localizations to [MChjong 0.15.0](https://github.com/SkyEye-FAST/mchjong/tree/0.15.0).
+- Washizu mahjong preset: three glass tiles and one opaque tile per kind, mirrored glass rear faces, central hole on automatic tables, cloth Tile Bag (`mchjong:tile_bag`) on manual tables (0 dice), 1–6 hanchan series, team stakes & charges, Stakes tab on hand results/standings, Washizu rules category, team roles in the lobby/HUD, and team-aware bots.
+- Wall-mounted Riichi scoring chart (`mchjong:scoring_chart`) in four sizes (`2x1`, `2x2`, `3x2`, `4x3`) with dark-oak frame rendering, interactive close-up viewer with kiriage mangan toggle, handbook tables, and recipe.
+- Throwable mahjong tiles with thrown damage, knockback, hit/throw sounds, and item drops unless thrown in creative mode.
+- Additional HUD visibility toggles for seat cards, round status header, and Washizu roles.
+
+### Changed
+
+- Updated 4-language wording, MCR/Taiwan `win_from` labels, non-Riichi score unit labels, calculator discard `last_tile` label, and wider Add Bot lobby button.
+- Preserved selected winner across result tabs, skipped `added_kan` meld preview in compact immersive view, and cancelled pending local replay opens on filter/page changes.
+- Updated `NOTICE.md` links to reference upstream `engine/src/main/resources/META-INF/licenses/mchjong-rule-references.md` and removed the obsolete root `NOTICE.md` unpack rule from `rules/build.gradle`.
+- Updated `PublicBoard` wire format to encode Washizu center state (`NORMAL`/`HOLE`/`BAG`) and glass tile pose flags with strict validation.
+
 ## [0.1.0] - 2026-12-27
 
 ### Added
@@ -23,5 +40,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Local and opt-in server preset ZIP archives for custom tile faces, tile backs, Riichi sticks and voice packs, plus per-world custom scoring award sets (`<world>/config/mchjong/yaku_sets/`) for Riichi and Taiwanese mahjong.
 - English, Japanese, Simplified Chinese and Traditional Chinese localization, a built-in guide in Personal Settings, Forge ore dictionary recipe support, and optional integrations with JEI / Had Enough Items, Patchouli, The One Probe and Touhou Little Maid.
 
-[Unreleased]: https://github.com/SkyEye-FAST/mchjong-legacy/compare/0.1.0...HEAD
+[Unreleased]: https://github.com/SkyEye-FAST/mchjong-legacy/compare/0.2.0...HEAD
+[0.2.0]: https://github.com/SkyEye-FAST/mchjong-legacy/compare/0.1.0...0.2.0
 [0.1.0]: https://github.com/SkyEye-FAST/mchjong-legacy/releases/tag/0.1.0
