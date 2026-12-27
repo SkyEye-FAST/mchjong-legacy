@@ -132,9 +132,8 @@ final class TableImmersiveTable {
             mesh.flat(0, -hole - rim, -hole - rim, hole + rim, hole + rim, .4, 0xff2b3338);
             mesh.flat(0, -hole, -hole, hole, hole, .6, 0xff0d1317);
         } else {
-            mesh.box(0, 0, 0, half * 2, half * 2, 0, 8, 0xff101d23, 0xff52666b);
-            mesh.flat(0, -half + 8, -half + 8, half - 8, half - 8, 8.1, 0xff30464c);
-            mesh.flat(0, -72, -69, 72, 69, 8.2, 0xff101f29);
+            mesh.box(0, 0, 0, half * 2, half * 2, 0, 8, 0xff101d23, 0xff2b4045);
+            mesh.texturedFlat(0, -half, -half, half, half, 8.1, TableIndicator.CONSOLE_TEXTURE, 0, 0, 48f / 64f, 48f / 64f);
         }
         if (tileBag) {
             int bag = (int) Math.round(RiichiTableScene.BAG_HALF * WORLD_SCALE);

@@ -75,6 +75,26 @@ final class ImmersiveTable {
             CLOTH_PATTERN, 0, 0, 1, 1, 0xffffffff, false));
     }
 
+    void texturedFlat(int side, double x0, double z0, double x1, double z1, double h,
+                      ResourceLocation texture, float u0, float v0, float u1, float v1) {
+        faces.add(new Face(rectangle(side, x0, z0, x1, z1, h), texture, u0, v0, u1, v1, 0xffffffff, false));
+    }
+
+    void texturedBox(int side, double x, double z, double w, double d, double bottom, double top,
+                     ResourceLocation texture, float tu0, float tv0, float tu1, float tv1,
+                     float su0, float sv0, float su1, float sv1) {
+        Vertex[] low = rectangle(side, x - w / 2, z - d / 2, x + w / 2, z + d / 2, bottom);
+        Vertex[] high = rectangle(side, x - w / 2, z - d / 2, x + w / 2, z + d / 2, top);
+        for (int i = 0; i < 4; i++) {
+            int j = (i + 1) % 4;
+            Vertex[] quad = {low[i], low[j], high[j], high[i]};
+            // draw() maps v0 to vertices 0..1 (low) and v1 to vertices 2..3 (high), so sv0 stays at the top bevel.
+            faces.add(new Face(quad, texture, su0, sv1, su1, sv0,
+                shade(0xffffffff, i == 0 || i == 3 ? .82 : .94), false));
+        }
+        faces.add(new Face(high, texture, tu0, tv0, tu1, tv1, 0xffffffff, false));
+    }
+
     void paint() {
         paint(v -> TableProjection.project(v.x(), v.z(), v.h()), Face::nearness, true);
     }

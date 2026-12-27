@@ -1,18 +1,24 @@
 package top.skyeyefast.mchjong.legacy;
 
+import net.minecraft.util.ResourceLocation;
+
 final class TableIndicator {
     private TableIndicator() {}
     public static final float CONSOLE_HEIGHT = .039f;
     static final double HALF_WIDTH = .265;
+    static final ResourceLocation CONSOLE_TEXTURE = new ResourceLocation("mchjong:textures/furniture/console.png");
     private static final int LAMP = 0xffffd58a, DIGIT = 0xffb9efcf;
     private static final int[] DIGITS = {0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f};
 
     static void housing(ImmersiveTable mesh, int seats, int turn) {
         double top = CONSOLE_HEIGHT * 320;
-        mesh.box(0, 0, 0, HALF_WIDTH * 640, HALF_WIDTH * 640, 0, top - 1.28, 0xff243c40, 0xff243c40);
-        mesh.box(0, 0, 0, 160, 160, top - 1.28, top, 0xff101e23, 0xff101e23);
+        mesh.texturedBox(0, 0, 0, HALF_WIDTH * 640, HALF_WIDTH * 640, 0, top - 1.28, CONSOLE_TEXTURE,
+            0, 0, 48f / 64f, 48f / 64f, 0, 48f / 64f, 48f / 64f, 54f / 64f);
+        mesh.texturedBox(0, 0, 0, 160, 160, top - 1.28, top, CONSOLE_TEXTURE,
+            2f / 64f, 2f / 64f, 46f / 64f, 46f / 64f, 0, 54f / 64f, 48f / 64f, 56f / 64f);
         for (int seat = 0; seat < seats; seat++) {
-            mesh.flat(seat, -48, 53.12, 48, 78.08, top + .32, 0xff22383d);
+            mesh.texturedFlat(seat, -48, 53.12, 48, 78.08, top + .32, CONSOLE_TEXTURE,
+                0, 56f / 64f, 30f / 64f, 1f);
             panel(mesh, seat, -.14f, .237f, .14f, .242f, seat == turn ? LAMP : 0xff405052);
         }
     }

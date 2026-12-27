@@ -71,6 +71,8 @@ def unpack = tasks.register('unpackEngine', Sync) {
             include "*/common/src/main/resources/assets/mchjong/textures/block/match_monitor_${face}.png"
         }
         include '*/common/src/main/resources/assets/mchjong/textures/furniture/cloth_pattern.png'
+        include '*/common/src/main/resources/assets/mchjong/textures/furniture/console.png'
+        include '*/common/src/main/resources/assets/mchjong/textures/furniture/console.png.mcmeta'
         include '*/common/src/main/resources/assets/mchjong/textures/furniture/brass.png'
         include '*/common/src/main/resources/assets/mchjong/textures/furniture/steel.png'
         include '*/common/src/main/resources/assets/mchjong/textures/furniture/edge.png'
