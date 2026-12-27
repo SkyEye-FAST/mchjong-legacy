@@ -63,6 +63,14 @@ public final class StoolBlock extends Block {
         event.getRegistry().register(EntityEntryBuilder.<SeatEntity>create()
             .entity(SeatEntity.class).factory(SeatEntity::new)
             .id(new ResourceLocation(MchjongLegacy.ID, "seat"), 0).name("mchjong.seat").tracker(64, 2, false).build());
+        event.getRegistry().register(EntityEntryBuilder.<ThrownMahjongTile>create()
+            .entity(ThrownMahjongTile.class).factory(ThrownMahjongTile::new)
+            .id(new ResourceLocation(MchjongLegacy.ID, "mahjong_tile"), 1).name("mchjong.mahjong_tile")
+            .tracker(64, 10, true).build());
+        event.getRegistry().register(EntityEntryBuilder.<ScoringChartEntity>create()
+            .entity(ScoringChartEntity.class).factory(ScoringChartEntity::new)
+            .id(new ResourceLocation(MchjongLegacy.ID, "scoring_chart"), 2).name("mchjong.scoring_chart")
+            .tracker(160, Integer.MAX_VALUE, false).build());
     }
 
     static void recipes(IForgeRegistry<IRecipe> registry, int slab, Equipment.Material wood, Block fence) {

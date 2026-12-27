@@ -25,7 +25,7 @@ import top.skyeyefast.mchjong.legacy.SupplyExamples;
 public final class JeiPlugin implements IModPlugin {
     @Override public void registerItemSubtypes(@Nonnull ISubtypeRegistry registry) {
         for (String id : List.of("automatic_mahjong_table", "mahjong_table", "mahjong_stool", "mahjong_box",
-                "mahjong_tile", "table_cloth", "point_stick", "scoring_card")) {
+                "mahjong_tile", "table_cloth", "point_stick", "scoring_card", "scoring_chart")) {
             var item = SupplyExamples.item(id);
             if (item != null && item != Items.AIR) registry.registerSubtypeInterpreter(item, SupplyExamples::subtype);
         }

@@ -16,6 +16,7 @@ import net.minecraft.world.World;
 import net.minecraftforge.event.RegistryEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
+import net.minecraftforge.oredict.OreDictionary;
 import net.minecraftforge.oredict.ShapedOreRecipe;
 import net.minecraftforge.oredict.ShapelessOreRecipe;
 import net.minecraftforge.registries.IForgeRegistryEntry;
@@ -77,6 +78,12 @@ public final class SupplyRecipe extends IForgeRegistryEntry.Impl<IRecipe> implem
         registry.register(new ShapedOreRecipe(id("box_magazine"), Equipment.MAGAZINE, "CHC", "IPI", "WWW",
             'C', "ingotGold", 'H', Blocks.HOPPER, 'I', "ingotIron", 'P', Blocks.PISTON, 'W', "plankWood")
             .setRegistryName(id("box_magazine")));
+        registry.register(new ShapedOreRecipe(id("tile_bag"), Equipment.TILE_BAG, " S ", "W W", "WWW",
+            'S', Items.STRING, 'W', new ItemStack(Blocks.WOOL, 1, OreDictionary.WILDCARD_VALUE))
+            .setRegistryName(id("tile_bag")));
+        registry.register(new ShapedOreRecipe(id("scoring_chart"), MchjongLegacy.SCORING_CHART, "SSS", "PBP", "SSS",
+            'S', "slabWood", 'P', Items.PAPER, 'B', dye(EnumDyeColor.BLACK))
+            .setRegistryName(id("scoring_chart")));
         registry.register(new Upgrade().setRegistryName(id("upgrade_table")));
     }
 

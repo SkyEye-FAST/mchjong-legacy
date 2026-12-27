@@ -15,6 +15,7 @@ import net.minecraft.util.ActionResult;
 import net.minecraft.util.EnumActionResult;
 import net.minecraft.util.EnumHand;
 import net.minecraft.util.NonNullList;
+import net.minecraft.util.SoundCategory;
 import net.minecraft.util.text.TextComponentTranslation;
 import net.minecraft.util.text.TextFormatting;
 import net.minecraft.world.World;
@@ -29,13 +30,14 @@ final class Equipment {
     static final List<String> PRESETS = List.of("kansai", "kanto", "hong_kong", "sichuan", "taiwan", "fujian");
     static final List<Integer> STICKS = List.of(-10000, 0, 100, 1000, 5000, 10000);
     static final List<Integer> CARDS = List.of(-500, 0, 1, 8, 10, 50, 100);
-    static final Item TILE = new Supply("mahjong_tile"), CLOTH = new Supply("table_cloth");
+    static final Item TILE = new TileItem(), CLOTH = new Supply("table_cloth");
     static final Item STICK = new Supply("point_stick"), CARD = new Supply("scoring_card");
     static final Item DYE = new Supply("mahjong_dye"), CREATIVE_DYE = new Supply("creative_mahjong_dye");
     static final Item RED_DYE = new Supply("red_dora_dye"), UNDO = new Supply("undo_dye");
     static final Item SHUFFLER = new Supply("shuffling_mechanism"), ELEVATOR = new Supply("tile_elevator");
     static final Item SCORER = new Supply("electronic_scorer"), MAGAZINE = new Supply("box_magazine");
-    static final Item[] ITEMS = {TILE, CLOTH, STICK, CARD, DYE, CREATIVE_DYE, RED_DYE, UNDO, SHUFFLER, ELEVATOR, SCORER, MAGAZINE};
+    static final Item TILE_BAG = new Supply("tile_bag");
+    static final Item[] ITEMS = {TILE, CLOTH, STICK, CARD, DYE, CREATIVE_DYE, RED_DYE, UNDO, SHUFFLER, ELEVATOR, SCORER, MAGAZINE, TILE_BAG};
 
     enum Material {
         OAK(0xffb38b59), SPRUCE(0xff735037), BIRCH(0xffd7c59a), JUNGLE(0xffae7d60), ACACIA(0xffb66543),
@@ -193,6 +195,27 @@ final class Equipment {
         }
     }
 
+    static final class TileItem extends Supply {
+        TileItem() {
+            super("mahjong_tile");
+        }
+
+        @Override public ActionResult<ItemStack> onItemRightClick(World world, EntityPlayer player, EnumHand hand) {
+            var stack = player.getHeldItem(hand);
+            if (!world.isRemote) {
+                var thrown = new ThrownMahjongTile(world, player, one(stack));
+                thrown.shoot(player, player.rotationPitch, player.rotationYaw, 0.0F, 1.5F, 1.0F);
+                if (world.spawnEntity(thrown)) {
+                    world.playSound(null, player.posX, player.posY, player.posZ,
+                        MahjongSounds.TILE_THROW, SoundCategory.NEUTRAL, 0.5F,
+                        0.4F / (world.rand.nextFloat() * 0.4F + 0.8F));
+                    if (!player.capabilities.isCreativeMode) stack.shrink(1);
+                }
+            }
+            return new ActionResult<>(EnumActionResult.SUCCESS, stack);
+        }
+    }
+
     static final class BoxItem extends Supply {
         BoxItem() {
             super("mahjong_box");
@@ -267,7 +290,7 @@ final class Equipment {
                 lines.add(text(count == 1 ? "box.mchjong.tiles.one" : "box.mchjong.tiles.other", count));
             } else if ((this == STICK || this == CARD) && points(stack) == 0)
                 lines.add(text("item.mchjong." + (this == STICK ? "unmarked" : "card_unmarked")));
-            else if (this == SHUFFLER || this == ELEVATOR || this == SCORER || this == MAGAZINE)
+            else if (this == SHUFFLER || this == ELEVATOR || this == SCORER || this == MAGAZINE || this == TILE_BAG)
                 lines.add(TextFormatting.GRAY + text(getTranslationKey() + ".description"));
         }
     }

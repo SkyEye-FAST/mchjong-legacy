@@ -29,6 +29,7 @@ public final class MchjongLegacy {
     public static final TableBlock MANUAL = new TableBlock("mahjong_table");
     public static final Item BOX = new Equipment.BoxItem();
     public static final Item DICE = supply("dice");
+    public static final Item SCORING_CHART = new ScoringChartItem();
     public static final Item CALCULATOR = new Item() {
         @Override public ActionResult<ItemStack> onItemRightClick(World world, EntityPlayer player, EnumHand hand) {
             return CalculatorUse.open(world, player, hand);
@@ -78,7 +79,7 @@ public final class MchjongLegacy {
 
     @SubscribeEvent
     public static void registerItems(RegistryEvent.Register<Item> event) {
-        event.getRegistry().registerAll(BOX, DICE, CALCULATOR);
+        event.getRegistry().registerAll(BOX, DICE, SCORING_CHART, CALCULATOR);
         event.getRegistry().registerAll(Equipment.ITEMS);
         for (var block : new TableBlock[] { AUTOMATIC, MANUAL }) {
             event.getRegistry().register(new Equipment.TableItem(block));

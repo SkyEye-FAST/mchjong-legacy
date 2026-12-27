@@ -52,6 +52,7 @@ final class ManualPage extends ReplayPage {
     private record Bookmark(int section, int topic, int page) {}
 
     private final Runnable onClose;
+    private String initialTarget;
     private final Map<String, Entry> loaded = new HashMap<>();
     private final List<Sheet> sheets = new ArrayList<>();
     private final ArrayDeque<Bookmark> history = new ArrayDeque<>();
@@ -60,8 +61,12 @@ final class ManualPage extends ReplayPage {
     private String title, language, hoverLink;
     private ItemStack hovered = ItemStack.EMPTY;
 
-    ManualPage() { this(null); }
-    ManualPage(Runnable onClose) { this.onClose = onClose; }
+    ManualPage() { this(null, null); }
+    ManualPage(Runnable onClose) { this(onClose, null); }
+    ManualPage(Runnable onClose, String initialTarget) {
+        this.onClose = onClose;
+        this.initialTarget = initialTarget;
+    }
 
     @Override public boolean doesGuiPauseGame() { return false; }
 
@@ -96,6 +101,11 @@ final class ManualPage extends ReplayPage {
             loaded.clear();
         }
         refresh();
+        if (initialTarget != null) {
+            String target = initialTarget;
+            initialTarget = null;
+            follow(target);
+        }
     }
 
     private void refresh() {
@@ -140,7 +150,7 @@ final class ManualPage extends ReplayPage {
         for (int index = 0; index < current.pages.size(); index++) {
             var item = current.pages.get(index);
             if (item.recipe != null) {
-                sheets.add(new Sheet(item, List.of()));
+                sheets.add(new Sheet(item, item.text == null ? List.of() : wrap(item.text)));
                 continue;
             }
             if (item.text == null) continue;
@@ -288,6 +298,7 @@ final class ManualPage extends ReplayPage {
                 int part = item.recipe2 == null ? span : span / 2;
                 recipe(item.recipe, left, part, mx, my);
                 if (item.recipe2 != null) recipe(item.recipe2, left + part, part, mx, my);
+                if (!sheet.lines.isEmpty()) y = Math.max(y, height / 2 + 44);
             }
             if (item.tiles != null) {
                 int w = Math.min(25, span / item.tiles.size() - 1);

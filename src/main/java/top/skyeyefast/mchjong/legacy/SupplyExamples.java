@@ -35,6 +35,7 @@ public final class SupplyExamples {
             var tag = stack.getTagCompound();
             return tag == null ? "" : tag.getCompoundTag("MchjongInventory").toString();
         }
+        if (item == MchjongLegacy.SCORING_CHART) return ScoringChartItem.size(stack).serializedName();
         var name = item.getRegistryName();
         if (name != null && name.getPath().equals("mahjong_stool"))
             return Equipment.wood(stack).key + ":" + Math.max(0, Equipment.color(stack));

@@ -18,15 +18,20 @@ public final class MahjongSounds {
     public static final List<String> VOICES = Stream.concat(
         Stream.of("riichi", "double_riichi", "chi", "pon", "kan", "nuki", "ron", "tsumo", "draw_end", "match_end"),
         ScoreAnnouncements.SUBTITLES.keySet().stream()).toList();
+    public static final SoundEvent TILE_THROW = sound("entity.mahjong_tile.throw");
+    public static final SoundEvent TILE_HIT = sound("entity.mahjong_tile.hit");
 
     private MahjongSounds() {}
 
+    private static SoundEvent sound(String path) {
+        var id = new ResourceLocation(MchjongLegacy.ID, path);
+        return new SoundEvent(id).setRegistryName(id);
+    }
+
     @SubscribeEvent
     public static void register(RegistryEvent.Register<SoundEvent> event) {
+        event.getRegistry().registerAll(TILE_THROW, TILE_HIT);
         Stream.concat(EFFECTS.stream().map(name -> "table." + name), VOICES.stream().map(name -> "voice." + name))
-            .forEach(name -> {
-                var id = new ResourceLocation(MchjongLegacy.ID, name);
-                event.getRegistry().register(new SoundEvent(id).setRegistryName(id));
-            });
+            .forEach(name -> event.getRegistry().register(sound(name)));
     }
 }

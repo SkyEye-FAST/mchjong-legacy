@@ -2,6 +2,7 @@ package top.skyeyefast.mchjong.legacy;
 
 import java.util.HashMap;
 import java.util.Map;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.block.model.ModelResourceLocation;
 import net.minecraft.client.renderer.tileentity.TileEntityItemStackRenderer;
@@ -10,6 +11,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraftforge.client.event.ModelRegistryEvent;
 import net.minecraftforge.client.model.ModelLoader;
 import net.minecraftforge.fml.client.registry.ClientRegistry;
+import net.minecraftforge.fml.client.registry.RenderingRegistry;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.relauncher.Side;
@@ -26,6 +28,10 @@ public final class MahjongItemRenderer extends TileEntityItemStackRenderer {
     @SubscribeEvent
     public static void registerModels(ModelRegistryEvent event) {
         ClientRegistry.bindTileEntitySpecialRenderer(TableEntity.class, new MahjongTableRenderer());
+        RenderingRegistry.registerEntityRenderingHandler(ThrownMahjongTile.class,
+            manager -> new ThrownMahjongTile.Renderer(manager, Minecraft.getMinecraft().getRenderItem()));
+        RenderingRegistry.registerEntityRenderingHandler(ScoringChartEntity.class, ScoringChartRenderer::new);
+        ScoringChartEntity.setClientOpener(ScoringChartScreen::open);
         var renderer = new MahjongItemRenderer();
         for (var item : Equipment.ITEMS) {
             ModelLoader.setCustomModelResourceLocation(item, 0, new ModelResourceLocation(item.getRegistryName(), "inventory"));
@@ -33,9 +39,11 @@ public final class MahjongItemRenderer extends TileEntityItemStackRenderer {
                 item.setTileEntityItemStackRenderer(renderer);
         }
         for (var item : new Item[]{MchjongLegacy.BOX, Item.getItemFromBlock(MchjongLegacy.MANUAL),
-                Item.getItemFromBlock(MchjongLegacy.AUTOMATIC), MchjongLegacy.DICE, MchjongLegacy.CALCULATOR}) {
+                Item.getItemFromBlock(MchjongLegacy.AUTOMATIC), MchjongLegacy.DICE, MchjongLegacy.SCORING_CHART,
+                MchjongLegacy.CALCULATOR}) {
             ModelLoader.setCustomModelResourceLocation(item, 0, new ModelResourceLocation(item.getRegistryName(), "inventory"));
-            if (item != MchjongLegacy.DICE && item != MchjongLegacy.CALCULATOR) item.setTileEntityItemStackRenderer(renderer);
+            if (item != MchjongLegacy.DICE && item != MchjongLegacy.SCORING_CHART && item != MchjongLegacy.CALCULATOR)
+                item.setTileEntityItemStackRenderer(renderer);
         }
     }
 
