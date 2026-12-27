@@ -1,59 +1,27 @@
 # Changelog
 
-## Unreleased
+All notable changes to MChjong Legacy are documented in this file.
 
-- Show only current-hand Riichi sticks at the table and on the immersive wind display. Carried deposits remain in the HUD counter after a draw.
-- Show one natural yakuman grade in the calculator and settlement. Counted yakuman still shows its han and fu.
-- Sync the shared 0.14.1 engine, keep removed maid companions out of the same room, and use the updated recorded table sounds and fixed-pitch countdown.
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-- Updated match monitor textures and added tooltips for linking a monitor and using the four automatic table components.
+## [Unreleased]
 
-- Preserved kan declaration order in imported Riichi hands so upgrading a pon last does not assign Suukantsu liability to an earlier supplier.
+## [0.1.0] - 2026-12-27
 
-- Updated the shared rules and replay storage. The Riichi calculator now distinguishes simple and terminal or honor groups, triplets completed by ron, and different value pairs, and shows the raw and rounded fu totals.
+### Added
 
-- Aligned seated and immersive table rendering, HUD, lobby preparation, personal settings and Riichi settlement with the main mod.
+- Automatic and manual 3 x 3 mahjong tables for Minecraft 1.12.2 on Cleanroom with Java 25, embedding the shared rules engine from [MChjong 0.14.1](https://github.com/SkyEye-FAST/mchjong/tree/0.14.1).
+- Six scored mahjong variants: three- and four-player Riichi mahjong (Mahjong Soul, Tenhou, M.League, JPML A and WRC presets), Mahjong Competition Rules (MCR), Sichuan mahjong (MIL SBR 2025 and T/TFMJ 01-2024 presets), Taiwanese mahjong (Pocket and Southern presets), Hong Kong mahjong, and Zung Jung mahjong.
+- Free Play mode for three or four human players with 14 equipment presets, manual tile handling, table markers, point-stick and scoring-card drawers with Riichi deposits, and unanimous votes to undo an action or collect all tiles.
+- Editable room rules and local rule templates for Riichi, Sichuan, Taiwanese and Hong Kong mahjong, along with time controls, idle manual action timeouts, Riichi hand visibility, open hands, convenience hints, player invitations, seat assignment, wind drawing, host transfer and member removal.
+- Physical mahjong equipment and survival crafting: six wood families for tables and stools, removable dyed table cloths, portable mahjong boxes, dice, flint-cut blank tiles, box tile printing across six regional face presets (Kansai, Kanto, Hong Kong, Sichuan, Taiwan and Fujian), decorative tile backs, Red Dora Dye and Undo Dye, point sticks, scoring cards, debt cards, side payment drawers, automatic table upgrade components (shuffling mechanism, tile elevator, electronic scorer and box magazine), and the redstone match monitor.
+- Seated and dedicated immersive table views (`V`), keyboard and single- or double-click controls, drag-to-sort Riichi hands when Auto Sort is off, hover-enlarged discard rows, animations, recorded table sound effects, fixed-pitch countdowns, voice callouts, personal settings (`config/mchjong/client.cfg`), and in-world spectating governed by the world's concealed-hand policy.
+- Built-in computer opponents for all six variants with Riichi difficulty controls, plus optional external Riichi mahjong bot service support (`config/mchjong/bot-service.json`) with Bot Advice.
+- Craftable Mahjong Calculator with waits, improving tiles, discard comparisons, full scoring receipts (including Riichi fu breakdowns and natural yakuman grades), point-difference tables across all six variants, in-match hand loading when Convenience Hints are enabled, Free Play loading, and shortcuts from hand results and replays.
+- Private server replay archives and local replay browsing (`/mchjong replays`) with flat and immersive playback, search and variant/status filters, Tenhou JSON and native replay JSON exports, and participant-only removal from the server archive.
+- Server-wide player statistics, public profiles (`/mchjong profile`), leaderboards (`/mchjong leaderboard`), operator world settings (`<world>/config/mchjong-world.toml`), table management and debug commands, and 112 advancements across four tabs.
+- Local and opt-in server preset ZIP archives for custom tile faces, tile backs, Riichi sticks and voice packs, plus per-world custom scoring award sets (`<world>/config/mchjong/yaku_sets/`) for Riichi and Taiwanese mahjong.
+- English, Japanese, Simplified Chinese and Traditional Chinese localization, a built-in guide in Personal Settings, Forge ore dictionary recipe support, and optional integrations with JEI / Had Enough Items, Patchouli, The One Probe and Touhou Little Maid.
 
-- Added a 3 x 3 tabletop footprint, physical stool seats, and a spectator view that follows the world's concealed-hand policy.
-- Added immersive replay playback, six-variant calculator details, operator world settings, external Riichi opponents and custom scoring award sets.
-- Added local and opt-in server presets for tile faces, tile backs, Riichi sticks and voices.
-
-- Added craftable equipment, portable mahjong box storage and tile printing.
-- Ported table sounds, voice callouts, and personal display and input settings.
-- Added local replay browsing, native and compatible Tenhou exports, and participant-only removal from the server archive.
-- Added public player profiles, leaderboards, world settings and 112 advancements.
-- Added the match monitor for redstone and comparators and expanded the guide and optional recipe viewer integration.
-
-- Ported the 3D table and box items, regional tile faces, beveled tiles and visible dice from MChjong, along with styled lobby, replay, view settings and Riichi settlement controls.
-- Reworked the lobby to follow MChjong's variant list, room members, match settings and separate steps for assigning seats, drawing winds and getting ready.
-- Added editable rules for Riichi, Sichuan, Taiwanese and Hong Kong mahjong. In-game calculations now use the room's custom rules.
-- Added local rule templates for the four editable variants.
-- Added time control, manual action timeouts, Riichi hand visibility and open hands.
-- Added player invitations, private replay browsing and personal match statistics to the lobby. Clients and servers need the same build for the new packets.
-
-- Arranged scored tables around the viewer, with each hand and discard pool facing its owner, a central turn indicator and a close-up of the active tile. Hover over a discard to enlarge its row.
-
-- Added player and replay ID search, variant and status filters, date sorting and final standings to the replay browser.
-
-- Added keyboard selection and discards at the table, X to pass in scored games and Space to select multiple tiles in free play.
-
-- Kept melds grouped with their called tiles turned sideways in matches and replays. Opponents' hidden hands show tile backs, and Riichi declarations and sideways free play discards now lie on their sides.
-
-- Brought MChjong's wooden frames, felt, lacquer score plaques and tile controls to the lobby, tables, calculator, equipment and replay screens.
-
-- Added scored table presets for three-player and four-player Riichi mahjong, Sichuan mahjong, Taiwanese mahjong and Hong Kong mahjong.
-- Added a calculator shortcut on the hand results screen for each winning hand visible to the player.
-- Added calculator access in Free Play with the current equipment preset, seat winds, visible tiles and Riichi deposits.
-- Added a host setting for in-game calculator access. Players carrying a calculator can load their hand and visible tiles without leaving the table.
-- Added a calculator shortcut for winning hands at the end of a replay.
-- Added a craftable Mahjong Calculator with waits, discard choices and scoring for all six variants.
-- Added free play drawers for point sticks, scoring cards and Riichi deposits.
-- Kept newer replay hands intact when the server retries an older archive write.
-- Updated Taiwanese mahjong scoring to reuse scoring profiles between hands.
-- Added free play with 14 equipment presets, three or four human players, manual tile handling and votes to undo a move or collect the tiles.
-- Fixed replay loading for matches with large award definitions.
-- Added individual bot placement, Riichi bot difficulty controls and host controls to transfer ownership or remove a player from the lobby.
-- Added equipment hints to JEI, Had Enough Items and The One Probe.
-- Added a private replay archive for all six variants. Use `/mchjong replays` to review completed hands, step through plays and switch between hands.
-- Added manual mahjong tables, mahjong boxes and dice. Players draw seat winds, roll the dice, deal and draw tiles at the table.
-- Added automatic mahjong tables for Minecraft 1.12.2 on Cleanroom, with six mahjong variants, saved matches, computer players, four interface languages and support for the ore dictionary, JEI, Had Enough Items, Patchouli, The One Probe and Touhou Little Maid.
+[Unreleased]: https://github.com/SkyEye-FAST/mchjong-legacy/compare/0.1.0...HEAD
+[0.1.0]: https://github.com/SkyEye-FAST/mchjong-legacy/releases/tag/0.1.0
