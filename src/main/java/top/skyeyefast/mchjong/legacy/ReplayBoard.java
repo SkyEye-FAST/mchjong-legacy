@@ -5,6 +5,7 @@ import static net.minecraft.client.resources.I18n.format;
 import static top.skyeyefast.mchjong.legacy.MahjongUi.*;
 
 import java.util.function.IntFunction;
+import java.util.function.IntPredicate;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GlStateManager;
 import org.lwjgl.opengl.GL11;
@@ -17,13 +18,21 @@ final class ReplayBoard {
     private final TableImmersiveTable table;
     private final TableHand hand;
     private final TileFaces faces;
+    private final boolean holeWall;
 
     ReplayBoard(TableBoardState board, TileFaces faces) {
+        this(board, faces, false, _ -> false);
+    }
+
+    ReplayBoard(TableBoardState board, TileFaces faces, boolean holeWall, IntPredicate glassTile) {
         this.board = board;
         this.faces = faces;
+        this.holeWall = holeWall;
         table = new TableImmersiveTable(board, TableAppearance.EMPTY, faces);
+        table.washizu(holeWall, false, glassTile);
         hand = board.seats().get(board.viewerSeat()).hand().isEmpty() ? null
             : new TableHand(board, 770, TableAppearance.EMPTY, faces);
+        if (hand != null) hand.glassTiles(glassTile);
     }
 
     boolean matches(int viewer, TileFaces faces) { return viewer == board.viewerSeat() && faces == this.faces; }
@@ -55,12 +64,14 @@ final class ReplayBoard {
             long now = Minecraft.getSystemTime();
             table.render(board, Tile.ABSENT, null, now, hand != null, true);
             GlStateManager.disableDepth();
-            GlStateManager.pushMatrix();
-            GlStateManager.translate(640, 307, 0);
-            GlStateManager.scale(2, 2, 1);
-            centered(round, 0, -5, 67, IVORY);
-            if (board.remaining() >= 0) centered(format("ui.mchjong.remaining.short", board.remaining()), 0, 6, 67, GOLD);
-            GlStateManager.popMatrix();
+            if (!holeWall) {
+                GlStateManager.pushMatrix();
+                GlStateManager.translate(640, 307, 0);
+                GlStateManager.scale(2, 2, 1);
+                centered(round, 0, -5, 67, IVORY);
+                if (board.remaining() >= 0) centered(format("ui.mchjong.remaining.short", board.remaining()), 0, 6, 67, GOLD);
+                GlStateManager.popMatrix();
+            }
             if (hand != null) hand.draw(_ -> false, Tile.ABSENT, null, now);
         } finally {
             GlStateManager.popMatrix();
@@ -71,8 +82,37 @@ final class ReplayBoard {
 
     static void wall(ReplayWall wall, ReplayFrame frame, MahjongVariant variant, int width, int height,
                      IntFunction<String> name) {
+        wall(wall, frame, variant, width, height, name, false, _ -> false);
+    }
+
+    static void wall(ReplayWall wall, ReplayFrame frame, MahjongVariant variant, int width, int height,
+                     IntFunction<String> name, boolean holeWall, IntPredicate glassTile) {
         var marks = wall.marks(frame);
         int span = Math.min(width - 24, 640), left = (width - span) / 2;
+        if (holeWall) {
+            int columns = Math.max(wall.dora().size(), wall.ura().size());
+            int tileW = Math.min(34, Math.max(12, (span - 90) / Math.max(1, columns) - 4));
+            int tileH = Math.round(tileW * TileDimensions.LARGE.ratio());
+            int rowH = tileH + 14;
+            int boxH = Math.min(height - 108, rowH * 2 + 24);
+            int boxY = 58 + (height - 108 - boxH) / 2;
+            groove(left, boxY, span, boxH, false, false);
+            int firstX = left + (span - columns * (tileW + 4)) / 2;
+            for (int r = 0; r < 2; r++) {
+                var list = r == 0 ? wall.dora() : wall.ura();
+                int ry = boxY + 12 + r * rowH;
+                centered(format(r == 0 ? "ui.mchjong.dora.short" : "ui.mchjong.ura.short"),
+                    firstX - 30, ry + tileH / 2 - 4, 52, r == 0 ? GOLD : MUTED);
+                for (int i = 0; i < list.size(); i++) {
+                    int slot = list.get(i), id = wall.tiles().get(slot);
+                    int tx = firstX + i * (tileW + 4);
+                    boolean revealed = r == 0 && i < marks.revealed();
+                    TableHud.riichiTile(TableAppearance.EMPTY, id, tx, ry, tileW, 2, revealed,
+                        id >= 0 && glassTile.test(id));
+                }
+            }
+            return;
+        }
         int cardWidth = (span - 4) / 2, cardHeight = (height - 111) / 2;
         centered(format("replay.mchjong.wall_help"), width / 2, 53, span, MUTED);
         for (int seat = 0; seat < wall.sides().size(); seat++) {

@@ -20,7 +20,7 @@ import top.skyeyefast.mchjong.engine.*;
 /** A local draft stays separate from the last server-confirmed room until Apply is acknowledged. */
 final class RulesEditor {
     private enum Category {
-        BASIC, POINTS, SCORING, FLOW, CALLS, PAYMENTS;
+        BASIC, POINTS, SCORING, FLOW, CALLS, PAYMENTS, WASHIZU;
 
         static Category of(RiichiRuleOption option) {
             return switch (option) {
@@ -80,6 +80,35 @@ final class RulesEditor {
 
     private static String taiwanName(TaiwanPreset preset) {
         return format("taiwan.mchjong.preset." + preset.name().toLowerCase(Locale.ROOT));
+    }
+
+    private List<Category> visibleCategories() {
+        if (model instanceof RiichiRules r) {
+            var list = new ArrayList<Category>();
+            for (var c : Category.values()) {
+                if (c == Category.BASIC || Arrays.stream(RiichiRuleOption.values())
+                        .anyMatch(o -> Category.of(o) == c && o.visible(r))) {
+                    list.add(c);
+                }
+            }
+            return list;
+        }
+        return List.of();
+    }
+
+    private Category activeCategory() {
+        var visible = visibleCategories();
+        if (visible.isEmpty()) return Category.BASIC;
+        category = Math.clamp(category, 0, visible.size() - 1);
+        return visible.get(category);
+    }
+
+    private List<String> activeCategoryKeys() {
+        if (model instanceof RiichiRules) {
+            return visibleCategories().stream()
+                .map(c -> "rules.mchjong.group." + c.name().toLowerCase(Locale.ROOT)).toList();
+        }
+        return categories;
     }
 
     private void reload() {
@@ -179,11 +208,13 @@ final class RulesEditor {
             return;
         }
         visible.clear();
+        var shownCategories = activeCategoryKeys();
+        if (!shownCategories.isEmpty()) category = Math.clamp(category, 0, shownCategories.size() - 1);
         var rows = rows();
         int span = Math.min(464, w - 40);
-        int height = Math.min(Math.min(300, h - 16), 94 + Math.max(categories.size() * 22, rows.size() * 24 + 14));
+        int height = Math.min(Math.min(300, h - 16), 94 + Math.max(shownCategories.size() * 22, rows.size() * 24 + 14));
         int left = (w - span) / 2, top = (h - height) / 2, content = top + 36;
-        int rail = categories.isEmpty() ? 0 : Math.clamp(span / 4, 76, 104);
+        int rail = shownCategories.isEmpty() ? 0 : Math.clamp(span / 4, 76, 104);
         x = left + (rail == 0 ? 0 : rail + 8);
         width = left + span - x;
         int footer = top + height - 32, paging = footer - 26;
@@ -197,9 +228,9 @@ final class RulesEditor {
         });
         if (ui.font.getStringWidth(title) * 2 <= span) ui.large(title, left, top + 10, IVORY);
         else ui.text(title, left, top + 14, span, IVORY);
-        for (int i = 0; i < categories.size(); i++) {
+        for (int i = 0; i < shownCategories.size(); i++) {
             int index = i;
-            ui.control(left, content + 22 * i, rail, 20, format(categories.get(i)), i == category ? Style.SELECTED : Style.DOWN,
+            ui.control(left, content + 22 * i, rail, 20, format(shownCategories.get(i)), i == category ? Style.SELECTED : Style.DOWN,
                 () -> { category = index; page = 0; });
         }
         if (model == null) {
@@ -233,15 +264,16 @@ final class RulesEditor {
         var rows = new ArrayList<IntConsumer>();
         switch (model) {
             case RiichiRules r -> {
-                if (category == 0) {
+                var active = activeCategory();
+                if (active == Category.BASIC) {
                     rows.add(y -> players(r, y));
                     rows.add(y -> riichiPresets(r, y, r.players()));
                     rows.add(this::awardRow);
                 }
                 for (var option : RiichiRuleOption.values()) {
-                    if (Category.of(option).ordinal() == category && option.visible(r)) rows.add(y -> riichiOption(r, option, y));
+                    if (Category.of(option) == active && option.visible(r)) rows.add(y -> riichiOption(r, option, y));
                 }
-                if (category == 0) rows.add(y -> defaults(y, () -> reset(MatchRules.of(draft.variant(), r.preset().config()))));
+                if (active == Category.BASIC) rows.add(y -> defaults(y, () -> reset(MatchRules.of(draft.variant(), r.preset().config()))));
             }
             case SichuanRules s -> {
                 if (category == 0) rows.add(y -> {

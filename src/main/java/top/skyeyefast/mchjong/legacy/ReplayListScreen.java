@@ -130,6 +130,8 @@ final class ReplayListScreen extends ReplayPage {
         String query = search.getText().strip();
         if (!query.equals(index.search())) page = 0;
         if (local) {
+            generation++;
+            loading = false;
             if (catalog == null) scan();
             else applyLocal(page, query, variant, completion, oldest);
             return;

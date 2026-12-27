@@ -320,7 +320,9 @@ final class CalculatorScreen extends GuiScreen {
                 case CHOICE -> CalculatorDraft.WINDS.contains(value) ? I18n.format("wind.mchjong." + value)
                     : value.equals("none") && !active ? "-" : text("field." + field.id() + "." + value);
             };
-            centered(text("field." + field.id()), x + column / 2, y + 3, column - 8, active ? IVORY : 0xffa9aba6);
+            String caption = field.id().equals("last_tile") && !"self_draw".equals(draft.situation.values().get("method"))
+                ? text("field.last_tile.discard") : text("field." + field.id());
+            centered(caption, x + column / 2, y + 3, column - 8, active ? IVORY : 0xffa9aba6);
             centered(label, x + column / 2, y + 15, column - 8, active ? GOLD : 0xffa9aba6);
         }
         button(width / 2 - 65, height - 31, 130, I18n.format("gui.done"), Style.PRIMARY, _ -> showPage(-1));

@@ -317,25 +317,51 @@ public final class TableScreen extends GuiContainer {
                 Style.PRIMARY, () -> choose(NEXT, view.matchDecision(), 0));
             return;
         }
-        var choices = new ArrayList<Integer>();
+        var paged = new ArrayList<Integer>();
+        int ronIndex = -1, passIndex = -1;
         for (int i = 0; i < game.actions().size(); i++) {
-            if (!game.actions().get(i).name().equals("discard")) choices.add(i);
+            String actionName = game.actions().get(i).name();
+            if (actionName.equals("discard")) continue;
+            if (actionName.equals("ron")) ronIndex = i;
+            else if (actionName.equals("pass")) passIndex = i;
+            else paged.add(i);
         }
-        int perPage = Math.max(1, (width - 106) / 103);
-        int pages = Math.ceilDiv(choices.size(), perPage);
+        int pinned = (ronIndex >= 0 ? 1 : 0) + (passIndex >= 0 ? 1 : 0);
+        int totalSlots = Math.max(1, (width - 106) / 103);
+        int perPage = Math.max(1, totalSlots - pinned);
+        int pages = Math.max(1, Math.ceilDiv(paged.size(), perPage));
         if (actionPage >= pages) actionPage = 0;
+        var choices = new ArrayList<Integer>(totalSlots);
+        for (int i = actionPage * perPage; i < Math.min(paged.size(), (actionPage + 1) * perPage); i++)
+            choices.add(paged.get(i));
+        if (ronIndex >= 0) choices.add(ronIndex);
+        if (passIndex >= 0) choices.add(passIndex);
         int x = 68;
         var settings = renderer.controller.settings;
+        var washizuRules = view.riichi() != null && view.riichi().rules().holeWall()
+            ? view.riichi().rules() : null;
         List<Integer> highlighted = advice.tiles();
-        for (int i = actionPage * perPage; i < Math.min(choices.size(), (actionPage + 1) * perPage); i++) {
-            int index = choices.get(i);
+        for (int index : choices) {
             var action = game.actions().get(index);
             String title = action.suit() >= 0 ? I18n.format("sichuan.mchjong.suit." + action.suit())
                 : I18n.format("action.mchjong." + action.name());
-            int icons = settings.actionTiles ? Math.min(4, action.tiles().size()) * 10 : 0;
+            boolean skipPreview = action.name().equals("added_kan") && renderer.controller.immersive() && width < 480;
+            int icons = settings.actionTiles && !skipPreview ? Math.min(4, action.tiles().size()) * 10 : 0;
             button(x, y, 100, "", advice.recommends(index) ? Style.PRIMARY : Style.TILE, () -> choose(PLAY, game.decision(), index));
             centered(title, x + (100 - icons) / 2, y + 4, 94 - icons, INK);
-            if (icons > 0) line(action.tiles(), x + 98 - icons, y + 1, icons, 10, gameVariant());
+            if (icons > 0) {
+                if (washizuRules != null) {
+                    int step = Math.min(10, icons / Math.max(1, action.tiles().size()));
+                    int tx = x + 98 - icons;
+                    for (int id : action.tiles()) {
+                        TableHud.riichiTile(renderer.appearance(), id, tx, y + 1, step, 2, false,
+                            id >= 0 && washizuRules.glassTile(id));
+                        tx += step;
+                    }
+                } else {
+                    line(action.tiles(), x + 98 - icons, y + 1, icons, 10, gameVariant());
+                }
+            }
             if (settings.highlightTiles && mouseX >= x && mouseX < x + 100 && mouseY >= y && mouseY < y + 19)
                 highlighted = action.tiles();
             x += 103;

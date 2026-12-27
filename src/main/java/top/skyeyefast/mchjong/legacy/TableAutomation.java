@@ -71,7 +71,9 @@ final class TableAutomation extends Gui {
         int x = immersive ? screen.renderer.margin() + 4 : 8;
         int width = expanded ? Math.clamp((screen.width - 28) / 3, 96, 124) : immersive ? 20 : 24;
         boolean labels = screen.renderer.controller.settings.faceViewer;
-        int anchor = TableHud.leftSeatTop(screen.renderer, labels) + (labels ? 38 : 28) + 6;
+        boolean seatCards = screen.renderer.controller.settings.show(TableSettings.Information.SEAT_CARDS);
+        int anchor = !seatCards ? (immersive ? screen.renderer.top() + 52 : 42)
+            : TableHud.leftSeatTop(screen.renderer, labels) + (labels ? 38 : 28) + 6;
         // A collapsed column clears the action palette horizontally; an expanded one must clear it vertically.
         int limit = expanded ? actionY - 2 : immersive
             ? screen.renderer.top() + (int) (626 * screen.renderer.scale()) - 4 : screen.height - 17;

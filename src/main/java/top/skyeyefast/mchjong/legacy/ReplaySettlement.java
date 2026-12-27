@@ -6,7 +6,12 @@ import java.util.stream.IntStream;
 import top.skyeyefast.mchjong.engine.*;
 
 /** The recorded settlement is authoritative, including draws, deposits, penalties and multiple winners. */
-record ReplaySettlement(String heading, List<? extends Number> points, List<? extends Number> deltas, List<Win> wins) {
+record ReplaySettlement(String heading, List<? extends Number> points, List<? extends Number> deltas, List<Win> wins,
+                       RiichiView.Washizu washizu) {
+    ReplaySettlement(String heading, List<? extends Number> points, List<? extends Number> deltas, List<Win> wins) {
+        this(heading, points, deltas, wins, null);
+    }
+
     record Win(int seat, int source, int tile, boolean robbing, String scoreKey, List<Integer> values) {
         Win(int seat, int source, int tile, String key, int value) { this(seat, source, tile, false, key, List.of(value)); }
     }
@@ -19,7 +24,7 @@ record ReplaySettlement(String heading, List<? extends Number> points, List<? ex
                     ? new Win(w.seat(), w.from(), w.tile(), "ui.mchjong.yakuman", w.score().yakuman())
                     : new Win(w.seat(), w.from(), w.tile(), false, "ui.mchjong.han_fu", List.of(w.score().han(), w.score().fu()))).toList();
                 yield new ReplaySettlement("result.mchjong." + h.result(), h.finalSeats().stream().map(RiichiView.Seat::points).toList(),
-                    h.deltas(), wins);
+                    h.deltas(), wins, h.washizu());
             }
             case "mcr" -> {
                 var h = match.payload(McrReplay.class).hands().get(index);

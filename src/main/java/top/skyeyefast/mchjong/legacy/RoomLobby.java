@@ -199,6 +199,8 @@ final class RoomLobby extends LobbyUi {
 
     private void roster() {
         int count = view.members().size();
+        boolean washizu = view.lobby().rules().variant() == MahjongVariant.RIICHI
+            && view.lobby().rules().restore() instanceof RiichiRules r && r.preset() == RiichiPreset.WASHIZU;
         int height = Math.clamp((footer - 6 - 47 - (count - 1) * 4) / count, 20, 42);
         int size = Math.clamp(height - 12, 8, 30);
         for (int i = 0; i < count; i++) {
@@ -206,17 +208,25 @@ final class RoomLobby extends LobbyUi {
             var member = view.members().get(i);
             groove(left, y, span, height, i == view.viewer(), false);
             int right = seatControls(i, member, mid, Math.min(22, height - 6));
-            if (member.wind() >= 0) {
+            String role = washizu ? format(TableHud.washizuRoleKey(i)) : "";
+            if (!washizu && member.wind() >= 0) {
                 String wind = format("wind.mchjong." + WINDS[member.wind()] + ".short");
                 if (height >= 30) large(wind, left + 8, mid - 8, GOLD);
                 else text(wind, left + 8, mid - 4, 20, GOLD);
             }
-            int face = left + 36;
+            int face = washizu ? left + 8 : left + 36;
             if (!member.name().isEmpty()) portrait(member, face, mid - size / 2, size);
             int x = face + size + 10;
             String name = member.name().isEmpty() ? format("room.mchjong.empty") : screen.name(i);
             text(name, x, mid - (height >= 30 ? 11 : 4), right - x, member.name().isEmpty() ? MUTED : IVORY);
-            if (member.name().isEmpty()) continue;
+            if (!role.isEmpty() && height >= 30) {
+                text(role, x, mid + 3, right - x, GOLD);
+                x += font.getStringWidth(role) + 10;
+            }
+            if (member.name().isEmpty()) {
+                if (!role.isEmpty() && over(left, y, right - left, height)) hint(name + "\n" + role);
+                continue;
+            }
             String status = member.maid() ? format("room.mchjong.maid") : member.bot() ? format("ui.mchjong.bot", "").strip()
                 : format("room.mchjong." + switch (member.presence()) {
                     case SEATED -> "present";
@@ -232,8 +242,8 @@ final class RoomLobby extends LobbyUi {
             var service = view.botService();
             String error = service != null && i < service.seatErrors().size() ? service.seatErrors().get(i) : null;
             if (error != null) text("!", right - 9, mid - 4, 8, NEGATIVE);
-            if (over(left, y, right - left, height) && (height < 30 || !host() || error != null))
-                hint(name + "   " + status + (member.bot() && member.externalBotId() == null
+            if (over(left, y, right - left, height) && (height < 30 || !host() || error != null || !role.isEmpty()))
+                hint(name + (role.isEmpty() ? "" : "\n" + role) + "   " + status + (member.bot() && member.externalBotId() == null
                         ? "   " + format(member.difficulty()) : "")
                     + (member.ready() ? "   " + format("ui.mchjong.ready") : "")
                     + (error == null ? "" : "\n" + format("bot.mchjong.service." + error)));
@@ -287,10 +297,12 @@ final class RoomLobby extends LobbyUi {
             if (option.name().equals("remove_bot")) choices.add(new Choice(format("action.mchjong.remove_bot"), send(option)));
         }
         if (!choices.isEmpty()) {
-            right -= 72;
-            if (choices.size() == 1) control(right, y, 72, h, choices.getFirst().label(), Style.TILE, choices.getFirst().action());
-            else dropdown(right, y, 72, h, member.externalBotId() != null ? view.botName(member)
-                : format(member.bot() ? member.difficulty() : "room.mchjong.add_bot"), choices);
+            String buttonLabel = member.externalBotId() != null ? view.botName(member)
+                : format(member.bot() ? member.difficulty() : "room.mchjong.add_bot");
+            int buttonWidth = Math.min(130, Math.max(72, font.getStringWidth(buttonLabel) + 26));
+            right -= buttonWidth;
+            if (choices.size() == 1) control(right, y, buttonWidth, h, choices.getFirst().label(), Style.TILE, choices.getFirst().action());
+            else dropdown(right, y, buttonWidth, h, buttonLabel, choices);
         } else {
             for (String type : List.of("kick", "transfer_host")) {
                 Runnable click = action(type, seat);

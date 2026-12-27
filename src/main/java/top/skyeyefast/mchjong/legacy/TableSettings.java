@@ -7,7 +7,7 @@ import net.minecraftforge.fml.common.Loader;
 
 final class TableSettings {
     enum Information {
-        ROUND, REMAINING, DEPOSITS, DORA, TURN, NAMES, WINDS, POINTS, RANKS, STATUS, MELDS;
+        ROUND, REMAINING, DEPOSITS, DORA, TURN, SEAT_CARDS, ROUND_STATUS, NAMES, WINDS, ROLES, POINTS, RANKS, STATUS, MELDS;
 
         String key() { return name().toLowerCase(Locale.ROOT); }
     }
@@ -18,6 +18,10 @@ final class TableSettings {
 
     boolean show(Information key) {
         return key == Information.REMAINING && !showRiver || !hidden.contains(key);
+    }
+
+    boolean showRemainingWithoutHeader() {
+        return !showRiver || (show(Information.REMAINING) && !show(Information.ROUND) && !show(Information.ROUND_STATUS));
     }
 
     public static final double MIN_CAMERA_DISTANCE = 1.6;

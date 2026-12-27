@@ -22,13 +22,14 @@ final class TableResults extends Gui {
     private final SettlementPoints pointsPage = new SettlementPoints();
     private int winner;
     private int page;
-    private boolean changes;
+    private int tab;
     private boolean table;
 
     TableResults(TableScreen screen) { this.screen = screen; }
 
     void reset() {
-        changes = table = false;
+        tab = 0;
+        table = false;
         winner = page = 0;
     }
 
@@ -40,24 +41,38 @@ final class TableResults extends Gui {
 
     int actionWidth() { return Math.min(170, (screen.width - 32) / 2); }
 
-    boolean pointsVisible() { return changes && !table; }
+    boolean pointsVisible() { return tab == 1 && !table; }
 
     /** Keep the table and the receipt in the same container. No gameplay controls run on this page. */
     private void riichi(TableView view, TableView.Game game, RiichiView state) {
         int width = screen.width, height = screen.height;
+        var washizu = state.washizu();
         if (view.vote() != 0 || view.standings()) table = false;
         if (!table) {
-            if (changes && !view.standings()) drawRect(0, 0, width, height, 0x50000000);
+            if (tab == 1 && !view.standings()) drawRect(0, 0, width, height, 0x50000000);
             else panel(4, 4, width - 8, height - 8);
         }
         int toolbar = screen.toolbar();
         if (!table && !view.standings()) {
-            String detail = format("ui.mchjong.result_page.0"), points = format("ui.mchjong.result_page.1");
             var font = Minecraft.getMinecraft().fontRenderer;
-            int tab = Math.min((toolbar - 24) / 2, 10 + Math.max(font.getStringWidth(detail), font.getStringWidth(points)));
-            screen.button(16, 18, tab, detail, changes ? Style.DOWN : Style.SELECTED, () -> changes = false);
-            screen.button(20 + tab, 18, tab, points, changes ? Style.SELECTED : Style.DOWN, () -> changes = true);
-            if (changes) pointsPage.draw(screen, view, game, state);
+            String detail = format("ui.mchjong.result_page.0"), points = format("ui.mchjong.result_page.1");
+            String stakesLabel = format("ui.mchjong.result_page.4");
+            int count = washizu != null ? 3 : 2;
+            int maxTabW = Math.max(font.getStringWidth(detail), font.getStringWidth(points));
+            if (washizu != null) maxTabW = Math.max(maxTabW, font.getStringWidth(stakesLabel));
+            int tabWidth = Math.min((toolbar - 24 - (count - 1) * 4) / count, 10 + maxTabW);
+            if (washizu != null && tabWidth < font.getStringWidth(stakesLabel) + 8) {
+                detail = format("ui.mchjong.result_page.0.short");
+                points = format("ui.mchjong.result_page.1.short");
+                stakesLabel = format("ui.mchjong.result_page.4.short");
+            }
+            screen.button(16, 18, tabWidth, detail, tab == 0 ? Style.SELECTED : Style.DOWN, () -> tab = 0);
+            screen.button(20 + tabWidth, 18, tabWidth, points, tab == 1 ? Style.SELECTED : Style.DOWN, () -> tab = 1);
+            if (washizu != null) {
+                screen.button(24 + 2 * tabWidth, 18, tabWidth, stakesLabel, tab == 2 ? Style.SELECTED : Style.DOWN, () -> tab = 2);
+            } else if (tab == 2) tab = 0;
+            if (tab == 1) pointsPage.draw(screen, view, game, state);
+            else if (tab == 2 && washizu != null) stakes(washizu, 16, 46, width - 32, height - 92);
             else if (!state.wins().isEmpty()) hand(view, game, state);
             else {
                 if (I18n.hasKey("result.mchjong." + state.result()))
@@ -66,7 +81,12 @@ final class TableResults extends Gui {
             }
         } else if (view.standings()) {
             centered(format("ui.mchjong.result_page.2"), (16 + toolbar) / 2, 22, toolbar - 20, IVORY);
-            scores(view, game, 46);
+            int top = 46;
+            if (washizu != null) {
+                stakes(washizu, 16, top, width - 32, 34);
+                top += 40;
+            }
+            scores(view, game, top);
         }
         if (view.vote() != 0 || view.standings()) return;
         int available = width - 32 - actionWidth() - 6;
@@ -78,6 +98,66 @@ final class TableResults extends Gui {
         if (calculator) screen.button(22 + button, height - 36,
             Math.min(available - button - 6, Minecraft.getMinecraft().fontRenderer.getStringWidth(label) + 11),
             label, Style.TILE, screen::openCalculator);
+    }
+
+    private void stakes(RiichiView.Washizu washizu, int x, int y, int width, int height) {
+        int half = (width - 6) / 2;
+        int challengerCharged = 0, defenderCharged = 0;
+        for (var charge : washizu.charges()) {
+            if (charge.team() == RiichiView.Washizu.Team.CHALLENGER) challengerCharged += charge.amount();
+            else defenderCharged += charge.amount();
+        }
+        int cardH = Math.min(44, height);
+        plaque(x, y, half, cardH, false);
+        centered(format("washizu.mchjong.team.challenger"), x + half / 2, y + 5, half - 8, GOLD);
+        if (cardH >= 38) {
+            centered(format("washizu.mchjong.stake_before", washizu.challengerRemaining() + challengerCharged),
+                x + half / 2, y + 17, half - 8, MUTED);
+            centered(format("washizu.mchjong.stake_after", washizu.challengerRemaining(), washizu.challengerInitial()),
+                x + half / 2, y + 29, half - 8, IVORY);
+        } else {
+            centered(format("washizu.mchjong.stake_after", washizu.challengerRemaining(), washizu.challengerInitial()),
+                x + half / 2, y + 18, half - 8, IVORY);
+        }
+        int rx = x + half + 6, rw = width - half - 6;
+        plaque(rx, y, rw, cardH, false);
+        centered(format("washizu.mchjong.team.defender"), rx + rw / 2, y + 5, rw - 8, GOLD);
+        if (cardH >= 38) {
+            centered(format("washizu.mchjong.stake_before", washizu.defenderRemaining() + defenderCharged),
+                rx + rw / 2, y + 17, rw - 8, MUTED);
+            centered(format("washizu.mchjong.stake_after", washizu.defenderRemaining(), washizu.defenderInitial()),
+                rx + rw / 2, y + 29, rw - 8, IVORY);
+        } else {
+            centered(format("washizu.mchjong.stake_after", washizu.defenderRemaining(), washizu.defenderInitial()),
+                rx + rw / 2, y + 18, rw - 8, IVORY);
+        }
+        int row = y + cardH + 8;
+        if (row + 12 <= y + height) {
+            centered(format("washizu.mchjong.charges_heading"), x + width / 2, row, width - 8, GOLD);
+            row += 12;
+            if (washizu.charges().isEmpty()) {
+                centered(format("washizu.mchjong.charges_none"), x + width / 2, row, width - 8, MUTED);
+                row += 12;
+            } else {
+                for (var charge : washizu.charges()) {
+                    if (row + 12 > y + height) break;
+                    String team = format(charge.team() == RiichiView.Washizu.Team.CHALLENGER
+                        ? "washizu.mchjong.team.challenger" : "washizu.mchjong.team.defender");
+                    String reason = format(charge.reason() == RiichiView.Washizu.Reason.DIRECT_TRANSFER
+                        ? "washizu.mchjong.charge.direct_transfer" : "washizu.mchjong.charge.end_of_hanchan");
+                    centered(format("washizu.mchjong.charge.entry", team, reason) + "   -" + charge.amount(),
+                        x + width / 2, row, width - 8, MUTED);
+                    row += 12;
+                }
+            }
+        }
+        if (washizu.outcome() != RiichiView.Washizu.Outcome.NONE && row + 12 <= y + height) {
+            String outcomeKey = washizu.outcome() == RiichiView.Washizu.Outcome.DEFENDER
+                ? "washizu.mchjong.outcome.defender"
+                : washizu.defenderRemaining() == 0 ? "washizu.mchjong.outcome.challenger"
+                    : "washizu.mchjong.outcome.challenger_survived";
+            centered(format(outcomeKey), x + width / 2, row + 4, width - 8, GOLD);
+        }
     }
 
     void draw(TableView view, TableView.Game game) {
@@ -94,10 +174,10 @@ final class TableResults extends Gui {
         if (details) {
             int half = Math.min(140, screen.width / 2 - 14);
             screen.button(screen.width / 2 - half - 2, 35, half, format("ui.mchjong.result_page.0"),
-                changes ? Style.DOWN : Style.SELECTED, () -> changes = false);
+                tab == 0 ? Style.SELECTED : Style.DOWN, () -> tab = 0);
             screen.button(screen.width / 2 + 2, 35, half, format("ui.mchjong.result_page.1"),
-                changes ? Style.SELECTED : Style.DOWN, () -> changes = true);
-            if (!changes) {
+                tab == 1 ? Style.SELECTED : Style.DOWN, () -> tab = 1);
+            if (tab == 0) {
                 taiwan(game, view.taiwanBill());
                 return;
             }
@@ -178,10 +258,11 @@ final class TableResults extends Gui {
             var hand = new ArrayList<>(seat.hand());
             hand.remove(Integer.valueOf(win.tile()));
             var appearance = screen.renderer.appearance();
+            boolean washizu = state.rules().holeWall();
             int start = left + 8;
             if (seat.melds().isEmpty() && seat.extras().isEmpty()) {
                 for (int tile : hand) {
-                    TableHud.riichiTile(appearance, tile, start, top, size, 2, false);
+                    TableHud.riichiTile(appearance, tile, start, top, size, 2, false, washizu && state.rules().glassTile(tile));
                     start += size;
                 }
                 start += Math.max(3, size / 4);
@@ -190,7 +271,7 @@ final class TableResults extends Gui {
                 start = SeatTiles.draw(display, win.seat(), view.viewer(), game.seats().size(), view.variant(),
                     start, top, width - size - 18, size, true);
             }
-            TableHud.riichiTile(appearance, win.tile(), start, top, size, 2, true);
+            TableHud.riichiTile(appearance, win.tile(), start, top, size, 2, true, washizu && state.rules().glassTile(win.tile()));
             top += Math.round(size * TileDimensions.LARGE.ratio()) + 2 + (compact ? 10 : 15);
         }
         int height = screen.height - 46 - top, paper = width * 56 / 100;
@@ -276,7 +357,7 @@ final class TableResults extends Gui {
             : bill.rawTai() + " → " + format("taiwan.mchjong.tai", bill.tai());
         centered(total, cx, cy - 11, width / 3 - 10, INK);
         long gain = game.deltas().get(bill.winner());
-        centered(format("ui.mchjong.points." + (gain == 1 ? "one" : "other"), gain), cx, cy + 2, width / 3 - 10, INK);
+        centered(TableHud.pointsText(MahjongVariant.TAIWAN, gain), cx, cy + 2, width / 3 - 10, INK);
     }
 
     private List<Line> rows(RiichiView state, RiichiView.Win win) {
