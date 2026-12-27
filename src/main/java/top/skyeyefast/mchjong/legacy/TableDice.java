@@ -24,6 +24,7 @@ final class TableDice {
             return;
         }
         var riichi = view.riichi();
+        if (riichi != null && riichi.washizu() != null) return;
         var roll = riichi != null ? riichi.handling() : view.scored().handling();
         if (roll == null || roll.diceHeld()) return;
         String phase = riichi != null ? riichi.phase().name() : view.scored().phase();

@@ -43,6 +43,8 @@ final class TableImmersiveTable {
     private final Map<Integer, RiverPose> rivers = new HashMap<>();
     private final int viewer, players;
     private final TableAppearance appearance;
+    private boolean holeWall, tileBag;
+    private java.util.function.IntPredicate glassTile = _ -> false;
     TableImmersiveTable(TableBoardState view, TableAppearance appearance) {
         this(view, appearance, TileFaces.of(view.seats().getFirst().variant(), appearance));
     }
@@ -56,6 +58,12 @@ final class TableImmersiveTable {
         mesh = new ImmersiveTable(dimensions, faces, appearance);
         viewer = view.viewerSeat();
         players = view.players();
+    }
+
+    void washizu(boolean holeWall, boolean tileBag, java.util.function.IntPredicate glassTile) {
+        this.holeWall = holeWall;
+        this.tileBag = tileBag;
+        this.glassTile = glassTile == null ? _ -> false : glassTile;
     }
     /** Keeps adjacent six-tile rivers clear at every corner after scaling public tiles. */
     static double riverStart(double tileWidth) {
@@ -118,9 +126,21 @@ final class TableImmersiveTable {
         mesh.flat(0, -508, 420, 508, 423, .1, shade(felt, .82));
         mesh.paint();
         int half = (int) Math.round(TableIndicator.HALF_WIDTH * WORLD_SCALE);
-        mesh.box(0, 0, 0, half * 2, half * 2, 0, 8, 0xff101d23, 0xff52666b);
-        mesh.flat(0, -half + 8, -half + 8, half - 8, half - 8, 8.1, 0xff30464c);
-        mesh.flat(0, -72, -69, 72, 69, 8.2, 0xff101f29);
+        if (holeWall) {
+            int hole = (int) Math.round(RiichiTableScene.HOLE_HALF * WORLD_SCALE);
+            int rim = (int) Math.round(RiichiTableScene.HOLE_RIM * WORLD_SCALE);
+            mesh.flat(0, -hole - rim, -hole - rim, hole + rim, hole + rim, .4, 0xff2b3338);
+            mesh.flat(0, -hole, -hole, hole, hole, .6, 0xff0d1317);
+        } else {
+            mesh.box(0, 0, 0, half * 2, half * 2, 0, 8, 0xff101d23, 0xff52666b);
+            mesh.flat(0, -half + 8, -half + 8, half - 8, half - 8, 8.1, 0xff30464c);
+            mesh.flat(0, -72, -69, 72, 69, 8.2, 0xff101f29);
+        }
+        if (tileBag) {
+            int bag = (int) Math.round(RiichiTableScene.BAG_HALF * WORLD_SCALE);
+            mesh.box(0, 0, 0, bag * 2, bag * 2, 8.3, 40, 0xff6a4a7b, 0xff7d5890);
+            mesh.flat(0, -bag / 2, -bag / 2, bag / 2, bag / 2, 40.2, 0xff241a2b);
+        }
         mesh.paint();
         RiichiDeposits.render(mesh, view, true, true);
         if (showTurn && view.turn() >= 0)
@@ -141,6 +161,8 @@ final class TableImmersiveTable {
         double w = tileWidth;
         double rail = publicAreas.containsKey(seat) ? ChineseTableLayout.handZ(dimensions) * WORLD_SCALE : outerRail(side);
         double handX = publicAreas.containsKey(seat) ? publicAreas.get(seat).handLeft() * WORLD_SCALE - w / 2.0 : handLeft(player, seat, viewer, players);
+        // Side hands stand edge-on to the camera, so project visible glass faces onto the cloth in front.
+        double revealZ = rail - thickness(w) / 2 - 2.5 - w * ratio / 2;
 
         for (int index = 0; index < player.hand().size(); index++) {
             int tile = player.hand().get(index);
@@ -150,7 +172,11 @@ final class TableImmersiveTable {
             if (fraction > 0) {
                 if (fraction < 1) dealTile(tile, side, handX + w / 2.0, rail, player.exposed() || layHandsOpen, fraction);
                 else if (player.exposed() || layHandsOpen) tile(tile, side, handX + w / 2.0, rail, w, false, false, false, 0);
-                else mesh.standing(tile, side, handX + w / 2.0, rail, w);
+                else {
+                    boolean glass = glassTile.test(tile);
+                    mesh.standing(tile, side, handX + w / 2.0, rail, w, glass);
+                    if (glass && tile >= 0) mesh.face(tile, side, handX + w / 2.0, revealZ, w);
+                }
             }
             handX += w;
         }
@@ -177,14 +203,17 @@ final class TableImmersiveTable {
     }
     private void dealTile(int tile, int side, double x, double z, boolean open, double fraction) {
         int first = mesh.size();
-        if (open) mesh.tile(tile, 0, 0, 0, tileWidth, fraction < .45, false, false, 0);
-        else mesh.standing(fraction < .45 ? -1 : tile, 0, 0, 0, tileWidth);
+        boolean glass = glassTile.test(tile);
+        if (open) mesh.tile(tile, 0, 0, 0, tileWidth, fraction < .45, false, false, 0, glass);
+        else mesh.standing(fraction < .45 && !glass ? -1 : tile, 0, 0, 0, tileWidth, glass);
         double progress = ImmersiveMotion.smooth(fraction);
+        double startX = holeWall ? 0 : 170;
+        double startZ = holeWall ? 0 : z - 75;
         mesh.transformFrom(first, v -> {
             double sourceZ = open ? v.z() : tileWidth * ratio / 2 - v.h();
             double sourceH = open ? v.h() : thickness(tileWidth) / 2 + v.z();
-            return vertex(side, 170 + (x - 170) * progress + v.x(),
-                z - 75 + sourceZ + (75 + v.z() - sourceZ) * progress,
+            return vertex(side, startX + (x - startX) * progress + v.x(),
+                startZ + sourceZ + (z + v.z() - startZ - sourceZ) * progress,
                 sourceH + (v.h() - sourceH) * progress + Math.sin(Math.PI * fraction) * 24);
         });
     }
@@ -240,9 +269,12 @@ final class TableImmersiveTable {
     static double discardSourceX(TableBoardState.Seat player, int seat, int viewer, int players, int tile, boolean tsumogiri) {
         int index = player.hand().indexOf(tile);
         // Hidden identities remain unknown; a draw still has a public end-of-hand position.
-        double slot = index >= 0 ? index + .5 : tsumogiri ? player.hand().size() - .5 : player.hand().size() / 2.0;
+        boolean drawnEnd = tsumogiri && player.drawn() != top.skyeyefast.mchjong.engine.Tile.ABSENT;
+        if (index < 0 && (drawnEnd || player.hand().stream().anyMatch(id -> id >= 0)))
+            index = RiichiTableScene.hiddenDiscardSlot(player.hand(), player.drawn(), tsumogiri);
+        double slot = index >= 0 ? index + .5 : player.hand().size() / 2.0;
         return handLeft(player, seat, viewer, players) + slot * dimensions(player.variant()).width() * WORLD_SCALE
-            + (tsumogiri && player.drawn() != top.skyeyefast.mchjong.engine.Tile.ABSENT ? RiichiTableScene.DRAW_GAP * WORLD_SCALE : 0);
+            + (drawnEnd ? RiichiTableScene.DRAW_GAP * WORLD_SCALE : 0);
     }
 
     private void river(TableBoardState view, int seat, int suppressed) {
@@ -310,6 +342,6 @@ final class TableImmersiveTable {
     }
 
     private void tile(int tile, int side, double x, double z, double width, boolean back, boolean sideways, boolean dim, double h) {
-        mesh.tile(tile, side, x, z, width, back, sideways, dim, h);
+        mesh.tile(tile, side, x, z, width, back, sideways, dim, h, glassTile.test(tile));
     }
 }

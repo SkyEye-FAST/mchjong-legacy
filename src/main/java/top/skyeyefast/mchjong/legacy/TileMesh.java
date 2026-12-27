@@ -75,12 +75,15 @@ final class TileMesh {
         }
     }
 
-    private record Pose(Vec3d p, double cy, double sy, double cp, double sp, boolean highlight) {}
-    private final List<Pose> tiles = new ArrayList<>();
-    private final Map<ResourceLocation, List<Pose>> faces = new LinkedHashMap<>();
+    private record Pose(Vec3d p, double cy, double sy, double cp, double sp, boolean highlight, boolean glass) {}
+    private final List<Pose> opaqueTiles = new ArrayList<>(), glassTiles = new ArrayList<>();
+    private final Map<ResourceLocation, List<Pose>> opaqueFaces = new LinkedHashMap<>(),
+        glassFaces = new LinkedHashMap<>(), glassRearFaces = new LinkedHashMap<>();
     private final TileFaces faceset;
+    private final TableAppearance glassAppearance;
+    private final ResourceLocation glassMaterial;
     private final double sx, sy, sz;
-    private final List<Vertex> artwork;
+    private final List<Vertex> artwork, rearArtwork;
     private boolean item;
 
     static ResourceLocation material(Equipment.Material material) {
@@ -89,7 +92,9 @@ final class TileMesh {
 
     TileMesh(TileDimensions dimensions, TileFaces faceset, TableAppearance appearance) {
         this.appearance = appearance;
+        this.glassAppearance = appearance.forGlass();
         this.material = material(appearance.material());
+        this.glassMaterial = material(Equipment.Material.GLASS);
         this.faceset = faceset;
         sx = dimensions.width() / (2 * W);
         sy = dimensions.height() / (2 * H);
@@ -99,42 +104,73 @@ final class TileMesh {
         float u = crop.u(), v = crop.v();
         artwork = List.of(new Vertex(-w, -h, D, u, 1-v, 0, 0, 1, false), new Vertex(w, -h, D, 1-u, 1-v, 0, 0, 1, false),
             new Vertex(w, h, D, 1-u, v, 0, 0, 1, false), new Vertex(-w, h, D, u, v, 0, 0, 1, false));
+        // Mirrored engraving visible from behind a Washizu glass tile.
+        rearArtwork = List.of(new Vertex(w, -h, -D - .0002f, u, 1-v, 0, 0, -1, false),
+            new Vertex(-w, -h, -D - .0002f, 1-u, 1-v, 0, 0, -1, false),
+            new Vertex(-w, h, -D - .0002f, 1-u, v, 0, 0, -1, false),
+            new Vertex(w, h, -D - .0002f, u, v, 0, 0, -1, false));
     }
 
-    private void add(int tile, Vec3d pos, double yaw, double pitch, boolean highlight) {
-        var pose = new Pose(pos, Math.cos(yaw), Math.sin(yaw), Math.cos(pitch), Math.sin(pitch), highlight);
-        tiles.add(pose);
+    private void add(int tile, Vec3d pos, double yaw, double pitch, boolean highlight, boolean glass) {
+        var pose = new Pose(pos, Math.cos(yaw), Math.sin(yaw), Math.cos(pitch), Math.sin(pitch), highlight, glass);
+        (glass ? glassTiles : opaqueTiles).add(pose);
         // A closed hand and a wall never request an engraving, even under a free camera.
-        if (tile >= 0) faces.computeIfAbsent(faceset.texture(tile, !item), _ -> new ArrayList<>()).add(pose);
+        if (tile >= 0) {
+            var tex = faceset.texture(tile, !item);
+            if (glass) {
+                glassFaces.computeIfAbsent(tex, _ -> new ArrayList<>()).add(pose);
+                glassRearFaces.computeIfAbsent(tex, _ -> new ArrayList<>()).add(pose);
+            } else {
+                opaqueFaces.computeIfAbsent(tex, _ -> new ArrayList<>()).add(pose);
+            }
+        }
     }
 
     void place(ChineseTableScene.Piece piece, double lift, boolean highlight) {
-        place(piece, lift, highlight, 0);
+        place(piece, lift, highlight, 0, false);
     }
 
     void place(ChineseTableScene.Piece piece, double lift, boolean highlight, float lean) {
-        add(piece.back() ? -1 : piece.tile(), SeatedLean.center(piece, lean).add(0, lift, 0),
-            Math.toRadians(piece.yaw()), Math.toRadians(SeatedLean.pitch(piece, lean)), highlight);
+        place(piece, lift, highlight, lean, false);
+    }
+
+    void place(ChineseTableScene.Piece piece, double lift, boolean highlight, float lean, boolean glass) {
+        add(piece.back() && !glass ? -1 : piece.tile(), SeatedLean.center(piece, lean).add(0, lift, 0),
+            Math.toRadians(piece.yaw()), Math.toRadians(SeatedLean.pitch(piece, lean)), highlight, glass);
     }
 
     void place(PublicBoard.Pose pose) {
-        add(pose.tile(), pose.position(), pose.yaw(), pose.tilt() * Math.PI / 2, false);
+        add(pose.tile(), pose.position(), pose.yaw(), pose.tilt() * Math.PI / 2, false, pose.glass());
     }
 
     void deal(RiichiView view, ChineseTableScene.Piece target,
               double fraction, long started, long now, float lean) {
-        int players = view.rules().players(), offset = Math.floorMod(target.seat() - view.dealer(), players);
-        int index = target.index();
-        int slot = index < 12 ? index / 4 * players * 4 + offset * 4 + index % 4
-            : index == 12 ? 12 * players + offset : 13 * players;
-        var source = RiichiTableScene.wallPiece(view, slot, true);
+        deal(view, target, fraction, started, now, lean, false, false);
+    }
+
+    void deal(RiichiView view, ChineseTableScene.Piece target,
+              double fraction, long started, long now, float lean, boolean holeWall, boolean glass) {
         double progress = ImmersiveMotion.smooth(fraction);
-        var from = source.position();
+        Vec3d from;
+        double startYaw;
+        if (holeWall) {
+            var source = RiichiTableScene.holePiece(view, target.seat(), target.index());
+            from = source.position();
+            startYaw = source.yaw();
+        } else {
+            int players = view.rules().players(), offset = Math.floorMod(target.seat() - view.dealer(), players);
+            int index = target.index();
+            int slot = index < 12 ? index / 4 * players * 4 + offset * 4 + index % 4
+                : index == 12 ? 12 * players + offset : 13 * players;
+            var source = RiichiTableScene.wallPiece(view, slot, true);
+            from = source.position();
+            startYaw = source.yaw();
+        }
         var center = from.add(SeatedLean.center(target, lean).subtract(from).scale(progress)).add(0,
             fraction == 0 ? WallLift.offset(started, now) : Math.sin(Math.PI * fraction) * .16, 0);
-        double yaw = Math.toRadians(source.yaw() + Math.IEEEremainder(target.yaw() - source.yaw(), 360) * progress);
+        double yaw = Math.toRadians(startYaw + Math.IEEEremainder(target.yaw() - startYaw, 360) * progress);
         double pitch = Math.toRadians(90 + (SeatedLean.pitch(target, lean) - 90) * progress);
-        add(fraction < .45 || target.back() ? -1 : target.tile(), center, yaw, pitch, false);
+        add(fraction < .45 || (target.back() && !glass) ? -1 : target.tile(), center, yaw, pitch, false, glass);
     }
 
     static void item(net.minecraft.item.ItemStack stack) {
@@ -143,7 +179,8 @@ final class TileMesh {
         var mesh = new TileMesh(TileDimensions.CANONICAL, TileFaces.of(null, appearance), appearance);
         int tile = Equipment.tileId(stack);
         mesh.item = true;
-        mesh.add(tile, new Vec3d(0, TableGeometry.FELT_Y, 0), 0, 0, false);
+        mesh.add(tile, new Vec3d(0, TableGeometry.FELT_Y, 0), 0, 0, false,
+            appearance.material() == Equipment.Material.GLASS);
         mesh.draw(tile < 0);
         GlStateManager.enableLighting();
     }
@@ -159,12 +196,21 @@ final class TileMesh {
         GlStateManager.color(1, 1, 1, 1);
         GlStateManager.enableBlend();
         GlStateManager.blendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
-        draw(blank ? material : PLAIN, PLATE, tiles, blank ? appearance.material().tint : 0xffffffff);
-        faces.forEach((texture, poses) -> draw(texture, artwork, poses, 0xffffffff));
-        boolean painted = appearance.back() >= 0 && appearance.material() != Equipment.Material.GLASS;
-        draw(painted ? PLAIN : material, REAR, tiles, appearance.backTint());
-        draw(material, BODY, tiles, appearance.bodyTint());
-        draw(ClientPresets.back(BACK), PATTERN, tiles, 0xffffffff);
+        if (!opaqueTiles.isEmpty()) {
+            draw(blank ? material : PLAIN, PLATE, opaqueTiles, blank ? appearance.material().tint : 0xffffffff);
+            opaqueFaces.forEach((texture, poses) -> draw(texture, artwork, poses, 0xffffffff));
+            boolean painted = appearance.back() >= 0 && appearance.material() != Equipment.Material.GLASS;
+            draw(painted ? PLAIN : material, REAR, opaqueTiles, appearance.backTint());
+            draw(material, BODY, opaqueTiles, appearance.bodyTint());
+            draw(ClientPresets.back(BACK), PATTERN, opaqueTiles, 0xffffffff);
+        }
+        if (!glassTiles.isEmpty()) {
+            glassFaces.forEach((texture, poses) -> draw(texture, artwork, poses, 0xd8ffffff));
+            glassRearFaces.forEach((texture, poses) -> draw(texture, rearArtwork, poses, 0xc0ffffff));
+            draw(glassMaterial, REAR, glassTiles, glassAppearance.backTint());
+            draw(glassMaterial, BODY, glassTiles, glassAppearance.bodyTint());
+            draw(ClientPresets.back(BACK), PATTERN, glassTiles, 0x80ffffff);
+        }
         GlStateManager.disableBlend();
     }
 

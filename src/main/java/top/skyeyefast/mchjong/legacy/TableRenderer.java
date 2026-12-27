@@ -30,7 +30,9 @@ public final class TableRenderer {
     private ImmersiveTable indicator;
     private int hovered = Tile.ABSENT;
     private IntPredicate selected = _ -> false;
-    private boolean console;
+    private boolean console, holeWall, tileBag;
+    private double bagHeight;
+    private IntPredicate glassTile = _ -> false;
     private TableAppearance appearance = TableAppearance.EMPTY;
     private long flightStart;
     private int flying = Tile.ABSENT;
@@ -67,21 +69,28 @@ public final class TableRenderer {
             return;
         }
         var level = Minecraft.getMinecraft().world;
+        boolean automatic = level.getBlockState(controller.pos).getBlock() == MchjongLegacy.AUTOMATIC;
         appearance = level.getTileEntity(controller.pos) instanceof TableEntity table ? table.appearance() : TableAppearance.EMPTY;
-        console = level.getBlockState(controller.pos).getBlock() == MchjongLegacy.AUTOMATIC || appearance.scorer();
+        console = automatic || appearance.scorer();
+        var riichiRules = next.riichi() == null ? null : next.riichi().rules();
+        tileBag = next.riichi() != null && RiichiTableScene.bagTable(next.riichi());
+        holeWall = riichiRules != null && riichiRules.holeWall() && !tileBag;
+        bagHeight = tileBag ? RiichiTableScene.bagHeight(next.riichi()) : 0;
+        glassTile = riichiRules == null || !riichiRules.holeWall()
+            ? _ -> false : tile -> tile >= 0 && riichiRules.glassTile(tile);
         var previous = board;
         board = new TableBoard(next, ordered, console);
         controller.seat(next.viewer());
         var state = board.state;
         dice.update(next, state);
-        openings = level.getBlockState(controller.pos).getBlock() == MchjongLegacy.AUTOMATIC
-            ? WallOpenings.layout(next, state) : List.of();
+        openings = automatic ? WallOpenings.layout(next, state) : List.of();
         indicator = null;
-        if (console || state.tableDepositCount() > 0) {
+        boolean showConsole = console && !holeWall && !tileBag;
+        if (showConsole || state.tableDepositCount() > 0) {
             var variant = state.seats().getFirst().variant();
             indicator = new ImmersiveTable(TileDimensions.of(variant), TileFaces.of(variant));
-            if (console) TableIndicator.render(indicator, state);
-            RiichiDeposits.render(indicator, state, console, false);
+            if (showConsole) TableIndicator.render(indicator, state);
+            RiichiDeposits.render(indicator, state, showConsole, false);
         }
         if (next.dealWaitTicks() == 0 || !controller.settings.animations) deal = null;
         else if (deal == null) deal = new WallLift(state, Minecraft.getSystemTime(), next.dealTicks(), next.dealWaitTicks());
@@ -106,8 +115,10 @@ public final class TableRenderer {
         world = null;
         var state = board.state;
         immersive = new TableImmersiveTable(state, appearance);
+        immersive.washizu(holeWall, tileBag, glassTile);
         hand = state.seats().get(view.viewer()).hand().isEmpty() ? null
             : new TableHand(state, view.riichi() == null ? 770 : TableHand.LIVE_IMMERSIVE_BOTTOM, appearance);
+        if (hand != null) hand.glassTiles(glassTile);
     }
 
     private void refreshTiles() {
@@ -160,14 +171,16 @@ public final class TableRenderer {
             boolean focus = piece.area() == ChineseTableScene.Area.RIVER && state.focus() != null
                 && piece.tile() == state.focus().tile();
             boolean picked = own && selected.test(piece.tile());
+            boolean glass = glassTile.test(piece.tile());
             float lean = own ? handLean : 0;
             if (deal != null && deal.dealing(now) && piece.area() == ChineseTableScene.Area.WALL) {
-                world.place(piece, WallLift.offset(deal.started + WallLift.delay(piece.index()), now), false);
+                world.place(piece, WallLift.offset(deal.started + WallLift.delay(piece.index()), now), false, 0, glass);
             } else if (deal != null && deal.dealing(now) && piece.area() == ChineseTableScene.Area.HAND) {
                 double fraction = deal.dealProgress(piece.seat(), piece.index(), now);
-                if (view.riichi() != null && fraction < 1) world.deal(view.riichi(), piece, fraction, deal.started, now, lean);
-                else if (fraction > 0) world.place(piece, Math.sin(Math.PI * fraction) * .16, false, lean);
-            } else world.place(piece, picked ? .035 : own && piece.tile() == hovered ? .017 : 0, picked || focus, lean);
+                if (view.riichi() != null && fraction < 1)
+                    world.deal(view.riichi(), piece, fraction, deal.started, now, lean, holeWall, glass);
+                else if (fraction > 0) world.place(piece, Math.sin(Math.PI * fraction) * .16, false, lean, glass);
+            } else world.place(piece, picked ? .035 : own && piece.tile() == hovered ? .017 : 0, picked || focus, lean, glass);
         }
     }
 
@@ -181,14 +194,16 @@ public final class TableRenderer {
         GlStateManager.translate(pos.getX() + .5 - eye.lastTickPosX - (eye.posX - eye.lastTickPosX) * partial,
             pos.getY() + TableGeometry.FELT_Y + .001 - eye.lastTickPosY - (eye.posY - eye.lastTickPosY) * partial,
             pos.getZ() + .5 - eye.lastTickPosZ - (eye.posZ - eye.lastTickPosZ) * partial);
-        WallOpenings.draw(openings, deal != null && Minecraft.getSystemTime() < WallLift.finish(deal.started));
+        if (holeWall) WallOpenings.drawHole();
+        else WallOpenings.draw(openings, deal != null && Minecraft.getSystemTime() < WallLift.finish(deal.started));
+        if (tileBag) TileBagRenderer.render(bagHeight);
         world.draw();
         dice.render(console, board.state.dealer());
         if (deal != null) world = null;
         if (indicator != null) {
             GlStateManager.scale(1.0 / 320, 1.0 / 320, 1.0 / 320);
             indicator.draw(null, true);
-            if (console) for (int i = 0; i < board.state.players(); i++) {
+            if (console && !holeWall && !tileBag) for (int i = 0; i < board.state.players(); i++) {
                 GlStateManager.pushMatrix();
                 GlStateManager.rotate(90 * i, 0, 1, 0);
                 GlStateManager.translate(-38, 14, 65);
@@ -252,7 +267,7 @@ public final class TableRenderer {
         immersive.render(board.state, flying, deal, now, foregroundHand, controller.settings.showRiver,
             controller.settings.show(TableSettings.Information.TURN));
         GlStateManager.disableDepth();
-        ImmersiveConsole.render(board.state, controller.settings);
+        if (!holeWall && !tileBag) ImmersiveConsole.render(board.state, controller.settings);
         if (foregroundHand) hand.draw(selection, hovered, deal, now);
         if (flying >= 0 && controller.settings.showRiver) immersive.discard(flying, source, sourceWidth, opponentX, false, sideways, progress);
         GlStateManager.popMatrix();

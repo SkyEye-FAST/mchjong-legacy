@@ -118,6 +118,37 @@ class FurnitureShape {
             x1-r,z1, x0+r,z1, x0,z1-r, x0,z0+r};
     }
 
+    static void octagon(double[] out, float radius) {
+        double step = Math.PI / 4;
+        for (int i = 0; i < 8; i++) {
+            double a = (i + .5) * step;
+            out[2 * i] = Math.cos(a) * radius;
+            out[2 * i + 1] = Math.sin(a) * radius;
+        }
+    }
+
+    static void turned(net.minecraft.client.renderer.BufferBuilder out, int primary, int alternate, float... profile) {
+        int sides = 12;
+        double step = Math.PI * 2 / sides;
+        for (int r = 0; r + 3 < profile.length; r += 2) {
+            float r0 = profile[r], y0 = profile[r + 1];
+            float r1 = profile[r + 2], y1 = profile[r + 3];
+            for (int i = 0; i < sides; i++) {
+                double a0 = i * step, a1 = (i + 1) * step;
+                double c0 = Math.cos(a0), s0 = Math.sin(a0);
+                double c1 = Math.cos(a1), s1 = Math.sin(a1);
+                int base = (i & 1) == 0 ? primary : alternate;
+                double shade = .8 + .18 * Math.sin((a0 + a1) / 2);
+                int c = ImmersiveTable.shade(base, shade);
+                int cr = c >> 16 & 255, cg = c >> 8 & 255, cb = c & 255;
+                out.pos(c0 * r0, y0, s0 * r0).color(cr, cg, cb, 255).endVertex();
+                out.pos(c1 * r0, y0, s1 * r0).color(cr, cg, cb, 255).endVertex();
+                out.pos(c1 * r1, y1, s1 * r1).color(cr, cg, cb, 255).endVertex();
+                out.pos(c0 * r1, y1, s0 * r1).color(cr, cg, cb, 255).endVertex();
+            }
+        }
+    }
+
     private void cap(String out, float[] ring, float y, boolean up, int color) {
         for (int[] corners : new int[][]{{0,1,4,5}, {1,2,3,4}, {5,6,7,0}}) {
             float[] points = new float[12];

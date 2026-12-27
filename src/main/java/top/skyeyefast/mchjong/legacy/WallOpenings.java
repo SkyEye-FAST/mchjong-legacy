@@ -42,6 +42,7 @@ final class WallOpenings {
     }
 
     static List<Rail> layout(TableView view, TableBoardState board) {
+        if (view.riichi() != null && view.riichi().washizu() != null) return List.of();
         var size = TileDimensions.of(board.seats().getFirst().variant());
         int[] stacks = new int[board.players()];
         if (view.riichi() != null) {
@@ -83,5 +84,37 @@ final class WallOpenings {
         out.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX_COLOR);
         for (var rail : rails) rail.emit(out, lifting);
         tess.draw();
+    }
+
+    static void drawHole() {
+        double inner = RiichiTableScene.HOLE_HALF, outer = inner + RiichiTableScene.HOLE_RIM;
+        double[] outerRing = new double[16], innerRing = new double[16];
+        FurnitureShape.octagon(outerRing, (float) outer);
+        FurnitureShape.octagon(innerRing, (float) inner);
+        GlStateManager.disableLighting();
+        GlStateManager.enableDepth();
+        GlStateManager.depthMask(true);
+        GlStateManager.disableCull();
+        GlStateManager.disableTexture2D();
+        GlStateManager.color(1, 1, 1, 1);
+        var tess = Tessellator.getInstance();
+        var out = tess.getBuffer();
+        out.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
+        for (int i = 0; i < 8; i++) {
+            int j = (i + 1) % 8;
+            // Brass/dark rim around the central Washizu hole.
+            out.pos(outerRing[2 * i], .002, outerRing[2 * i + 1]).color(58, 66, 70, 255).endVertex();
+            out.pos(outerRing[2 * j], .002, outerRing[2 * j + 1]).color(58, 66, 70, 255).endVertex();
+            out.pos(innerRing[2 * j], .002, innerRing[2 * j + 1]).color(36, 42, 46, 255).endVertex();
+            out.pos(innerRing[2 * i], .002, innerRing[2 * i + 1]).color(36, 42, 46, 255).endVertex();
+            // Dark recessed well floor.
+            out.pos(0, .001, 0).color(10, 14, 18, 255).endVertex();
+            out.pos(0, .001, 0).color(10, 14, 18, 255).endVertex();
+            out.pos(innerRing[2 * j], .001, innerRing[2 * j + 1]).color(18, 24, 30, 255).endVertex();
+            out.pos(innerRing[2 * i], .001, innerRing[2 * i + 1]).color(18, 24, 30, 255).endVertex();
+        }
+        tess.draw();
+        GlStateManager.enableTexture2D();
+        GlStateManager.enableCull();
     }
 }

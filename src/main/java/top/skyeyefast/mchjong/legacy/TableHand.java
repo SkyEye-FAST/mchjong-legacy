@@ -28,8 +28,9 @@ final class TableHand {
 
     private static final ResourceLocation PLAIN = new ResourceLocation("mchjong:textures/tile/plain.png");
     private static final ResourceLocation BACK = new ResourceLocation("mchjong:textures/tile/back.png");
-    private final TableAppearance appearance;
-    private final ResourceLocation bodyTexture, backTexture;
+    private final TableAppearance appearance, glassAppearance;
+    private final ResourceLocation bodyTexture, backTexture, glassTexture;
+    private java.util.function.IntPredicate glassTile = _ -> false;
 
     TableHand(TableBoardState board, int height, TableAppearance appearance) {
         this(board, height, appearance, TileFaces.of(board.seats().get(board.viewerSeat()).variant(), appearance));
@@ -37,7 +38,9 @@ final class TableHand {
 
     TableHand(TableBoardState board, int height, TableAppearance appearance, TileFaces faces) {
         this.appearance = appearance;
+        this.glassAppearance = appearance.forGlass();
         bodyTexture = TileMesh.material(appearance.material());
+        glassTexture = TileMesh.material(Equipment.Material.GLASS);
         backTexture = appearance.back() >= 0 && appearance.material() != Equipment.Material.GLASS ? PLAIN : bodyTexture;
         var player = board.seats().get(board.viewerSeat());
         int width = 1280, maxTileWidth = IMMERSIVE_TILE_WIDTH, leftClearance = 0;
@@ -81,6 +84,10 @@ final class TableHand {
         span = tiles.size() * tileWidth + gap;
         y = height - (perspective ? 15 : 20) - tileHeight;
         publicHeight = (int) Math.ceil(projectedPublicHeight(tileWidth, publicDepth));
+    }
+
+    void glassTiles(java.util.function.IntPredicate glassTile) {
+        this.glassTile = glassTile == null ? _ -> false : glassTile;
     }
 
     private boolean hasDraw(int drawn) {
@@ -192,15 +199,19 @@ final class TableHand {
                 top += (int) Math.round((800 - top) * (1 - ImmersiveMotion.smooth(fraction)));
             }
             // The near edge (not the far edge) exposes a narrow strip of material and the dyed back.
+            boolean glass = glassTile.test(tile);
+            var tileAppearance = glass ? glassAppearance : appearance;
+            var tileBody = glass ? glassTexture : bodyTexture;
+            var tileBack = glass ? glassTexture : backTexture;
             int bottom = top + tileHeight, end = x + tileWidth;
             int depth = standingDepth(tileWidth), rear = Math.max(1, depth / 3);
-            strip(bodyTexture, x, bottom, depth - rear, ImmersiveTable.shade(appearance.bodyTint(), .92));
-            strip(backTexture, x, bottom + depth - rear, rear, appearance.backTint());
+            strip(tileBody, x, bottom, depth - rear, ImmersiveTable.shade(tileAppearance.bodyTint(), .92));
+            strip(tileBack, x, bottom + depth - rear, rear, tileAppearance.backTint());
             if (tile >= 0) {
-                Gui.drawRect(x, top, end, bottom, 0xfff4eedb);
+                Gui.drawRect(x, top, end, bottom, glass ? 0xd0f4eedb : 0xfff4eedb);
                 faceset.draw(tile, x + 1, top + 1, tileWidth - 2, tileHeight - 2);
             } else {
-                strip(backTexture, x, top, tileHeight, appearance.backTint());
+                strip(tileBack, x, top, tileHeight, tileAppearance.backTint());
                 strip(ClientPresets.back(BACK), x, top, tileHeight, 0xffffffff);
             }
             Gui.drawRect(x + 1, top + 1, end - 1, top + 2, 0x55ffffff);
@@ -238,12 +249,12 @@ final class TableHand {
             double scale = tileWidth / (double) meld.dimensions().width();
             for (var part : meld.parts())
                 mesh.tile(part.tile(), 0, x + part.x() * scale, z + part.z() * scale, tileWidth,
-                    part.back(), part.sideways(), false, 0);
+                    part.back(), part.sideways(), false, 0, glassTile.test(part.tile()));
             x += chinesePublicArea ? width + PUBLIC_GAP : -PUBLIC_GAP;
         }
         if (!chinesePublicArea) x -= bonusTiles.size() * tileWidth;
         for (int tile : bonusTiles) {
-            mesh.tile(tile, 0, x + tileWidth / 2.0, z, tileWidth, false, false, false, 0);
+            mesh.tile(tile, 0, x + tileWidth / 2.0, z, tileWidth, false, false, false, 0, glassTile.test(tile));
             x += tileWidth;
         }
         int baseline = baseline();

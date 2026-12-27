@@ -85,6 +85,9 @@ public final class PublicTableRenderer {
             cached.bake(appearance, faces, console);
         GlStateManager.pushMatrix();
         GlStateManager.translate(0, TableGeometry.FELT_Y + .001, 0);
+        if (cached.board.center() == PublicBoard.Center.HOLE) WallOpenings.drawHole();
+        else if (cached.board.center() == PublicBoard.Center.BAG)
+            TileBagRenderer.render(Math.max(.04, .04 + .16 * cached.board.remaining() / 136.0));
         cached.mesh.draw();
         if (cached.indicator != null) {
             GlStateManager.scale(1.0 / 320, 1.0 / 320, 1.0 / 320);
@@ -103,15 +106,16 @@ public final class PublicTableRenderer {
         mesh = new TileMesh(dimensions, faces, appearance);
         for (var pose : board.tiles()) mesh.place(pose);
         indicator = null;
-        if (console || board.deposits() > 0) {
+        boolean showConsole = console && board.center() == PublicBoard.Center.NORMAL;
+        if (showConsole || board.deposits() > 0) {
             var seats = board.scores().stream().map(points -> new TableBoardState.Seat(points, List.of(), Tile.ABSENT,
                 List.of(), List.of(), List.of(), false, board.variant())).toList();
             int freePlaySticks = board.depositSeats() == 0 ? board.deposits() : 0;
             var display = new TableBoardState(-1, seats.size(), board.dealer(), board.round(), board.honba(),
                 0, board.turn(), board.remaining(), seats, null, false, false, false, board.depositSeats(), freePlaySticks);
             indicator = new ImmersiveTable(dimensions, faces);
-            if (console) TableIndicator.render(indicator, display);
-            RiichiDeposits.render(indicator, display, console, false);
+            if (showConsole) TableIndicator.render(indicator, display);
+            RiichiDeposits.render(indicator, display, showConsole, false);
         }
     }
 }

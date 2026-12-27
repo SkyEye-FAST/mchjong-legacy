@@ -23,6 +23,7 @@ final class ImmersiveTable {
     }
 
     ImmersiveTable(TileDimensions dimensions, TileFaces faceset, TableAppearance appearance) {
+        this.glassAppearance = appearance.forGlass();
         bodyColor = appearance.bodyTint();
         backColor = appearance.backTint();
         bodyTexture = TileMesh.material(appearance.material());
@@ -35,7 +36,9 @@ final class ImmersiveTable {
 
     double thickness(double width) { return width * dimensions.depth() / dimensions.width(); }
     private final int backColor, bodyColor;
+    private final TableAppearance glassAppearance;
     private final ResourceLocation bodyTexture, backTexture;
+    private static final ResourceLocation GLASS_TEXTURE = TileMesh.material(Equipment.Material.GLASS);
     private static final ResourceLocation BACK = new ResourceLocation("mchjong:textures/tile/back.png");
     private static final ResourceLocation CLOTH_PATTERN = new ResourceLocation("mchjong:textures/furniture/cloth_pattern.png");
 
@@ -45,6 +48,11 @@ final class ImmersiveTable {
             double sum = 0;
             for (var v : vertices) sum += .694 * v.z() + .72 * v.h();
             return sum / 4;
+        }
+        double nearness() {
+            double sum = 0;
+            for (var v : vertices) sum += TableProjection.distanceSquared(v.x(), v.z(), v.h());
+            return -sum / 4;
         }
     }
     private final List<Face> faces = new ArrayList<>();
@@ -68,7 +76,7 @@ final class ImmersiveTable {
     }
 
     void paint() {
-        paint(v -> TableProjection.project(v.x(), v.z(), v.h()), Face::depth, true);
+        paint(v -> TableProjection.project(v.x(), v.z(), v.h()), Face::nearness, true);
     }
 
     void paint(Function<Vertex, TableProjection.Point> projection, ToDoubleFunction<Face> depth, boolean useDepth) {
@@ -125,6 +133,11 @@ final class ImmersiveTable {
     }
 
     void tile(int tile, int side, double x, double z, double width, boolean back, boolean sideways, boolean dim, double h) {
+        tile(tile, side, x, z, width, back, sideways, dim, h, false);
+    }
+
+    void tile(int tile, int side, double x, double z, double width, boolean back, boolean sideways, boolean dim, double h,
+              boolean glass) {
         double w = sideways ? width * ratio : width, d = sideways ? width : width * ratio;
         double top = h + thickness(width);
         double scale = thickness(width) / TileDimensions.CANONICAL.depth();
@@ -133,47 +146,69 @@ final class ImmersiveTable {
         double faceLayer = thickness(width) - backLayer - bodyLayer;
         boolean showBack = back || tile < 0;
         double bottomLayer = showBack ? faceLayer : backLayer;
-        int faceColor = dim ? 0xffb1b9b2 : 0xfff4f0e5;
-        int bottomColor = showBack ? faceColor : backColor;
-        int topColor = showBack ? backColor : faceColor;
+        int faceColor = dim ? 0xffb1b9b2 : glass ? 0xc0f4f0e5 : 0xfff4f0e5;
+        int tileBodyColor = glass ? glassAppearance.bodyTint() : bodyColor;
+        int tileBackColor = glass ? glassAppearance.backTint() : backColor;
+        ResourceLocation tileBodyTex = glass ? GLASS_TEXTURE : bodyTexture;
+        ResourceLocation tileBackTex = glass ? GLASS_TEXTURE : backTexture;
+        int bottomColor = showBack ? faceColor : tileBackColor;
+        int topColor = showBack ? tileBackColor : faceColor;
         contact(side, x, z, w, d);
         if (showBack) {
             box(side, x, z, w, d, h, h + bottomLayer, bottomColor, bottomColor);
-            texturedBox(side, x, z, w, d, h + bottomLayer, h + bottomLayer + bodyLayer, bodyTexture, bodyColor, width);
-            texturedBox(side, x, z, w, d, h + bottomLayer + bodyLayer, top, backTexture, topColor, width);
+            texturedBox(side, x, z, w, d, h + bottomLayer, h + bottomLayer + bodyLayer, tileBodyTex, tileBodyColor, width);
+            texturedBox(side, x, z, w, d, h + bottomLayer + bodyLayer, top, tileBackTex, topColor, width);
         } else {
-            texturedBox(side, x, z, w, d, h, h + bottomLayer, backTexture, bottomColor, width);
-            texturedBox(side, x, z, w, d, h + bottomLayer, h + bottomLayer + bodyLayer, bodyTexture, bodyColor, width);
+            texturedBox(side, x, z, w, d, h, h + bottomLayer, tileBackTex, bottomColor, width);
+            texturedBox(side, x, z, w, d, h + bottomLayer, h + bottomLayer + bodyLayer, tileBodyTex, tileBodyColor, width);
             box(side, x, z, w, d, h + bottomLayer + bodyLayer, top, topColor, topColor);
         }
         Vertex[] face = rectangle(side, x - w / 2 + 1, z - d / 2 + 1, x + w / 2 - 1, z + d / 2 - 1, top + .2);
         if (sideways) face = new Vertex[]{face[1], face[2], face[3], face[0]};
-        artwork(face, tile, back, dim, (float) ((width * ratio - 2) / (width - 2)));
+        artwork(face, tile, back, dim, (float) ((width * ratio - 2) / (width - 2)), glass);
     }
 
     void standing(int tile, int side, double x, double z, double w) {
+        standing(tile, side, x, z, w, false);
+    }
+
+    void standing(int tile, int side, double x, double z, double w, boolean glass) {
         double d = thickness(w), h = w * ratio;
         double scale = thickness(w) / TileDimensions.CANONICAL.depth();
         double coreBack = (-.011f) * scale, coreFront = .0255f * scale;
+        int tileBodyColor = glass ? glassAppearance.bodyTint() : bodyColor;
+        int tileBackColor = glass ? glassAppearance.backTint() : backColor;
+        ResourceLocation tileBodyTex = glass ? GLASS_TEXTURE : bodyTexture;
+        ResourceLocation tileBackTex = glass ? GLASS_TEXTURE : backTexture;
         contact(side, x, z, w, d);
-        texturedBox(side, x, z + (coreBack - d / 2) / 2, w, coreBack + d / 2, 0, h, backTexture, backColor, w);
-        texturedBox(side, x, z + (coreBack + coreFront) / 2, w, coreFront - coreBack, 0, h, bodyTexture, bodyColor, w);
-        // Keep the opaque face plate closed so its rear is visible through glass.
-        box(side, x, z + (coreFront + d / 2) / 2, w, d / 2 - coreFront, 0, h, 0xfff4f0e5, 0xfff4f0e5);
-        artwork(new Vertex[]{vertex(side, x + w / 2.0 - 1, z - d / 2 - .1, h - 2),
-            vertex(side, x - w / 2.0 + 1, z - d / 2 - .1, h - 2),
-            vertex(side, x - w / 2.0 + 1, z - d / 2 - .1, 2),
-            vertex(side, x + w / 2.0 - 1, z - d / 2 - .1, 2)}, -1, true, false, 0);
-        var front = new Vertex[]{vertex(side, x - w / 2.0, z + d / 2 + .1, h),
-            vertex(side, x + w / 2.0, z + d / 2 + .1, h),
-            vertex(side, x + w / 2.0, z + d / 2 + .1, 0),
-            vertex(side, x - w / 2.0, z + d / 2 + .1, 0)};
-        solid(front, 0xfff4f0e5);
+        texturedBox(side, x, z + (coreBack - d / 2) / 2, w, coreBack + d / 2, 0, h, tileBackTex, tileBackColor, w);
+        texturedBox(side, x, z + (coreBack + coreFront) / 2, w, coreFront - coreBack, 0, h, tileBodyTex, tileBodyColor, w);
+        if (!glass) {
+            // Keep the opaque face plate closed so its rear is visible through glass.
+            box(side, x, z + (coreFront + d / 2) / 2, w, d / 2 - coreFront, 0, h, 0xfff4f0e5, 0xfff4f0e5);
+            artwork(new Vertex[]{vertex(side, x + w / 2.0 - 1, z - d / 2 - .1, h - 2),
+                vertex(side, x - w / 2.0 + 1, z - d / 2 - .1, h - 2),
+                vertex(side, x - w / 2.0 + 1, z - d / 2 - .1, 2),
+                vertex(side, x + w / 2.0 - 1, z - d / 2 - .1, 2)}, -1, true, false, 0, false);
+            var front = new Vertex[]{vertex(side, x - w / 2.0, z + d / 2 + .1, h),
+                vertex(side, x + w / 2.0, z + d / 2 + .1, h),
+                vertex(side, x + w / 2.0, z + d / 2 + .1, 0),
+                vertex(side, x - w / 2.0, z + d / 2 + .1, 0)};
+            solid(front, 0xfff4f0e5);
+        }
         if (tile >= 0) {
+            float aspect = (float) ((h - 4) / (w - 2));
+            if (glass) {
+                // Rear mirrored engraving visible through the transparent glass back.
+                artwork(new Vertex[]{vertex(side, x - w / 2.0 + 1, z - d / 2 - .15, h - 2),
+                    vertex(side, x + w / 2.0 - 1, z - d / 2 - .15, h - 2),
+                    vertex(side, x + w / 2.0 - 1, z - d / 2 - .15, 2),
+                    vertex(side, x - w / 2.0 + 1, z - d / 2 - .15, 2)}, tile, false, false, aspect, true);
+            }
             artwork(new Vertex[]{vertex(side, x - w / 2.0 + 1, z + d / 2 + .2, h - 2),
                 vertex(side, x + w / 2.0 - 1, z + d / 2 + .2, h - 2),
                 vertex(side, x + w / 2.0 - 1, z + d / 2 + .2, 2),
-                vertex(side, x - w / 2.0 + 1, z + d / 2 + .2, 2)}, tile, false, false, (float) ((h - 4) / (w - 2)));
+                vertex(side, x - w / 2.0 + 1, z + d / 2 + .2, 2)}, tile, false, false, aspect, glass);
         }
     }
 
@@ -232,15 +267,26 @@ final class ImmersiveTable {
         faces.add(new Face(rectangle(side, x - w / 2 - 1, z - d / 2 - 1, x + w / 2 + 1, z + d / 2 + 1, .1),
             null, 0, 0, 1, 1, 0x33000000, true));
     }
-    private void artwork(Vertex[] vertices, int tile, boolean back, boolean dim, float aspect) {
-        if (back || tile < 0) {
+    void face(int tile, int side, double x, double z, double w) {
+        double d = w * ratio;
+        artwork(rectangle(side, x - w / 2 + 1, z - d / 2 + 1, x + w / 2 - 1, z + d / 2 - 1, .25),
+            tile, false, false, (float) ((d - 2) / (w - 2)), false);
+    }
+
+    void face(Vertex[] vertices, int tile, float aspect, boolean glass) {
+        artwork(vertices, tile, false, false, aspect, glass);
+    }
+
+    private void artwork(Vertex[] vertices, int tile, boolean back, boolean dim, float aspect, boolean glass) {
+        if ((back && !glass) || tile < 0) {
             faces.add(new Face(vertices, backTexture, 0, 0, 1, 1, backColor, false));
             faces.add(new Face(vertices, ClientPresets.back(BACK), 0, 0, 1, 1, 0xffffffff, false));
             return;
         }
         var crop = TileFaces.crop(aspect);
+        int color = dim ? 0xffa5afa9 : glass ? 0xd8ffffff : 0xffffffff;
         faces.add(new Face(vertices, faceset.texture(tile), crop.u(), crop.v(), 1 - crop.u(), 1 - crop.v(),
-            dim ? 0xffa5afa9 : 0xffffffff, false));
+            color, false));
     }
     private static Vertex[] rectangle(int side, double x0, double z0, double x1, double z1, double h) {
         return new Vertex[]{vertex(side, x0, z0, h), vertex(side, x1, z0, h), vertex(side, x1, z1, h), vertex(side, x0, z1, h)};
