@@ -40,6 +40,9 @@ dependencies {
 
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
 tasks.withType(JavaExec).configureEach { systemProperty 'foundation.loadsall', 'true' }
+tasks.withType(net.minecraftforge.renamer.gradle.RenameJar).configureEach {
+    javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
+}
 
 test {
     useJUnitPlatform()
