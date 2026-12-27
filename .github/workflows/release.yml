@@ -1,0 +1,206 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "*.*.*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Validate release inputs
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+
+      - name: Validate release version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          tag="${GITHUB_REF_NAME}"
+          snapshot_version="$(sed -n 's/^mod_version=//p' gradle.properties | tr -d '\r')"
+
+          if [[ ! "${tag}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Release tag must be a semantic version such as 0.1.0, got: ${tag}" >&2
+            exit 1
+          fi
+
+          if [[ ! "${snapshot_version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+-SNAPSHOT$ ]]; then
+            echo "Development mod_version must end in -SNAPSHOT, got: ${snapshot_version:-<missing>}" >&2
+            exit 1
+          fi
+
+          version="${snapshot_version%-SNAPSHOT}"
+          if [[ "${tag}" != "${version}" ]]; then
+            echo "Release tag ${tag} does not match snapshot target ${snapshot_version}" >&2
+            exit 1
+          fi
+
+          echo "version=${tag}" >> "${GITHUB_OUTPUT}"
+
+      - name: Prepare release notes from changelog
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${{ steps.version.outputs.version }}"
+
+          tr -d '\r' < CHANGELOG.md | awk -v heading="## [${version}]" '
+            index($0, heading) == 1 { found = 1; section = 1; next }
+            section && (/^## \[/ || /^\[[^]]+\]: /) { exit }
+            section { print }
+            END { if (!found) exit 42 }
+          ' > release-notes.md
+
+          if [[ ! -s release-notes.md ]]; then
+            echo "CHANGELOG.md has no release notes for ${version}" >&2
+            exit 1
+          fi
+
+          python3 .github/scripts/prepare_platform_release_notes.py "${version}"
+
+      - name: Upload release notes
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-notes
+          path: |
+            release-notes.md
+            platform-release-notes.md
+          if-no-files-found: error
+          overwrite: true
+
+  build:
+    name: Build Minecraft 1.12.2 (Cleanroom)
+    needs: validate
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.validate.outputs.version }}
+    steps:
+      - name: Checkout release revision
+        uses: actions/checkout@v7
+
+      - name: Setup Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+
+      - name: Build and verify release artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash gradlew clean build --no-daemon -Pmod_version="${VERSION}"
+          jar="build/libs/mchjong-legacy-${VERSION}.jar"
+          test -f "${jar}"
+          python3 - "${jar}" "${VERSION}" <<'PY'
+          import json, sys, zipfile
+          jar_path, version = sys.argv[1], sys.argv[2]
+          with zipfile.ZipFile(jar_path) as z:
+              names = set(z.namelist())
+              info = json.loads(z.read("mcmod.info").decode("utf-8"))[0]
+              assert info["version"] == version, f"Unexpected mcmod.info version: {info['version']}"
+              vprop = z.read("version.properties").decode("utf-8").strip()
+              assert vprop == f"mchjong.version={version}", f"Unexpected version.properties: {vprop}"
+              assert "LICENSE" in names and "NOTICE.md" in names, "Missing LICENSE or NOTICE.md"
+          PY
+
+      - name: Upload verified artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-build
+          path: build/libs/mchjong-legacy-${{ needs.validate.outputs.version }}.jar
+          if-no-files-found: error
+          overwrite: true
+
+  publish:
+    name: Publish GitHub Release
+    needs: [validate, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@v7
+
+      - name: Download release notes
+        uses: actions/download-artifact@v8
+        with:
+          name: release-notes
+
+      - name: Download release artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: release-build
+          path: build/libs
+
+      - name: Verify release artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f "build/libs/mchjong-legacy-${{ needs.validate.outputs.version }}.jar"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${{ needs.validate.outputs.version }}"
+
+          gh release create "${GITHUB_REF_NAME}" \
+            "build/libs/mchjong-legacy-${version}.jar#1.12.2 Cleanroom" \
+            --verify-tag \
+            --notes-file release-notes.md \
+            --title "MChjong Legacy ${GITHUB_REF_NAME}"
+
+  publish-platforms:
+    name: Publish to Modrinth and CurseForge
+    needs: [validate, publish]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download release notes
+        uses: actions/download-artifact@v8
+        with:
+          name: release-notes
+
+      - name: Download release artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: release-build
+          path: build/libs
+
+      - name: Publish to Modrinth and CurseForge
+        uses: Kira-NT/mc-publish@v3
+        with:
+          modrinth-id: LHTKbqnz
+          modrinth-token: ${{ secrets.MODRINTH_TOKEN }}
+          curseforge-id: 1908161
+          curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
+          files: build/libs/mchjong-legacy-${{ needs.validate.outputs.version }}.jar
+          name: MChjong Legacy ${{ needs.validate.outputs.version }} for 1.12.2 Cleanroom
+          version: ${{ needs.validate.outputs.version }}
+          version-type: release
+          changelog-file: platform-release-notes.md
+          environment: client | server
+          modrinth-loaders: forge
+          curseforge-loaders: forge
+          modrinth-game-versions: 1.12.2
+          curseforge-game-versions: 1.12.2

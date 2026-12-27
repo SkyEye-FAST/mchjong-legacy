@@ -1,4 +1,10 @@
-# MChjong Legacy
+<h1 align="center">MChjong Legacy</h1>
+
+<p align="center">
+  <a href="https://github.com/SkyEye-FAST/mchjong-legacy/releases"><img src="https://cdn.jsdelivr.net/npm/@intergrav/devins-badges@2/assets/cozy/available/github_vector.svg" alt="Available on GitHub" height="40"></a>
+  <a href="https://modrinth.com/mod/mchjong-legacy"><img src="https://cdn.jsdelivr.net/npm/@intergrav/devins-badges@2/assets/cozy/available/modrinth_vector.svg" alt="Available on Modrinth" height="40"></a>
+  <a href="https://www.curseforge.com/minecraft/mc-mods/mchjong-legacy"><img src="https://cdn.jsdelivr.net/npm/@intergrav/devins-badges@2/assets/cozy/available/curseforge_vector.svg" alt="Available on CurseForge" height="40"></a>
+</p>
 
 MChjong Legacy brings mahjong tables to **Minecraft 1.12.2** on [Cleanroom](https://github.com/CleanroomMC/Cleanroom) with **Java 25**.
 
@@ -45,13 +51,17 @@ Legacy uses the shared [preset ZIP][presets] and [scoring award][awards] formats
 
 Create machine recipes and Ponder tutorials are available in supported [modern MChjong builds][upstream].
 
-## Build and prepare a release candidate
+## Build and release
+
+[![Release](https://github.com/SkyEye-FAST/mchjong-legacy/actions/workflows/release.yml/badge.svg)](https://github.com/SkyEye-FAST/mchjong-legacy/actions/workflows/release.yml)
 
 Use JDK 25 and run `./gradlew build` (Windows: `gradlew.bat build`). Run `./gradlew runClient` for a development client; add `-PwithHei` to include Had Enough Items.
 
 The `rules` project compiles the embedded engine from the pinned MChjong source ZIP. `unpackEngine` also extracts the shared table scene and layout code, which Legacy adapts to Minecraft 1.12.2. To update the pin, set `engine_revision` to a public upstream commit and `engine_sha256` to the SHA-256 of its source ZIP. Check the engine dependency versions and the shared documentation links against that revision.
 
-From a clean checkout, run `./gradlew clean build '-Pmod_version=0.1.0'` (Windows: `.\gradlew.bat clean build '-Pmod_version=0.1.0'`). This leaves the development version unchanged. Verify that `build/libs/mchjong-legacy-0.1.0.jar` loads on both a Cleanroom client and server. Distribute that reobfuscated JAR. The `-mcp` JAR is for development.
+To build a release candidate locally from a clean checkout, run `./gradlew clean build '-Pmod_version=0.1.0'` (Windows: `.\gradlew.bat clean build '-Pmod_version=0.1.0'`). This leaves the development version unchanged. Verify that `build/libs/mchjong-legacy-0.1.0.jar` loads on both a Cleanroom client and server. Distribute that reobfuscated JAR; the `-mcp` JAR is for development.
+
+Pushing a semantic version tag `x.y.z` (matching `mod_version=x.y.z-SNAPSHOT` in `gradle.properties` and a `## [x.y.z]` section in `CHANGELOG.md`) runs the [release workflow](.github/workflows/release.yml) to build, test and publish to GitHub Releases, Modrinth and CurseForge. Repository secrets `MODRINTH_TOKEN` and `CURSEFORGE_TOKEN` are required for platform uploads. After publication, advance `mod_version` to the next `-SNAPSHOT`.
 
 Code is licensed under [Apache License 2.0](LICENSE). See [NOTICE.md](NOTICE.md) for artwork and rule references.
 
