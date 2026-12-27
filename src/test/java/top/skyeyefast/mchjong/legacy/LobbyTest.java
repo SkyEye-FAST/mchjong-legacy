@@ -237,6 +237,41 @@ final class LobbyTest {
         }
     }
 
+    @Test void washizuSeriesRulesReplayAndRecordExclusion(@TempDir Path root) throws IOException {
+        var s = room(MahjongVariant.RIICHI, false);
+        var rules = MatchRules.of(MahjongVariant.RIICHI, RiichiPreset.WASHIZU.config()
+            .with(RiichiRuleOption.WASHIZU_HANCHAN, 2)
+            .with(RiichiRuleOption.WASHIZU_CHALLENGER_STAKE, 30_000)
+            .with(RiichiRuleOption.WASHIZU_DEFENDER_STAKE, 200_000));
+        require(rules.apply(s, HOST, s.decision()), "apply washizu rules");
+        var restored = TableSessionCodec.restore(TableSessionCodec.save(s));
+        require(MatchRules.current(restored).equals(rules), "washizu rules persist");
+        require(s.diceCount() == 0, "washizu uses zero dice");
+        require(s.requiresGlassSet(), "washizu requires glass set");
+        require(((RiichiRules) rules.restore()).holeWall(), "washizu uses hole wall");
+
+        var events = new java.util.ArrayList<AdvancementFacts.Event>();
+        AdvancementFacts.observe(s, events::add, failure -> { throw failure; });
+        act(s, "fill_bots");
+        act(s, "begin_seating");
+        s.synchronizeSeats(Map.of(HOST, s.seatOf(HOST)));
+        act(s, "ready");
+        for (int i = 0; i < 24_000 && s.pendingReplays().isEmpty(); i++) s.tick();
+        require(!s.pendingReplays().isEmpty(), "washizu produces replay");
+        var match = s.pendingReplays().getFirst();
+        var replay = match.payload(RiichiReplay.class);
+        require(replay.hands().getFirst().washizu() != null, "washizu replay hand stores washizu state");
+        var settlement = ReplaySettlement.of(match, 0);
+        require(settlement.washizu() != null, "replay settlement exposes washizu state");
+        require(events.isEmpty(), "washizu does not emit advancements");
+
+        var replays = new ReplayStore(root.resolve("replays"));
+        replays.save(match);
+        var profiles = new PlayerProfiles(root.resolve("statistics"));
+        profiles.record(match);
+        require(profiles.load(HOST, "Host", replays).totalMatches() == 0, "washizu excluded from player profiles");
+    }
+
     private static TableSession room(MahjongVariant variant, boolean manual) {
         var s = VariantDefinitions.createDefaultSession(UUID.randomUUID(), 42);
         s.configureWorld(WorldPolicy.DEFAULT);

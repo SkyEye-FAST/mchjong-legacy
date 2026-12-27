@@ -79,6 +79,29 @@ final class PublicBoardTest {
         assertThrows(IllegalArgumentException.class, () -> new PublicBoard.Pose(0, (short) 0, (short) 0, (short) 0, (short) 0, 1));
     }
 
+    @Test void washizuCenterAndGlassFlagsRoundTripAndRejectInvalidBits() {
+        var glassPose = PublicBoard.Pose.of(new ChineseTableScene.Piece(Tile.id(4, 0, false), 0,
+            ChineseTableScene.Area.HAND, 0, Vec3d.ZERO, 0, true, true, TileDimensions.SMALL), true);
+        assertTrue(glassPose.glass());
+        assertEquals(Tile.id(4, 0, false), glassPose.tile());
+        var hole = new PublicBoard(MahjongVariant.RIICHI, 0, 0, 0, 0, 0, 0, 30, PublicBoard.Center.HOLE,
+            List.of(25000L, 25000L, 25000L, 25000L), List.of(glassPose));
+        roundTrip(hole);
+        var bag = new PublicBoard(MahjongVariant.RIICHI, 0, 0, 0, 0, 0, 0, 30, PublicBoard.Center.BAG,
+            List.of(25000L, 25000L, 25000L, 25000L), List.of(glassPose));
+        roundTrip(bag);
+        var data = Unpooled.buffer();
+        try {
+            hole.write(data);
+            data.setByte(data.writerIndex() - 1, 0x08);
+            assertThrows(IllegalArgumentException.class, () -> PublicBoard.read(data.duplicate()));
+            data.setByte(data.writerIndex() - 1, 0x03);
+            assertThrows(IllegalArgumentException.class, () -> PublicBoard.read(data.duplicate()));
+        } finally {
+            data.release();
+        }
+    }
+
     @Test void handheldImportIsScopedToTheSeatedRequester() {
         for (var variant : MahjongVariant.values()) {
             var room = start(variant, false, true);
