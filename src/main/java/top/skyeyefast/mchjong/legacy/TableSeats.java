@@ -114,7 +114,7 @@ public final class TableSeats {
         int assigned = room == null ? -1 : room.seatOf(player.getUniqueID());
         if (seat >= 0 && (assigned >= 0 && assigned != seat || assigned < 0 && room != null && room.occupied(seat)))
             return fail(player, "occupied");
-        if (table.canEquip(player) && !table.hasSupplies(2)) {
+        if (table.canEquip(player) && !table.hasSupplies(table.requiredDice())) {
             player.openGui(MchjongLegacy.INSTANCE, TableNetwork.EQUIPMENT, world, pos.getX(), pos.getY(), pos.getZ());
             return false;
         }

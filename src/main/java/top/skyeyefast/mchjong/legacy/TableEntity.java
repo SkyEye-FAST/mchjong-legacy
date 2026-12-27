@@ -73,6 +73,10 @@ public final class TableEntity extends TileEntity implements ITickable {
         return problem == null && candidate.manual() == !automatic && candidate.equipped();
     }
 
+    public int requiredDice() {
+        return session != null ? session.diceCount() : equipment.hasTileBag() ? 0 : 2;
+    }
+
     public boolean hasSupplies(int dice) {
         return getBlockType() == MchjongLegacy.AUTOMATIC || equipment.supplied(dice);
     }
@@ -249,7 +253,7 @@ public final class TableEntity extends TileEntity implements ITickable {
                 player.sendStatusMessage(new TextComponentTranslation("message.mchjong.table_unavailable"), true);
                 return false;
             }
-            if (getBlockType() == MchjongLegacy.MANUAL && !hasSupplies(2)) return false;
+            if (getBlockType() == MchjongLegacy.MANUAL && !hasSupplies(requiredDice())) return false;
             session = VariantDefinitions.createDefaultSession(UUID.randomUUID(), RANDOM.nextLong());
             if (queuedDebugRig != null) {
                 session.queueDebugRig(queuedDebugRig);

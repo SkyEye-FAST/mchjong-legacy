@@ -49,7 +49,7 @@ public final class TableBlock extends Block {
             return true;
         }
         if (player.isSpectator()) return true;
-        if (table.canEquip() && (player.isSneaking() || !table.hasSupplies(2))) {
+        if (table.canEquip() && (player.isSneaking() || !table.hasSupplies(table.requiredDice()))) {
             if (!table.canEquip(player)) {
                 player.sendStatusMessage(new net.minecraft.util.text.TextComponentTranslation(
                     "message.mchjong.equipment_members_only"), true);

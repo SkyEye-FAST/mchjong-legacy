@@ -2,6 +2,7 @@ package top.skyeyefast.mchjong.legacy;
 
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.function.Predicate;
 import javax.annotation.Nonnull;
 import net.minecraft.init.Items;
 import net.minecraft.item.EnumDyeColor;
@@ -105,11 +106,18 @@ final class BoxInventory extends ItemStackHandler {
 
     /** Select one uniform subset. Spare tiles in the same box never supply a missing face in another finish. */
     Design select(List<Integer> required) {
+        return select(required, material -> true);
+    }
+
+    /** Select one uniform subset matching the given material predicate. */
+    Design select(List<Integer> required, Predicate<Equipment.Material> materials) {
         var stock = new LinkedHashMap<Design, int[]>();
         for (int i = 0; i < TILES; i++) {
             var stack = getStackInSlot(i);
             if (stack.isEmpty() || Equipment.face(stack) < 0) continue;
-            var style = new Design(Equipment.material(stack), Equipment.color(stack), Equipment.preset(stack));
+            var material = Equipment.material(stack);
+            if (!materials.test(material)) continue;
+            var style = new Design(material, Equipment.color(stack), Equipment.preset(stack));
             int key = Equipment.face(stack) * 2 + (Equipment.red(stack) ? 1 : 0);
             stock.computeIfAbsent(style, _ -> new int[84])[key] += stack.getCount();
         }

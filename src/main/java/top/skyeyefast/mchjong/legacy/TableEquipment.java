@@ -14,15 +14,15 @@ import top.skyeyefast.mchjong.engine.RiichiSession;
 import top.skyeyefast.mchjong.engine.TableSession;
 import top.skyeyefast.mchjong.engine.Tile;
 
-/** Slots 0–3 retain their original positions in old saves. Cloth and optional scorer are appended. */
+/** Slots 0–3 retain their original positions in old saves. Cloth, scorer, extra cases, magazine, and tile bag are appended. */
 final class TableEquipment extends ItemStackHandler {
-    static final int CLOTH = 4, SCORER = 5, SECOND = 6, MAGAZINE = 7, THIRD = 8, FOURTH = 9, SIZE = 10;
+    static final int CLOTH = 4, SCORER = 5, SECOND = 6, MAGAZINE = 7, THIRD = 8, FOURTH = 9, BAG = 10, SIZE = 11;
     private static final int[] CASES = {0, SECOND, THIRD, FOURTH};
-    private int activeBox;
-    private BoxInventory.Design design;
+    private int activeBox, glassBox = -1;
+    private BoxInventory.Design design, glassDesign;
     private final TableEntity table;
     private Equipment.Material wood = Equipment.Material.OAK;
-    private boolean legacyCloth, manualPayments, alternateBoxes;
+    private boolean legacyCloth, manualPayments, alternateBoxes, requiresGlassSet;
     private TableAppearance appearance = TableAppearance.EMPTY;
 
     TableEquipment(TableEntity table) {
@@ -38,6 +38,7 @@ final class TableEquipment extends ItemStackHandler {
             case THIRD, FOURTH -> usable() == 4 && BoxInventory.valid(stack);
             case CLOTH -> stack.getItem() == Equipment.CLOTH;
             case SCORER -> table.getBlockType() == MchjongLegacy.MANUAL && stack.getItem() == Equipment.SCORER;
+            case BAG -> table.getBlockType() == MchjongLegacy.MANUAL && stack.getItem() == Equipment.TILE_BAG;
             default -> stack.getItem() == MchjongLegacy.DICE;
         };
     }
@@ -46,13 +47,17 @@ final class TableEquipment extends ItemStackHandler {
         if (table.getWorld() != null && table.getWorld().isRemote) return;
         if (slot == CLOTH && !getStackInSlot(CLOTH).isEmpty()) legacyCloth = false;
         design = null;
+        glassDesign = null;
         activeBox = 0;
+        glassBox = -1;
         table.equipmentChanged();
         refresh();
     }
 
     boolean manualPayments() { return manualPayments; }
     boolean alternateBoxes() { return alternateBoxes; }
+    boolean requiresGlassSet() { return requiresGlassSet; }
+    boolean hasTileBag() { return getStackInSlot(BAG).getItem() == Equipment.TILE_BAG; }
 
     void setManualPayments(boolean enabled) {
         if (manualPayments == enabled) return;
@@ -117,7 +122,34 @@ final class TableEquipment extends ItemStackHandler {
     }
 
     boolean rotate(TableSession session) {
-        return alternateBoxes && physical() && select(session.requiredTiles(), true, true);
+        return !requiresGlassSet && alternateBoxes && physical() && select(session.requiredTiles(), true, true);
+    }
+
+    private boolean selectGlassSet(List<Integer> required) {
+        int slots = usable();
+        int opaqueSlot = -1, glassSlot = -1;
+        BoxInventory.Design opaque = null, glass = null;
+        for (int i = 0; i < slots; i++) {
+            var contents = inventory(i);
+            if (contents == null) continue;
+            if (opaque == null) {
+                var candidate = contents.select(required, m -> m != Equipment.Material.GLASS);
+                if (candidate != null) { opaqueSlot = i; opaque = candidate; }
+            }
+            if (glass == null) {
+                var candidate = contents.select(required, m -> m == Equipment.Material.GLASS);
+                if (candidate != null) { glassSlot = i; glass = candidate; }
+            }
+        }
+        if (opaque == null || glass == null) return false;
+        if (opaqueSlot != activeBox || !opaque.equals(design) || glassSlot != glassBox || !glass.equals(glassDesign)) {
+            activeBox = opaqueSlot;
+            design = opaque;
+            glassBox = glassSlot;
+            glassDesign = glass;
+            refresh();
+        }
+        return true;
     }
 
     /** Match only a supported stock option in the lobby. Never alter a saved game during restoration. */
@@ -141,13 +173,21 @@ final class TableEquipment extends ItemStackHandler {
     }
 
     PreparationProblem prepare(TableSession session, boolean automatic) {
+        requiresGlassSet = session.requiresGlassSet();
         session.configureDeal(false);
-        if (!automatic && !supplied(session.diceCount())) return PreparationProblem.DICE;
+        if (!automatic && requiresGlassSet && !hasTileBag()) return PreparationProblem.TILE_BAG;
+        if (!automatic && session.diceCount() > 0 && !supplied(session.diceCount())) return PreparationProblem.DICE;
         // A pre-port table/box had no physical components. Keep that world playable until a real set is installed.
-        if (!physical()) return automatic && manualPayments ? PreparationProblem.CASE : null;
+        if (!physical()) return automatic && manualPayments ? PreparationProblem.CASE : requiresGlassSet ? PreparationProblem.GLASS_TILES : null;
         if (appearance.cloth() < 0) return PreparationProblem.CLOTH;
-        if (!selectSet(session)) return PreparationProblem.UNIFORM_SET;
-        session.configureDeal(automatic && alternateBoxes && select(session.requiredTiles(), true, false));
+        if (requiresGlassSet) {
+            if (!selectGlassSet(session.requiredTiles())) return PreparationProblem.GLASS_TILES;
+        } else {
+            glassBox = -1;
+            glassDesign = null;
+            if (!selectSet(session)) return PreparationProblem.UNIFORM_SET;
+        }
+        session.configureDeal(automatic && !requiresGlassSet && alternateBoxes && select(session.requiredTiles(), true, false));
         if (automatic && !manualPayments && !(session instanceof FreePlaySession)) return null;
         var kit = session.paymentMedium().startingKit(session.startingPaymentBalance(),
             !(session instanceof FreePlaySession) && session.requiresPaymentReserve());
@@ -185,8 +225,9 @@ final class TableEquipment extends ItemStackHandler {
             selected = new BoxInventory.Design(Equipment.material(tile), Equipment.color(tile),
                 tile.isEmpty() ? "" : Equipment.preset(tile));
         }
+        int glassBack = glassDesign != null ? glassDesign.back() : -1;
         return new TableAppearance(wood, color, getStackInSlot(SCORER).getItem() == Equipment.SCORER,
-            selected.material(), selected.back(), selected.preset());
+            selected.material(), selected.back(), selected.preset(), glassBack);
     }
 
     TableAppearance appearance() { return appearance; }
@@ -207,6 +248,7 @@ final class TableEquipment extends ItemStackHandler {
         var tag = super.serializeNBT();
         tag.setString("Wood", wood.key);
         tag.setInteger("ActiveBox", activeBox);
+        if (glassBox >= 0) tag.setInteger("GlassBox", glassBox);
         tag.setBoolean("LegacyCloth", legacyCloth);
         tag.setBoolean("ManualPayments", manualPayments);
         tag.setBoolean("AlternateBoxes", alternateBoxes);
@@ -218,9 +260,11 @@ final class TableEquipment extends ItemStackHandler {
         copy.setInteger("Size", SIZE);
         super.deserializeNBT(copy);
         activeBox = Math.clamp(tag.getInteger("ActiveBox"), 0, usable() - 1);
+        glassBox = tag.hasKey("GlassBox", 99) ? Math.clamp(tag.getInteger("GlassBox"), -1, usable() - 1) : -1;
         manualPayments = tag.getBoolean("ManualPayments");
         alternateBoxes = tag.getBoolean("AlternateBoxes");
         design = null;
+        glassDesign = null;
         wood = Equipment.Material.find(tag.getString("Wood"), Equipment.Material.OAK);
         if (!wood.wood()) wood = Equipment.Material.OAK;
         // Old tables rendered a fixed cyan cloth; don't create a free item or silently change the existing world.

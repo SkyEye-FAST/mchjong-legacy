@@ -20,12 +20,13 @@ final class EquipmentContainer extends Container {
         this.table = table;
         owner = player;
         automatic = table.getBlockType() == MchjongLegacy.AUTOMATIC;
-        int[] indices = automatic ? new int[]{0, 6, 8, 9, 7, 4} : new int[]{0, 6, 1, 2, 3, 4, 5};
-        int[] x = automatic ? new int[]{12, 32, 52, 72, 120, 30} : new int[]{20, 40, 90, 110, 130, 30, 110};
+        int[] indices = automatic ? new int[]{0, 6, 8, 9, 7, 4} : new int[]{0, 6, 1, 2, 3, 10, 4, 5};
+        int[] x = automatic ? new int[]{12, 32, 52, 72, 120, 30} : new int[]{14, 34, 72, 92, 112, 142, 30, 110};
         slots = indices.length;
         for (int i = 0; i < slots; i++) {
             int index = indices[i];
-            addSlotToContainer(new SlotItemHandler(table.equipment, index, x[i], i < 5 ? 20 : 52) {
+            int y = automatic ? (i < 5 ? 20 : 52) : (i < 6 ? 20 : 52);
+            addSlotToContainer(new SlotItemHandler(table.equipment, index, x[i], y) {
                 // Forge's simulated validity/limit checks temporarily clear the slot, which would
                 // invalidate a lobby and broadcast a spurious equipment change on every probe.
                 @Override public boolean isItemValid(@Nonnull ItemStack stack) {
@@ -54,7 +55,8 @@ final class EquipmentContainer extends Container {
     boolean enabled(int control) { return (options & 1 << control) != 0; }
 
     private int options() {
-        return (table.equipment.manualPayments() ? 1 : 0) | (table.equipment.alternateBoxes() ? 2 : 0);
+        return (table.equipment.manualPayments() ? 1 : 0) | (table.equipment.alternateBoxes() ? 2 : 0)
+            | (table.equipment.requiresGlassSet() ? 4 : 0);
     }
 
     @Override public void addListener(IContainerListener listener) {
@@ -65,7 +67,7 @@ final class EquipmentContainer extends Container {
     @Override public void detectAndSendChanges() {
         if (owner.openContainer == this && !canInteractWith(owner)) return;
         super.detectAndSendChanges();
-        if (!automatic || owner.world.isRemote || options == options()) return;
+        if (owner.world.isRemote || options == options()) return;
         options = options();
         for (var listener : listeners) listener.sendWindowProperty(this, 0, options);
     }
@@ -77,7 +79,8 @@ final class EquipmentContainer extends Container {
     @Override public boolean enchantItem(EntityPlayer player, int control) {
         if (!automatic || player.world.isRemote || !canInteractWith(player)) return false;
         if (control == 0) table.equipment.setManualPayments(!table.equipment.manualPayments());
-        else if (control == 1) table.equipment.setAlternateBoxes(!table.equipment.alternateBoxes());
+        else if (control == 1 && !table.equipment.requiresGlassSet())
+            table.equipment.setAlternateBoxes(!table.equipment.alternateBoxes());
         else return false;
         detectAndSendChanges();
         return true;

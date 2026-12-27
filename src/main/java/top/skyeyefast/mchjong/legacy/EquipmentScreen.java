@@ -24,6 +24,7 @@ final class EquipmentScreen extends GuiContainer {
     @Override protected void mouseClicked(int x, int y, int button) throws IOException {
         int control = control(x, y);
         if (button == 0 && control != -1) {
+            if (control == 1 && menu.enabled(2)) return;
             mc.playerController.sendEnchantPacket(menu.windowId, control);
             return;
         }
@@ -46,18 +47,23 @@ final class EquipmentScreen extends GuiContainer {
             MahjongUi.groove(left - 1, top - 1, 18, 18, false, false);
         }
         if (menu.automatic) for (int i = 0; i < OPTIONS.length; i++) {
-            boolean on = menu.enabled(i);
+            boolean locked = i == 1 && menu.enabled(2);
+            boolean on = !locked && menu.enabled(i);
             String caption = I18n.format(OPTIONS[i]) + ": " + I18n.format(on ? "options.on" : "options.off");
             MahjongUi.button(guiLeft + 62, guiTop + 43 + 24 * i, 108, 20, caption,
-                on ? MahjongUi.Style.SELECTED : MahjongUi.Style.TILE, control(x, y) == i);
+                locked ? MahjongUi.Style.DISABLED : on ? MahjongUi.Style.SELECTED : MahjongUi.Style.TILE,
+                !locked && control(x, y) == i);
         }
     }
 
     @Override protected void drawGuiContainerForegroundLayer(int x, int y) {
-        drawCenteredString(fontRenderer, I18n.format("item.mchjong.mahjong_box.name"), 39, 8, MahjongUi.GOLD);
         boolean automatic = menu.automatic;
+        drawCenteredString(fontRenderer, I18n.format("item.mchjong.mahjong_box.name"), automatic ? 39 : 33, 8, MahjongUi.GOLD);
         String accessory = automatic ? "item.mchjong.box_magazine.name" : "item.mchjong.dice.name";
-        drawCenteredString(fontRenderer, I18n.format(accessory), automatic ? 128 : 118, 8, MahjongUi.GOLD);
+        drawCenteredString(fontRenderer, I18n.format(accessory), automatic ? 128 : 100, 8, MahjongUi.GOLD);
+        if (!automatic) {
+            drawCenteredString(fontRenderer, I18n.format("item.mchjong.tile_bag.name"), 150, 8, MahjongUi.GOLD);
+        }
         drawCenteredString(fontRenderer, I18n.format("item.mchjong.table_cloth.name"), 39, 40, MahjongUi.GOLD);
         if (!automatic)
             drawCenteredString(fontRenderer, I18n.format("item.mchjong.electronic_scorer.name"), 118, 40, MahjongUi.GOLD);
