@@ -58,6 +58,8 @@ def handbook = tasks.register('generateHandbook') {
         table('maid', 'legacy.mchjong.invite', 'dice', [note('maid')])
         def monitor = parse(new File(english, 'entries/match_monitor.json'))
         table('match_monitor', monitor.name, 'match_monitor', monitor.pages)
+        def chart = parse(new File(english, 'entries/scoring_chart.json'))
+        table('scoring_chart', chart.name, 'scoring_chart', chart.pages)
 
         new File(english, 'entries').listFiles().sort { it.name }.each { file ->
             def entry = parse(file)
@@ -95,7 +97,7 @@ def handbook = tasks.register('generateHandbook') {
                     switch (page.type) {
                         case 'patchouli:empty': break // Alignment spacer for a modern two-page example.
                         case 'patchouli:crafting':
-                            pages << (page + [type: 'crafting'])
+                            pages << (page + [type: 'crafting'] + (page.text ? [text: translate(page.text)] : [:]))
                             break
                         case 'mchjong:example':
                             if (!examples.add(page.text)) break

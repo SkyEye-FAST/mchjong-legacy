@@ -84,17 +84,11 @@ def unpack = tasks.register('unpackEngine', Sync) {
         include '*/common/src/main/resources/assets/mchjong/models/item/mahjong_calculator.json'
         for (supply in ['mahjong_tile', 'table_cloth', 'point_stick', 'scoring_card', 'mahjong_dye',
                        'creative_mahjong_dye', 'red_dora_dye', 'undo_dye', 'shuffling_mechanism',
-                       'tile_elevator', 'electronic_scorer', 'box_magazine']) {
+                       'tile_elevator', 'electronic_scorer', 'box_magazine', 'tile_bag', 'scoring_chart']) {
             include "*/common/src/main/resources/assets/mchjong/models/item/${supply}.json"
             include "*/common/src/main/resources/assets/mchjong/textures/item/${supply}.png"
         }
         eachFile { path = relativePath.segments.drop(4).join('/') }
-        includeEmptyDirs = false
-    }
-    // The pinned 0.14.1 archive stores these engine credits at the repository root.
-    from({ zipTree(archive.singleFile) }) {
-        include '*/NOTICE.md'
-        eachFile { path = 'resources/META-INF/licenses/mchjong-rule-references.md' }
         includeEmptyDirs = false
     }
     from({ zipTree(archive.singleFile) }) {
