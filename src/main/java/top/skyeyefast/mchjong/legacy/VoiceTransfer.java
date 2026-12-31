@@ -25,10 +25,16 @@ final class VoiceTransfer {
         return received.size() == notice.size;
     }
 
-    PresetArchives.Collection finish() throws IOException {
+    record Finished(byte[] raw, PresetArchives.Collection files) {}
+
+    Finished finishWithBytes() throws IOException {
         if (received.size() != notice.size) throw new IOException("Incomplete preset download");
         byte[] bytes = received.toByteArray();
         if (!PresetArchives.sha256(bytes).equals(notice.hash)) throw new IOException("Mismatched preset archive digest");
-        return PresetFiles.read(bytes, notice.kind);
+        return new Finished(bytes, PresetFiles.read(bytes, notice.kind));
+    }
+
+    PresetArchives.Collection finish() throws IOException {
+        return finishWithBytes().files();
     }
 }

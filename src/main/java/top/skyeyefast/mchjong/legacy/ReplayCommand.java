@@ -119,13 +119,21 @@ final class ReplayCommand extends CommandBase {
         return sender instanceof EntityPlayerMP || sender.canUseCommand(2, getName());
     }
 
+    static List<String> profileTargetNames(String[] online, java.util.stream.Stream<String> recorded) {
+        var names = new java.util.LinkedHashSet<String>();
+        if (online != null) for (String name : online) if (name != null && !name.isEmpty()) names.add(name);
+        if (recorded != null) recorded.filter(n -> n != null && !n.isEmpty()).forEach(names::add);
+        return List.copyOf(names);
+    }
+
     @Override public List<String> getTabCompletions(MinecraftServer server, ICommandSender sender,
                                                      String[] args, @Nullable BlockPos pos) {
         var results = new ArrayList<String>();
         if (args.length == 1) results.addAll(getListOfStringsMatchingLastWord(args,
             "replays", "profile", "leaderboard", "invite", "accept", "decline"));
         if (args.length == 2 && args[0].equals("profile"))
-            results.addAll(getListOfStringsMatchingLastWord(args, server.getOnlinePlayerNames()));
+            results.addAll(getListOfStringsMatchingLastWord(args,
+                profileTargetNames(server.getOnlinePlayerNames(), statistics.names())));
         if (args.length == 2 && args[0].equals("leaderboard")) {
             var variants = MahjongVariant.values().stream().filter(VariantDefinitions::keepsRecords)
                 .map(MahjongVariant::key).toList();
@@ -180,7 +188,7 @@ final class ReplayCommand extends CommandBase {
                 : replayQuery(args, 2, page, sender);
         } else throw new WrongUsageException(getUsage(sender));
 
-        if (!replaysEnabled()) throw new CommandException("message.mchjong.replay_unavailable");
+        if (!replaysEnabled()) throw new CommandException("message.mchjong.replays_disabled");
         var origin = player.openContainer;
         if (seatedInMatch(player) || origin instanceof TableContainer table && !table.inLobby())
             throw new CommandException("message.mchjong.replays_in_match");
@@ -229,7 +237,7 @@ final class ReplayCommand extends CommandBase {
 
     private void requestProfile(MinecraftServer server, EntityPlayerMP viewer, String target) throws CommandException {
         UUID requester = viewer.getUniqueID();
-        if (viewer.openContainer != viewer.inventoryContainer)
+        if (seatedInMatch(viewer))
             throw new CommandException("message.mchjong.replays_in_match");
         EntityPlayerMP online = target == null ? viewer : server.getPlayerList().getPlayerByUsername(target);
         String name = online == null ? target : online.getName();
@@ -270,7 +278,7 @@ final class ReplayCommand extends CommandBase {
     private void requestLeaderboard(EntityPlayerMP viewer, MahjongVariant variant, int players)
             throws CommandException {
         UUID requester = viewer.getUniqueID();
-        if (viewer.openContainer != viewer.inventoryContainer)
+        if (seatedInMatch(viewer))
             throw new CommandException("message.mchjong.replays_in_match");
         if (!statistics.ready()) throw new CommandException("message.mchjong.statistics_loading");
         try {
@@ -285,7 +293,7 @@ final class ReplayCommand extends CommandBase {
         UUID requester = viewer.getUniqueID();
         server.addScheduledTask(() -> {
             pending.remove(requester);
-            if (server.getPlayerList().getPlayerByUUID(requester) == viewer && viewer.openContainer == viewer.inventoryContainer)
+            if (server.getPlayerList().getPlayerByUUID(requester) == viewer && !seatedInMatch(viewer))
                 reply.run();
         });
     }

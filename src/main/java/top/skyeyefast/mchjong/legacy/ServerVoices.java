@@ -238,6 +238,11 @@ public final class ServerVoices {
                 if (!discover.add(id)) return;
                 for (var other : families.values()) if (other != family && other.bundle.length > 0)
                     PresetNetwork.send(player, other.notice);
+            } else if ("=".equals(request.preset) && (family.notice.kind == Kind.VOICE || discover.contains(id))) {
+                if (family.bundle.length > 0 && family.subscribers.add(id)) {
+                    family.choices.forEach((name, preset) -> PresetNetwork.send(player,
+                        new PresetNetwork.Notice(family.notice.generation, name, preset)));
+                }
             } else if (family.notice.kind == Kind.VOICE || discover.contains(id)) {
                 if (request.preset == null && family.bundle.length > 0 && family.subscribers.add(id))
                     queue.add(new Transfer(id, family, 0));

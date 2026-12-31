@@ -27,6 +27,7 @@ final class RoomLobby extends LobbyUi {
     private RulesEditor editor;
     private LobbyProfile profile;
     private String ruleName;
+    private long rosterOpened = net.minecraft.client.Minecraft.getSystemTime();
 
     RoomLobby(TableScreen screen) { super(screen); }
 
@@ -41,6 +42,8 @@ final class RoomLobby extends LobbyUi {
         ruleName = RulesEditor.summary(next.lobby().rules());
         if (view == null || !next.incarnation().equals(view.incarnation()) || next.roomDecision() != view.roomDecision()) {
             dismiss();
+            if (view == null || !next.incarnation().equals(view.incarnation()))
+                rosterOpened = net.minecraft.client.Minecraft.getSystemTime();
             if (view == null || !view.variant().equals(next.variant())) {
                 first = -1;
                 page = 0;
@@ -153,7 +156,10 @@ final class RoomLobby extends LobbyUi {
         groove(16, links, sidebar, 90, false, false);
         for (int i = 1; i < 4; i++) drawRect(21, links + 22 * i, 11 + sidebar, links + 22 * i + 1, 0x55000000);
         link(16, links + 1, sidebar, format(settings ? "room.mchjong.participants" : "lobby.mchjong.match_settings"),
-            () -> settings = !settings);
+            () -> {
+                settings = !settings;
+                if (!settings) rosterOpened = net.minecraft.client.Minecraft.getSystemTime();
+            });
         link(16, links + 23, sidebar, format("ui.mchjong.invite"), member() && (view.worldPolicy().invitationsEnabled() || view.invite())
             ? () -> { inviting = true; invitePage = 0; } : null);
         link(16, links + 45, sidebar, format("replay.mchjong.title"), member() && view.worldPolicy().replaysEnabled()
@@ -208,16 +214,24 @@ final class RoomLobby extends LobbyUi {
             && view.lobby().rules().restore() instanceof RiichiRules r && r.preset() == RiichiPreset.WASHIZU;
         int height = Math.clamp((footer - 6 - 47 - (count - 1) * 4) / count, 20, 42);
         int size = Math.clamp(height - 12, 8, 30);
+        var tablePos = screen.tablePos();
+        StatisticsUi.beginScissor(mc, left, 47, left + span, footer - 4);
         for (int i = 0; i < count; i++) {
             int y = 47 + i * (height + 4), mid = y + height / 2;
             var member = view.members().get(i);
+            float enter = StatisticsUi.progress(rosterOpened + i * 45L, 180L);
+            float offset = (1f - StatisticsUi.easeOut(enter)) * 24f;
+            GlStateManager.pushMatrix();
+            if (offset > 0.2f) GlStateManager.translate(offset, 0, 0);
             groove(left, y, span, height, i == view.viewer(), false);
+            boolean hasBotControl = hasBotDropdown(i);
             int right = seatControls(i, member, mid, Math.min(22, height - 6));
             String role = washizu ? format(TableHud.washizuRoleKey(i)) : "";
             if (!washizu && member.wind() >= 0) {
                 String wind = format("wind.mchjong." + WINDS[member.wind()] + ".short");
-                if (height >= 30) large(wind, left + 8, mid - 8, GOLD);
-                else text(wind, left + 8, mid - 4, 20, GOLD);
+                int windColor = member.wind() == 0 ? SEAL_TEXT : IVORY;
+                if (height >= 30) large(wind, left + 8, mid - 8, windColor);
+                else text(wind, left + 8, mid - 4, 20, windColor);
             }
             int face = washizu ? left + 8 : left + 36;
             if (!member.name().isEmpty()) portrait(member, face, mid - size / 2, size);
@@ -229,6 +243,7 @@ final class RoomLobby extends LobbyUi {
                 x += font.getStringWidth(role) + 10;
             }
             if (member.name().isEmpty()) {
+                GlStateManager.popMatrix();
                 if (!role.isEmpty() && over(left, y, right - left, height)) hint(name + "\n" + role);
                 continue;
             }
@@ -238,21 +253,53 @@ final class RoomLobby extends LobbyUi {
                     case AWAY -> "away.short";
                     case DISCONNECTED -> "disconnected.short";
                 });
+            String botLabel = member.bot() && !member.maid()
+                ? (member.externalBotId() != null ? view.botName(member) : format(member.difficulty()))
+                : null;
             if (height >= 30) {
                 if (i == view.host()) x = word("room.mchjong.host.short", x, mid + 3, right, GOLD);
                 text(status, x, mid + 3, right - x, member.presence() == PlayerPresence.DISCONNECTED ? NEGATIVE : MUTED);
                 x += font.getStringWidth(status) + 10;
+                if (botLabel != null && !hasBotControl) {
+                    text(botLabel, x, mid + 3, right - x, MUTED);
+                    x += font.getStringWidth(botLabel) + 10;
+                }
                 if (member.ready()) word("ui.mchjong.ready", x, mid + 3, right, POSITIVE);
             }
             var service = view.botService();
             String error = service != null && i < service.seatErrors().size() ? service.seatErrors().get(i) : null;
             if (error != null) text("!", right - 9, mid - 4, 8, NEGATIVE);
-            if (over(left, y, right - left, height) && (height < 30 || !host() || error != null || !role.isEmpty()))
-                hint(name + (role.isEmpty() ? "" : "\n" + role) + "   " + status + (member.bot() && member.externalBotId() == null
-                        ? "   " + format(member.difficulty()) : "")
-                    + (member.ready() ? "   " + format("ui.mchjong.ready") : "")
-                    + (error == null ? "" : "\n" + format("bot.mchjong.service." + error)));
+            GlStateManager.popMatrix();
+            if (over(left, y, right - left, height)) {
+                var sb = new StringBuilder(name);
+                if (!role.isEmpty()) sb.append('\n').append(role);
+                sb.append("   ").append(status);
+                if (botLabel != null) sb.append("   ").append(botLabel);
+                if (member.ready()) sb.append("   ").append(format("ui.mchjong.ready"));
+                if (member.wind() >= 0 && tablePos != null) {
+                    var seatPos = TableSeats.stool(tablePos, member.wind());
+                    sb.append('\n').append(!role.isEmpty()
+                        ? format("room.mchjong.role_position", role, seatPos.getX(), seatPos.getY(), seatPos.getZ())
+                        : format("room.mchjong.position", format("wind.mchjong." + WINDS[member.wind()]),
+                            seatPos.getX(), seatPos.getY(), seatPos.getZ()));
+                }
+                if (error != null) sb.append('\n').append(format("bot.mchjong.service." + error));
+                hint(sb.toString());
+            }
         }
+        StatisticsUi.endScissor();
+    }
+
+    private boolean hasBotDropdown(int seat) {
+        int count = 0;
+        for (var option : view.controls()) {
+            var args = option.arguments();
+            if (args.isEmpty() || args.getFirst() != seat) continue;
+            if (option.name().equals("set_bot") && args.size() == 2) count++;
+            if (option.name().equals("remove_bot")) count++;
+            if (count > 1) return true;
+        }
+        return false;
     }
 
     private int word(String key, int x, int y, int right, int color) {
@@ -416,7 +463,15 @@ final class RoomLobby extends LobbyUi {
             equipmentHelp = true;
             screen.clearTargets();
         });
-        if (problem != null && over(x, footer, w, 24)) hint(primary);
+        if (problem != null && over(x, footer, w, 24)) {
+            var problems = view.lobby().equipmentProblems();
+            var details = new StringBuilder();
+            for (var p : problems) {
+                if (details.length() > 0) details.append('\n');
+                details.append(format(p.translationKey()));
+            }
+            hint(details.toString());
+        }
     }
 
     private void equipmentHelp() {
@@ -453,7 +508,12 @@ final class RoomLobby extends LobbyUi {
         });
     }
 
-    private record Setting(String label, String value, Boolean checked, Icon icon, java.util.function.IntConsumer click) {}
+    private record Setting(String label, String value, Boolean checked, Icon icon,
+                           java.util.function.IntConsumer click, String description) {
+        Setting(String label, String value, Boolean checked, Icon icon, java.util.function.IntConsumer click) {
+            this(label, value, checked, icon, click, null);
+        }
+    }
 
     private void settings() {
         var options = new ArrayList<Setting>();
@@ -481,7 +541,14 @@ final class RoomLobby extends LobbyUi {
                 } : null));
             if (room.manual()) toggle(options, "manual_timeout", room.manualTimeout(), MANUAL_TIMEOUT);
         }
-        if (view.allowHints()) toggle(options, "convenience_hints", view.hints(), HINTS);
+        if (!free) {
+            String help = view.allowHints() ? format("settings.mchjong.convenience_hints_help")
+                : format("settings.mchjong.convenience_hints_help") + "\n"
+                    + format("settings.mchjong.allow_convenience_hints") + ": " + format("options.off");
+            options.add(new Setting(format("settings.mchjong.convenience_hints"), "", view.hints(), null,
+                host() && view.allowHints() ? _ -> screen.choose(HINTS, view.roomDecision(), view.hints() ? 0 : 1) : null,
+                help));
+        }
         int rows = (footer - 6 - 47) / 22;
         boolean paged = rows < options.size();
         if (paged) rows--;
@@ -495,7 +562,7 @@ final class RoomLobby extends LobbyUi {
             var option = options.get(page * rows + i);
             row(left, y, span, option.label(), option.value(), option.checked(), option.icon(),
                 option.click() == null ? null : () -> option.click().accept(y));
-            String desc = settingHelp(option.label());
+            String desc = option.description() != null ? option.description() : settingHelp(option.label());
             if (desc != null && over(left, y, span, 22)) hint(option.label() + "\n" + desc);
         }
         if (paged) {

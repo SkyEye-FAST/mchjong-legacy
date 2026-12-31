@@ -66,20 +66,17 @@ public final class PresetFiles {
         var faces = new HashMap<TileFacePreset, PresetArchives.Images>();
         var backs = new HashMap<ResourceLocation, PresetArchives.Back>();
         var sticks = new HashMap<ResourceLocation, PresetArchives.Stick>();
-        long compressed = 0, unpacked = 0;
         try (var paths = Files.list(directory)) {
-            var files = paths.filter(p -> p.getFileName().toString().endsWith(".zip")).limit(65).toList();
+            var files = paths.filter(p -> p.getFileName().toString().endsWith(".zip")).sorted().limit(65).toList();
             if (files.size() > 64) throw new IOException("Too many preset archives");
             for (var path : files) {
                 if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)
-                    || (compressed += Files.size(path)) > PresetArchives.MAX_ARCHIVE_BYTES)
-                    throw new IOException("Invalid or oversized preset collection");
+                    || Files.size(path) > PresetArchives.MAX_ARCHIVE_BYTES)
+                    throw new IOException("Invalid or oversized preset archive");
                 Collection next;
                 try (var in = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) {
                     next = read(in.readNBytes(PresetArchives.MAX_ARCHIVE_BYTES + 1), kind);
                 }
-                unpacked += bytes(next);
-                if (unpacked > PresetArchives.MAX_ARCHIVE_BYTES) throw new IOException("Too much unpacked preset data");
                 merge(voices, next.voices());
                 merge(faces, next.faces());
                 merge(backs, next.backs());

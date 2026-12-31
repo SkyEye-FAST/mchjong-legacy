@@ -40,7 +40,7 @@ In Legacy replays, **V** switches between flat and immersive playback. See [repl
 
 See the shared [world settings][world-settings], [table debug operations][debug] and [external Riichi bot setup][bots]. In Legacy, commands that target a table take coordinates as separate `<x> <y> <z>` arguments.
 
-Legacy uses the shared [preset ZIP][presets] and [scoring award][awards] formats. Players can opt in to server presets for the current connection under **Personal Settings > Presets**.
+Legacy uses the shared [preset ZIP][presets] and [scoring award][awards] formats. Server presets download automatically on join and are cached locally by content hash under `cache/mchjong/server-presets`.
 
 ## Optional mods
 

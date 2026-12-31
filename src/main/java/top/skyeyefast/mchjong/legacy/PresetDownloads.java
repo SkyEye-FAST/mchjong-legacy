@@ -8,7 +8,7 @@ import java.util.UUID;
 import top.skyeyefast.mchjong.config.PresetArchives;
 import top.skyeyefast.mchjong.config.PresetArchives.Kind;
 
-/** One connection's opt-in and concurrent, independently ordered family downloads. */
+/** One connection's automatic, independently ordered server preset downloads and disk-cache installs. */
 final class PresetDownloads {
     private static final class Family {
         final PresetNetwork.Notice notice;
@@ -22,14 +22,7 @@ final class PresetDownloads {
     }
 
     private final Map<Kind, Family> families = new EnumMap<>(Kind.class);
-    private boolean enabled;
     private long zipped, unzipped;
-
-    boolean enabled() { return enabled; }
-    void enable(boolean value) {
-        enabled = value;
-        if (!value) clear();
-    }
 
     void clear() {
         families.clear();
@@ -37,11 +30,28 @@ final class PresetDownloads {
     }
 
     boolean offer(PresetNetwork.Notice notice) {
-        if (!enabled || notice.size <= 0 || notice.size > PresetArchives.MAX_ARCHIVE_BYTES
+        if (notice.size <= 0 || notice.size > PresetArchives.MAX_ARCHIVE_BYTES
+            || !PresetCache.validHash(notice.hash)
             || families.containsKey(notice.kind) || find(notice.generation) != null
             || zipped + notice.size > PresetNetwork.TOTAL_LIMIT) return false;
         families.put(notice.kind, new Family(notice));
         zipped += notice.size;
+        return true;
+    }
+
+    boolean needsTransfer(PresetNetwork.Notice notice) {
+        var family = families.get(notice.kind);
+        return family != null && family.notice == notice && family.installed == null && family.transfer != null;
+    }
+
+    boolean installCached(PresetNetwork.Notice notice, PresetArchives.Collection files) {
+        var family = families.get(notice.kind);
+        if (family == null || family.notice != notice || family.installed != null) return false;
+        long bytes = PresetFiles.bytes(files);
+        if (unzipped + bytes > PresetNetwork.TOTAL_LIMIT) return false;
+        unzipped += bytes;
+        family.transfer = null;
+        family.installed = files;
         return true;
     }
 

@@ -17,7 +17,7 @@ import net.minecraftforge.fml.relauncher.Side;
 import org.apache.logging.log4j.LogManager;
 import top.skyeyefast.mchjong.config.PresetArchives.Kind;
 
-/** Discovery is passive. Permission, downloads and other players' choices stay on one connection. */
+/** Automatically downloads server presets on join with content-hash caching; local files are never uploaded. */
 @Mod.EventBusSubscriber(modid = MchjongLegacy.ID, value = Side.CLIENT)
 public final class ClientVoices {
     private static final PresetDownloads downloads = new PresetDownloads();
@@ -79,33 +79,34 @@ public final class ClientVoices {
                     if (manifest != null && notice.generation.equals(manifest.generation)) return;
                     clear();
                     manifest = notice;
-                    request();
+                    PresetNetwork.send(new PresetNetwork.Request(manifest.generation, "+"));
+                    if (notice.size > 0) offer(notice);
                 } else if (manifest != null) offer(notice);
             } else if (message instanceof PresetNetwork.Part part) receive(part);
         });
     }
 
-    static boolean available() { return manifest != null && connection == Minecraft.getMinecraft().getConnection(); }
-    static boolean enabled() { return downloads.enabled() && available(); }
-
-    static void enable(boolean allow) {
-        if (!available() || enabled() == allow) return;
-        if (!allow) {
-            PresetNetwork.send(new PresetNetwork.Request(manifest.generation, "-"));
-            clear();
-        }
-        downloads.enable(allow);
-        if (allow) request();
-    }
-
-    private static void request() {
-        if (!enabled()) return;
-        PresetNetwork.send(new PresetNetwork.Request(manifest.generation, "+"));
-        offer(manifest);
-    }
-
     private static void offer(PresetNetwork.Notice notice) {
-        if (downloads.offer(notice)) PresetNetwork.send(new PresetNetwork.Request(notice.generation, null));
+        if (!downloads.offer(notice)) return;
+        var mc = Minecraft.getMinecraft();
+        var conn = connection;
+        var currentManifest = manifest;
+        var cacheDir = PresetCache.directory(mc.gameDir.toPath());
+        CompletableFuture.supplyAsync(() -> PresetCache.load(cacheDir, notice.kind, notice.hash, notice.size))
+            .whenComplete((loaded, failure) -> mc.addScheduledTask(() -> {
+                if (connection != conn || manifest != currentManifest || conn != mc.getConnection()) return;
+                if (failure == null && loaded != null) {
+                    if (downloads.installCached(notice, loaded)) {
+                        ClientPresets.remote(notice.kind, loaded);
+                        PresetNetwork.send(new PresetNetwork.Request(notice.generation, "="));
+                        if (notice.kind == Kind.VOICE) select(voice);
+                        else if (notice.kind == Kind.STICK) selectStick(stick);
+                    }
+                    return;
+                }
+                if (downloads.needsTransfer(notice))
+                    PresetNetwork.send(new PresetNetwork.Request(notice.generation, null));
+            }));
     }
 
     private static void receive(PresetNetwork.Part part) {
@@ -116,11 +117,23 @@ public final class ClientVoices {
             return;
         }
         if (transfer == null) return;
+        var mc = Minecraft.getMinecraft();
+        var conn = connection;
+        var currentManifest = manifest;
+        var cacheDir = PresetCache.directory(mc.gameDir.toPath());
         CompletableFuture.supplyAsync(() -> {
-            try { return transfer.finish(); }
-            catch (IOException failure) { throw new CompletionException(failure); }
-        }).whenComplete((loaded, failure) -> Minecraft.getMinecraft().addScheduledTask(() -> {
-            if (!enabled()) return;
+            try {
+                var finished = transfer.finishWithBytes();
+                try { PresetCache.save(cacheDir, transfer.notice.kind, transfer.notice.hash, finished.raw()); }
+                catch (IOException cacheFailure) {
+                    LogManager.getLogger(MchjongLegacy.ID).warn("Cannot cache server preset bundle", cacheFailure);
+                }
+                return finished.files();
+            } catch (IOException failure) {
+                throw new CompletionException(failure);
+            }
+        }).whenComplete((loaded, failure) -> mc.addScheduledTask(() -> {
+            if (connection != conn || manifest != currentManifest || conn != mc.getConnection()) return;
             if (failure != null) {
                 LogManager.getLogger(MchjongLegacy.ID).warn("Cannot install shared presets", failure);
                 return;
@@ -146,7 +159,7 @@ public final class ClientVoices {
 
     private static void publish(Kind kind, String id) {
         var generation = downloads.installed(kind);
-        if (enabled() && generation != null)
+        if (connection != null && connection == Minecraft.getMinecraft().getConnection() && generation != null)
             PresetNetwork.send(new PresetNetwork.Request(generation,
                 ClientPresets.shared(kind, id) ? id : VoicePresets.DEFAULT));
     }
@@ -177,7 +190,6 @@ public final class ClientVoices {
 
     private static void reset() {
         clear();
-        downloads.enable(false);
         stickAppearances.clear();
         sentStickChoice = false;
         connection = null;

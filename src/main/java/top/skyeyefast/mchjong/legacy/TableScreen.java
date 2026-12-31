@@ -24,6 +24,9 @@ public final class TableScreen extends GuiContainer {
     private final List<Target> targets = new ArrayList<>();
     private TableView view;
     TableView currentView() { return view; }
+    net.minecraft.util.math.BlockPos tablePos() {
+        return inventorySlots instanceof TableContainer container ? container.table().getPos() : null;
+    }
     final AdvicePanel advice = new AdvicePanel(this);
     final TableAudio audio = new TableAudio();
     private CalculatorScreen calculator;
