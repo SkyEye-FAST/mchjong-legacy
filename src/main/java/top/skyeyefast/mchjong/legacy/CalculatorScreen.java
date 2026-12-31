@@ -458,6 +458,7 @@ final class CalculatorScreen extends GuiScreen {
         if (standings != null) standings.mouseClicked(x, y, button);
         for (var hit : hits) {
             if (hit.contains(x, y)) {
+                MahjongUi.playClick();
                 hit.click.accept(button == 0 ? 1 : -1);
                 return;
             }

@@ -380,7 +380,7 @@ final class ReplayScreen extends ReplayPage {
 
     @Override protected void mouseClicked(int x, int y, int button) throws IOException {
         if (panel != Panel.TABLE) {
-            if (button == 0 && panel == Panel.ROUNDS && rounds(x, y, true)) return;
+            if (button == 0 && panel == Panel.ROUNDS && rounds(x, y, true)) { MahjongUi.playClick(); return; }
             super.mouseClicked(x, y, button);
             return;
         }
@@ -389,11 +389,13 @@ final class ReplayScreen extends ReplayPage {
             : x >= 10 && x < 86 && y >= 50 && y < 50 + row * match.participants().size()
                 ? (viewer + 1 + (y - 50) / row) % match.participants().size() : -1;
         if (button == 0 && seat >= 0 && !resultShown()) {
+            MahjongUi.playClick();
             viewer = seat;
             refresh();
             return;
         }
         if (button == 0 && y >= height - 44 && y < height - 30 && x >= 12 && x <= width - 12) {
+            MahjongUi.playClick();
             playing = false;
             seeking = true;
             seek(x);

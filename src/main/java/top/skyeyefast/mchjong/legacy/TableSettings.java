@@ -86,7 +86,7 @@ final class TableSettings {
         return Double.isFinite(value) ? Math.clamp(value, 0, 1) : fallback;
     }
 
-    void save() {
+    boolean save() {
         for (var info : Information.values()) config.get("information", info.key(), true).set(!hidden.contains(info));
         config.get("controls", "discardMode", "SINGLE_CLICK").set(doubleClick ? "DOUBLE_CLICK" : "SINGLE_CLICK");
         config.get("controls", "tileLabels", "NAME").set(notation ? "MPSZ" : "NAME");
@@ -109,7 +109,16 @@ final class TableSettings {
         config.get("appearance", "facePreset", VoicePresets.DEFAULT).set(facePreset);
         config.get("appearance", "backPreset", VoicePresets.DEFAULT).set(backPreset);
         config.get("appearance", "stickPreset", VoicePresets.DEFAULT).set(stickPreset);
-        config.save();
+        try {
+            java.io.File file = config.getConfigFile();
+            if (file != null && file.getParentFile() != null && !file.getParentFile().exists()
+                && !file.getParentFile().mkdirs()) return false;
+            config.save();
+            return file != null && file.exists() && file.canWrite();
+        } catch (RuntimeException failure) {
+            org.apache.logging.log4j.LogManager.getLogger("mchjong").error("Cannot save table settings", failure);
+            return false;
+        }
     }
 
     public float cameraPitch() {

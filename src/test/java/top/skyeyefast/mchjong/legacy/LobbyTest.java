@@ -454,4 +454,67 @@ final class LobbyTest {
         var decodedLegacy = JSON.fromJson(legacyJson, TableView.Lobby.class);
         require(decodedLegacy.redOptions() == TableView.Lobby.ALL_RED_OPTIONS, "missing redOptions defaults to all");
     }
+
+    @Test void roomInfoRoundTripsAndHandlesLegacyNull() {
+        var rules = MatchRules.of(MahjongVariant.SICHUAN, SichuanPreset.SBR_2025.config());
+        var info = new TableView.RoomInfo(true, new TimeControl(30, 10), true,
+            PlayerHandVisibility.SELF, false, rules, List.of());
+        var view = new TableView(UUID.randomUUID(), 1, "sichuan", 0, 0, null, List.of(), List.of(), false, null,
+            false, false, false, null, null, List.of(), null, null, false, null, false, false, false, 0, 0,
+            null, null, LegacyWorldSettings.Policy.DEFAULT, false, null, List.of(), null,
+            null, List.of(), List.of(), List.of(), List.of(), List.of(), info);
+        var decoded = JSON.fromJson(JSON.toJson(view), TableView.class);
+        require(decoded.effectiveRoom() != null && decoded.effectiveRoom().manual()
+            && decoded.effectiveRoom().manualTimeout()
+            && decoded.effectiveRoom().clock().equals(new TimeControl(30, 10))
+            && rules.equals(decoded.matchRules()), "roomInfo round trip");
+
+        var legacyJson = JSON.toJsonTree(view).getAsJsonObject();
+        legacyJson.remove("roomInfo");
+        var decodedLegacy = JSON.fromJson(legacyJson, TableView.class);
+        require(decodedLegacy.effectiveRoom() == null && decodedLegacy.matchRules() == null, "legacy null roomInfo");
+    }
+
+    @Test void chineseHandOrderPersistsPerTablePosition() {
+        var pos = new net.minecraft.util.math.BlockPos(10, 64, 20);
+        var inc = UUID.randomUUID();
+        var order = ChineseHandOrder.of(pos);
+        var hand = List.of(0, 4, 8, 12);
+        if (order.autoSort()) order.toggleAutoSort(hand, 12, inc, 1);
+        require(order.reorder(0, 8, true), "reorder moves tile after target");
+        var reopened = ChineseHandOrder.of(new net.minecraft.util.math.BlockPos(10, 64, 20));
+        require(!reopened.autoSort(), "autoSort persisted per table");
+        require(reopened.apply(hand, 12, inc, 1).equals(List.of(4, 8, 0, 12)), "manual order persisted");
+    }
+
+    @Test void freePlayHandOrderPersistsAndReconciles() {
+        var pos = new net.minecraft.util.math.BlockPos(30, 64, 40);
+        var inc = UUID.randomUUID();
+        var order = FreePlayHandOrder.of(pos);
+        var profile = VariantDefinitions.freePlayProfiles().getFirst();
+        var tiles = List.of(
+            new FreePlayView.HandTile(10, 8, -1),
+            new FreePlayView.HandTile(11, 0, -1),
+            new FreePlayView.HandTile(12, 4, -1));
+        var seat = new FreePlayView.Seat(3, tiles, false, List.of(), List.of(), List.of());
+        var other = new FreePlayView.Seat(0, List.of(), false, List.of(), List.of(), List.of());
+        var seats = new java.util.ArrayList<FreePlayView.Seat>();
+        seats.add(seat);
+        for (int i = 1; i < profile.seats(); i++) seats.add(other);
+        int wallCount = profile.tileSets().getFirst().tiles().size();
+        var wall = new java.util.ArrayList<Integer>(java.util.Collections.nCopies(wallCount, Tile.ABSENT));
+        for (int i = 3; i < wallCount; i++) wall.set(i, Tile.HIDDEN);
+        var fp = new FreePlayView(profile.id(), 0, profile.seats(), false, profile.dice(), profile.handSize(),
+            0, 0, wall, 3, wallCount - 1, seats, -1, java.util.Collections.nCopies(profile.dice(), 1), false,
+            (1 << profile.seats()) - 1, true, true, new FreePlayView.Markers(0, 0, 0),
+            null, false, List.of(), 0, 0, 1L);
+        var sorted = order.ordered(fp, inc);
+        require(sorted.stream().map(FreePlayView.HandTile::tile).toList().equals(List.of(0, 4, 8)), "auto-sorted");
+        order.toggleAutoSort(fp, inc);
+        require(order.move(11, 10, true), "manual move after target");
+        var reopened = FreePlayHandOrder.of(new net.minecraft.util.math.BlockPos(30, 64, 40));
+        require(!reopened.autoSort(), "free play autoSort persisted");
+        require(reopened.ordered(fp, inc).stream().map(FreePlayView.HandTile::index).toList()
+            .equals(List.of(12, 10, 11)), "manual free play order persisted");
+    }
 }

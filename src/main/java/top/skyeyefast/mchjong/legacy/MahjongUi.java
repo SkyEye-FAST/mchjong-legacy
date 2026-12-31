@@ -278,6 +278,12 @@ final class MahjongUi extends Gui {
         }
     }
 
+    static void playClick() {
+        Minecraft.getMinecraft().getSoundHandler().playSound(
+            net.minecraft.client.audio.PositionedSoundRecord.getMasterRecord(
+                net.minecraft.init.SoundEvents.UI_BUTTON_CLICK, 1.0F));
+    }
+
     static void centered(String text, int x, int y, int space, int color) {
         if (space <= 0) return;
         var font = Minecraft.getMinecraft().fontRenderer;

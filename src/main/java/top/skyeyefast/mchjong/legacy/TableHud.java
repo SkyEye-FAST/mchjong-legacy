@@ -72,10 +72,26 @@ final class TableHud extends Gui {
         };
     }
 
-    private record SeatBadge(String text, int color) {}
+    record SeatBadge(String text, int color) {}
 
-    private static SeatBadge seatBadge(TableView view, int seat) {
+    static SeatBadge consoleSichuanBadge(TableView view, int seat) {
         if (view == null || view.scored() == null || seat < 0 || seat >= view.scored().seats().size()) return null;
+        var s = view.scored().seats().get(seat);
+        return s.exposed() ? new SeatBadge(I18n.format("sichuan.mchjong.won"), POSITIVE)
+            : s.voidSuit() >= 0 ? new SeatBadge(I18n.format("sichuan.mchjong.suit." + s.voidSuit() + ".short"), GOLD)
+            : new SeatBadge("—", MUTED);
+    }
+
+    static SeatBadge seatBadge(TableView view, int seat) {
+        if (view == null || seat < 0) return null;
+        if (view.freePlay() != null) {
+            var fp = view.freePlay();
+            if (seat >= fp.seats().size()) return null;
+            if (seat == fp.markers().dealer()) return new SeatBadge(I18n.format("ui.mchjong.dealer"), GOLD);
+            int c = fp.seats().get(seat).handCount();
+            return new SeatBadge(I18n.format(c == 1 ? "free_play.mchjong.seat_tiles.one" : "free_play.mchjong.seat_tiles.other", c), MUTED);
+        }
+        if (view.scored() == null || seat >= view.scored().seats().size()) return null;
         var s = view.scored().seats().get(seat);
         return switch (view.variant()) {
             case "sichuan" -> s.exposed() ? new SeatBadge(I18n.format("sichuan.mchjong.won"), POSITIVE)
@@ -116,11 +132,51 @@ final class TableHud extends Gui {
         };
     }
 
-    private static String washizuLedgerTooltip(RiichiView.Washizu washizu) {
-        return I18n.format("washizu.mchjong.ledger_title")
-            + "\n" + I18n.format("washizu.mchjong.series_hanchan", washizu.hanchan(), washizu.totalHanchan())
-            + "\n" + I18n.format("washizu.mchjong.stake.challenger", washizu.challengerRemaining(), washizu.challengerInitial())
-            + "\n" + I18n.format("washizu.mchjong.stake.defender", washizu.defenderRemaining(), washizu.defenderInitial());
+    private static boolean showWashizuLedger(RiichiView.Washizu washizu, TableSettings settings) {
+        return washizu != null && (settings.show(ROUND) || settings.show(POINTS));
+    }
+
+    private static String washizuLedgerTooltip(RiichiView.Washizu washizu, TableSettings settings) {
+        boolean showRound = settings.show(ROUND);
+        boolean showPoints = settings.show(POINTS);
+        if (!showRound && !showPoints) return "";
+        var sb = new StringBuilder(I18n.format("washizu.mchjong.ledger_title"));
+        if (showRound) sb.append('\n').append(I18n.format("washizu.mchjong.series_hanchan", washizu.hanchan(), washizu.totalHanchan()));
+        if (showPoints) {
+            sb.append('\n').append(I18n.format("washizu.mchjong.stake.challenger", washizu.challengerRemaining(), washizu.challengerInitial()));
+            sb.append('\n').append(I18n.format("washizu.mchjong.stake.defender", washizu.defenderRemaining(), washizu.defenderInitial()));
+        }
+        return sb.toString();
+    }
+
+    private static String rulesSummary(TableView view) {
+        if (view.riichi() != null) return I18n.format(view.riichi().rules().translationKey());
+        if (view.profile() != null) {
+            var profile = VariantDefinitions.freePlayProfile(view.profile()).orElse(null);
+            if (profile != null) return FreePlayPanel.profileName(profile);
+        }
+        if (view.matchRules() != null) return RulesEditor.summary(view.matchRules());
+        return I18n.format("variant.mchjong." + view.variant());
+    }
+
+    private static String headerTooltip(TableView view, TableBoardState state, RiichiView.Washizu washizu, TableSettings settings) {
+        var sb = new StringBuilder(rulesSummary(view));
+        if (view.riichi() != null) {
+            var rv = view.riichi();
+            int players = rv.rules().players();
+            sb.append('\n').append(I18n.format("ui.mchjong.round",
+                wind(Math.min(3, rv.round() / players)), rv.round() % players + 1, rv.honba()));
+            sb.append('\n').append(I18n.format(rv.riichiSticks() == 1
+                ? "ui.mchjong.table_deposits.one" : "ui.mchjong.table_deposits.other",
+                rv.honba(), rv.riichiSticks()));
+            if (showWashizuLedger(washizu, settings)) sb.append('\n').append(washizuLedgerTooltip(washizu, settings));
+        } else {
+            String caption = round(view, state);
+            if (!caption.isEmpty()) sb.append('\n').append(caption);
+            if (state.remaining() >= 0) sb.append('\n').append(I18n.format(
+                state.remaining() == 1 ? "ui.mchjong.remaining.one" : "ui.mchjong.remaining.other", state.remaining()));
+        }
+        return sb.toString();
     }
 
     static String pointsText(MahjongVariant variant, long points) {
@@ -128,12 +184,14 @@ final class TableHud extends Gui {
         return I18n.format(key + (points == 1 ? "one" : "other"), points);
     }
 
-    private void details(TableView view, TableBoardState state, int seat, String name, boolean washizu, boolean differences) {
+    private void details(TableView view, TableBoardState state, int seat, String name, boolean washizu,
+                         boolean differences, String botError) {
         var settings = screen.renderer.controller.settings;
+        var member = view.members().get(seat);
         var parts = new ArrayList<String>(5);
         if (!name.isEmpty()) parts.add(name);
         if (washizu && settings.show(ROLES)) parts.add(I18n.format(washizuRoleKey(seat)));
-        if (settings.show(WINDS)) parts.add(wind(Math.floorMod(seat - state.dealer(), state.players())));
+        if (settings.show(WINDS) && view.freePlay() == null) parts.add(wind(Math.floorMod(seat - state.dealer(), state.players())));
         long points = state.seats().get(seat).points();
         if (settings.show(POINTS)) {
             if (TablePointDisplay.showDifference(state, seat, differences)) {
@@ -148,7 +206,19 @@ final class TableHud extends Gui {
             var badge = seatBadge(view, seat);
             if (badge != null) parts.add(badge.text());
         }
-        if (!parts.isEmpty()) screen.hint(String.join("  ", parts));
+        var sb = new StringBuilder(String.join("  ", parts));
+        if (botError != null) {
+            if (sb.length() > 0) sb.append('\n');
+            sb.append(I18n.format("bot.mchjong.service." + botError));
+        }
+        if (!member.bot() && !member.maid() && member.presence() == PlayerPresence.DISCONNECTED) {
+            if (sb.length() > 0) sb.append('\n');
+            sb.append(I18n.format("room.mchjong.disconnected"));
+        } else if (!member.bot() && member.presence() == PlayerPresence.AWAY) {
+            if (sb.length() > 0) sb.append('\n');
+            sb.append(I18n.format("room.mchjong.away"));
+        }
+        if (sb.length() > 0) screen.hint(sb.toString());
     }
 
     /** A compact physical tile, not the jade button texture. A hidden indicator has no face to resolve. */
@@ -220,17 +290,24 @@ final class TableHud extends Gui {
                 int w = Math.min(available, font.getStringWidth(rem) + 14);
                 panel(8, 6, w, 18);
                 fit(rem, 14, 11, w - 12, MUTED);
+                if (screen.hovering(8, 6, w, 18)) screen.hint(rem);
             }
             return;
         }
-        String title = settings.show(ROUND) ? round(view, state) : "";
-        if (washizu != null && !title.isEmpty())
+        String details = headerTooltip(view, state, washizu, settings);
+        String title = settings.show(ROUND) ? round(view, state)
+            : settings.show(RULES) ? rulesSummary(view) : "";
+        if (settings.show(ROUND) && washizu != null && washizu.totalHanchan() > 1 && !title.isEmpty())
             title = I18n.format("washizu.mchjong.round_in_series", washizu.hanchan(), title);
         String remaining = settings.show(REMAINING)
             ? I18n.format("ui.mchjong.remaining." + (state.remaining() == 1 ? "one" : "other"), state.remaining()) : "";
         int label = Math.max(font.getStringWidth(title), font.getStringWidth(remaining));
         boolean sticks = state.honba() >= 0 && settings.show(DEPOSITS);
-        if (label == 0 && !sticks && indicators.isEmpty()) return;
+        if (label == 0 && !sticks && indicators.isEmpty()) {
+            if (!showWashizuLedger(washizu, settings)) return;
+            title = I18n.format("washizu.mchjong.ledger_title");
+            details = washizuLedgerTooltip(washizu, settings);
+        }
         int count = countWidth(state.honba()) + countWidth(state.riichiSticks()) + 6;
         int labels = Math.max(font.getStringWidth(title), font.getStringWidth(remaining) + (sticks ? count + 72 : 0));
         int preferred = labels + 14 + (indicators.isEmpty() ? 0 : 4 + indicators.size() * 14);
@@ -241,10 +318,10 @@ final class TableHud extends Gui {
         int tile = compact ? Math.clamp((width - 18 - Math.max(font.getStringWidth(remaining), font.getStringWidth(title)))
             / Math.max(1, indicators.size()), 6, 8) : 14;
         int right = width - indicators.size() * tile;
+        int indicatorStart = right;
         int textWidth = right - 14 - (indicators.isEmpty() ? 0 : 4);
-        panel(8, 6, width, compact && sticks ? 32 : 30);
-        if (washizu != null && screen.hovering(8, 6, width, compact && sticks ? 32 : 30))
-            screen.hint(washizuLedgerTooltip(washizu));
+        int headerH = compact && sticks ? 32 : 30;
+        panel(8, 6, width, headerH);
         fit(title, 14, compact && sticks ? 10 : 12, textWidth, IVORY);
         fit(remaining, 14, compact && sticks ? 18 : 22, textWidth - (sticks && !compact ? count + 72 : 0), MUTED);
         if (sticks) {
@@ -256,21 +333,29 @@ final class TableHud extends Gui {
             riichiTile(screen.renderer.appearance(), id, right, 12, tile, 2, false);
             right += tile;
         }
+        int indicatorSpan = indicators.size() * tile;
+        if (!indicators.isEmpty() && screen.hovering(indicatorStart, 12, indicatorSpan, Math.round(tile * TileDimensions.LARGE.ratio()) + 2))
+            screen.hint(I18n.format("ui.mchjong.result_indicators"));
+        else if (screen.hovering(8, 6, width, headerH))
+            screen.hint(details);
     }
 
-    private void corner(TableBoardState state, List<Integer> indicators, int x, int y, RiichiView.Washizu washizu) {
+    private void corner(TableView view, TableBoardState state, List<Integer> indicators, int x, int y, RiichiView.Washizu washizu) {
         var settings = screen.renderer.controller.settings;
-        boolean dora = settings.show(DORA), deposits = settings.show(DEPOSITS);
-        boolean stakes = washizu != null && settings.show(ROUND_STATUS);
+        if (!settings.show(ROUND_STATUS)) return;
+        boolean dora = settings.show(DORA) && (view.riichi() != null || view.freePlay() != null && !indicators.isEmpty());
+        boolean deposits = settings.show(DEPOSITS) && state.honba() >= 0;
+        boolean stakes = showWashizuLedger(washizu, settings);
         if (!dora && !deposits && !stakes) return;
         int sticks = deposits ? 42 + countWidth(state.honba()) + countWidth(state.riichiSticks()) : 0;
         int width = Math.max(Math.max(dora ? 55 : 0, sticks), stakes ? 92 : 0) + 12;
         int height = (dora ? 22 : 0) + (deposits ? 12 : 0) + (stakes ? 11 : 0) + 6;
         panel(x, y, width, height);
         int row = y + 6;
+        int doraX = x + (width - 55) / 2, doraY = row;
         if (dora) {
             for (int i = 0; i < 5; i++) {
-                int left = x + (width - 55) / 2 + 11 * i;
+                int left = doraX + 11 * i;
                 riichiTile(screen.renderer.appearance(), i < indicators.size() ? indicators.get(i) : Tile.HIDDEN, left, row, 11, 2, false);
             }
             row += 20;
@@ -285,8 +370,10 @@ final class TableHud extends Gui {
                 : I18n.format("washizu.mchjong.ledger_title");
             fit(summary, x + 6, row, width - 12, GOLD);
         }
-        if (washizu != null && screen.hovering(x, y, width, height))
-            screen.hint(washizuLedgerTooltip(washizu));
+        if (dora && !indicators.isEmpty() && screen.hovering(doraX, doraY, 55, Math.round(11 * TileDimensions.LARGE.ratio()) + 2))
+            screen.hint(I18n.format("ui.mchjong.result_indicators"));
+        else if (screen.hovering(x, y, width, height))
+            screen.hint(headerTooltip(view, state, washizu, settings));
     }
 
     private boolean furiten(RiichiView view) {
@@ -310,23 +397,43 @@ final class TableHud extends Gui {
         boolean immersive = renderer.controller.immersive();
         var settings = renderer.controller.settings;
         var washizu = view.riichi() != null ? view.riichi().washizu() : null;
-        var indicators = view.riichi() != null && settings.show(DORA) ? indicators(view.riichi(), false) : List.<Integer>of();
+        boolean freePlayRiichi = view.freePlay() != null
+            && state.seats().getFirst().variant() == MahjongVariant.RIICHI;
+        var indicators = !settings.show(DORA) ? List.<Integer>of()
+            : view.riichi() != null ? indicators(view.riichi(), false)
+            : freePlayRiichi ? view.freePlay().wall().stream().filter(t -> t >= 0).toList() : List.<Integer>of();
         if (!immersive) seatedHeader(view, state, toolbarLeft - 12, indicators, washizu);
-        else if (state.honba() >= 0 || washizu != null) corner(state, indicators, renderer.margin() + 4, renderer.top() + 4, washizu);
-        if (!settings.show(SEAT_CARDS)) return;
+        else if (state.honba() >= 0 || washizu != null || freePlayRiichi)
+            corner(view, state, indicators, renderer.margin() + 4, renderer.top() + 4, washizu);
+        int seatedCardsBottom = 40;
+        if (settings.show(SEAT_CARDS)) {
         boolean differences = TablePointDisplay.active(renderer.controller.pos);
+        var botService = view.botService();
         int w = (screen.width - 16 - (state.players() - 1) * 4) / state.players();
         for (int seat = 0; seat < state.players(); seat++) {
             var member = view.members().get(seat);
             var player = state.seats().get(seat);
             boolean own = seat == state.viewerSeat(), turn = settings.show(TURN) && seat == state.turn();
             boolean isFuriten = own && view.riichi() != null && settings.show(STATUS) && furiten(view.riichi());
+            String botError = botService != null && seat < botService.seatErrors().size()
+                ? botService.seatErrors().get(seat) : null;
+            boolean away = !member.bot() && member.presence() == PlayerPresence.AWAY;
+            boolean disconnected = !member.bot() && !member.maid() && member.presence() == PlayerPresence.DISCONNECTED;
             String name = member.externalBotId() != null ? view.botName(member)
                 : member.bot() ? I18n.format("ui.mchjong.bot.short", seat + 1) : member.name();
-            if (!member.seated() && settings.show(STATUS)) name = "(" + name + ")";
             if (!settings.show(NAMES)) name = "";
+            else if (botError != null && !name.isEmpty()) name += " !";
             String score = score(state, seat, settings, differences);
-            int scoreClr = scoreColor(state, seat, differences, turn ? GOLD : MUTED);
+            if (view.freePlay() != null && !settings.show(WINDS)) {
+                score = settings.show(POINTS) ? TablePointDisplay.formatted(
+                    TablePointDisplay.displayedValue(state, seat, differences),
+                    TablePointDisplay.showDifference(state, seat, differences)) : "";
+            } else if (view.freePlay() != null && settings.show(POINTS)) {
+                score = TablePointDisplay.formatted(
+                    TablePointDisplay.displayedValue(state, seat, differences),
+                    TablePointDisplay.showDifference(state, seat, differences));
+            }
+            int scoreClr = scoreColor(state, seat, differences, disconnected ? NEGATIVE : turn ? GOLD : MUTED);
             if (washizu != null && settings.show(ROLES)) {
                 String roleKey = washizuRoleKey(seat);
                 if (!roleKey.isEmpty()) {
@@ -334,14 +441,20 @@ final class TableHud extends Gui {
                     score = score.isEmpty() ? role : role + " " + score;
                 }
             }
+            if (!immersive && settings.show(STATUS)) {
+                if (away) score = score.isEmpty() ? I18n.format("room.mchjong.away.short")
+                    : score + "  " + I18n.format("room.mchjong.away.short");
+                else if (disconnected) score = score.isEmpty() ? I18n.format("room.mchjong.disconnected.short")
+                    : score + "  " + I18n.format("room.mchjong.disconnected.short");
+            }
             var badge = settings.show(STATUS) ? seatBadge(view, seat) : null;
             if (immersive) {
                 int side = TableBoard.side(seat, state.viewerSeat(), state.players());
-                int immersiveClr = scoreColor(state, seat, differences, MUTED);
+                int immersiveClr = scoreColor(state, seat, differences, disconnected ? NEGATIVE : MUTED);
                 String immersiveScore = badge == null ? score : score.isEmpty() ? badge.text() : score + " " + badge.text();
-                if (immersiveSeat(member, side, name, immersiveScore, badge != null && !differences ? badge.color() : immersiveClr,
-                        turn, toolbarLeft, isFuriten, washizu != null))
-                    details(view, state, seat, name, washizu != null, differences);
+                if (immersiveSeat(member, side, name, immersiveScore, badge != null && !differences && !disconnected ? badge.color() : immersiveClr,
+                        turn, toolbarLeft, isFuriten, washizu != null, away, disconnected))
+                    details(view, state, seat, name, washizu != null, differences, botError);
                 continue;
             }
             int x = 8 + seat * (w + 4), y = 40;
@@ -349,12 +462,13 @@ final class TableHud extends Gui {
             boolean declared = settings.show(STATUS) && view.riichi() != null && view.riichi().seats().get(seat).riichi();
             if (name.isEmpty() && score.isEmpty() && badge == null && !turn && !declared && groups.isEmpty()) continue;
             int h = groups.isEmpty() ? 22 : 38;
-            if (screen.hovering(x, y, w, h)) details(view, state, seat, name, washizu != null, differences);
+            seatedCardsBottom = Math.max(seatedCardsBottom, y + h);
+            if (screen.hovering(x, y, w, h)) details(view, state, seat, name, washizu != null, differences, botError);
             groove(x, y, w, h, own, false);
             if (turn) outline(x - 1, y - 1, w + 2, h + 2, BRASS);
             if (!name.isEmpty()) RoomLobby.portrait(member, x + 5, y + 2, 10);
             font.drawStringWithShadow(font.trimStringToWidth(name, w - 23), x + 17, y + 3,
-                settings.show(STATUS) && member.presence() == PlayerPresence.DISCONNECTED ? NEGATIVE : IVORY);
+                disconnected ? NEGATIVE : IVORY);
             int bar = declared ? Math.clamp(w - 14 - font.getStringWidth(score), 12, 24) : 0;
             int badgeW = badge != null && !declared ? Math.min(w / 2 - 4, font.getStringWidth(badge.text())) : 0;
             int scoreLimit = w - 10 - (declared ? bar + 4 : badgeW > 0 ? badgeW + 4 : 0);
@@ -383,6 +497,52 @@ final class TableHud extends Gui {
                 if (screen.hovering(x, fY, fW, 12)) screen.hint(I18n.format("ui.mchjong.furiten_hint"));
             }
         }
+        }
+        if (view.exitVote() == null && !view.settlement()) renderFocus(view, seatedCardsBottom, immersive, settings);
+    }
+
+    private void renderFocus(TableView view, int seatedCardsBottom, boolean immersive, TableSettings settings) {
+        int focusTile = -1, focusSeat = -1;
+        boolean declaration = false;
+        if (view.riichi() != null && view.riichi().focus() != null) {
+            focusTile = view.riichi().focus().tile();
+            focusSeat = view.riichi().focus().seat();
+            declaration = view.riichi().focus().declaration();
+        } else if (view.scored() != null && view.scored().focus() >= 0) {
+            focusTile = view.scored().focus();
+            focusSeat = view.scored().turn();
+            declaration = view.scored().robKongFocus();
+        }
+        if (focusTile < 0) return;
+        boolean show = immersive
+            ? (declaration && settings.show(FOCUS)) || !settings.showRiver
+            : settings.show(FOCUS) || !settings.showRiver;
+        if (!show) return;
+        String label = I18n.format("ui.mchjong.focus");
+        boolean washizu = view.riichi() != null && view.riichi().washizu() != null;
+        int span = Math.min(washizu && !immersive ? screen.width / 4 : screen.width / 2, font.getStringWidth(label) + 27);
+        int x, y;
+        if (immersive) {
+            int rightEdge = screen.width - screen.renderer.margin() - 4;
+            x = Math.max(screen.renderer.margin() + 4, rightEdge - span);
+            y = screen.renderer.top() + (settings.show(SEAT_CARDS) ? 68 : 28);
+        } else {
+            x = screen.width - 8 - span;
+            y = Math.max(40, seatedCardsBottom + 4);
+        }
+        groove(x, y, span, 17, false, false);
+        fit(label, x + 4, y + 5, Math.max(8, span - 22), GOLD);
+        if (view.riichi() != null) {
+            boolean glass = view.riichi().rules().holeWall() && view.riichi().rules().glassTile(focusTile);
+            riichiTile(screen.renderer.appearance(), focusTile, x + span - 15, y + 1, 9, 1, false, glass);
+        } else {
+            var variant = MahjongVariant.valueOf(view.variant().toUpperCase(java.util.Locale.ROOT));
+            TableScreen.tile(focusTile, x + span - 15, y + 1, 9, variant);
+        }
+        if (screen.hovering(x, y, span, 17)) {
+            String who = focusSeat >= 0 && focusSeat < view.members().size() ? screen.name(focusSeat) : "";
+            screen.hint((who.isEmpty() ? label : who + "  " + label) + "\n" + screen.tileLabel(focusTile));
+        }
     }
 
     static int leftSeatTop(TableRenderer renderer, boolean labels) {
@@ -390,7 +550,8 @@ final class TableHud extends Gui {
     }
 
     private boolean immersiveSeat(TableView.Member member, int side, String name, String score, int scoreColor,
-                                  boolean turn, int toolbarLeft, boolean isFuriten, boolean washizu) {
+                                  boolean turn, int toolbarLeft, boolean isFuriten, boolean washizu,
+                                  boolean away, boolean disconnected) {
         var renderer = screen.renderer;
         int margin = renderer.margin(), top = renderer.top();
         boolean row = side == 0 || side == 2, labels = renderer.controller.settings.faceViewer && !score.isEmpty();
@@ -419,10 +580,11 @@ final class TableHud extends Gui {
         int left = row ? x + 18 : x - width / 2, strip = row ? y + 3 : y + 18;
         int bottom = strip + (labels && !row ? 20 : 10);
         drawRect(left, strip, left + width, bottom, side == 0 ? 0xd85c2219 : 0xc80e2822);
-        font.drawStringWithShadow(label, left + 3, strip + 1, renderer.controller.settings.show(STATUS)
-            && member.presence() == PlayerPresence.DISCONNECTED ? NEGATIVE : IVORY);
+        font.drawStringWithShadow(label, left + 3, strip + 1, disconnected ? NEGATIVE : IVORY);
         if (labels) fit(score, row ? left + width - 3 - scoreWidth : left + 3, strip + (row ? 1 : 11), scoreWidth, scoreColor);
         if (turn) drawRect(left, bottom, left + width, bottom + 1, BRASS);
+        if (disconnected) drawRect(left + width - 6, strip, left + width, strip + 6, NEGATIVE);
+        else if (away) outline(left + width - 6, strip, 6, 6, MUTED);
         if (side == 0 && isFuriten) {
             String badgeText = I18n.format("ui.mchjong.furiten");
             int fW = Math.min(width, font.getStringWidth(badgeText) + 8);

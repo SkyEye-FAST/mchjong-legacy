@@ -263,18 +263,83 @@ final class RoomLobby extends LobbyUi {
     static void portrait(TableView.Member member, int x, int y, int size) {
         var mc = net.minecraft.client.Minecraft.getMinecraft();
         GlStateManager.color(1, 1, 1, 1);
+        if (member.maid()) {
+            drawRect(x, y, x + size, y + size, INPUT);
+            var companion = seatedCompanion(mc, member.name());
+            if (companion != null) drawCompanionHead(mc, companion, x, y, size);
+            return;
+        }
         if (member.bot()) {
             mc.getTextureManager().bindTexture(BOT);
             drawModalRectWithCustomSizedTexture(x, y, 0, 0, size, size, size, size);
-        } else {
-            var connection = mc.getConnection();
-            var info = connection == null ? null : connection.getPlayerInfo(member.name());
-            if (info == null) return;
-            mc.getTextureManager().bindTexture(info.getLocationSkin());
-            drawScaledCustomSizeModalRect(x, y, 8, 8, 8, 8, size, size, 64, 64);
-            GlStateManager.enableBlend();
-            drawScaledCustomSizeModalRect(x, y, 40, 8, 8, 8, size, size, 64, 64);
-            GlStateManager.disableBlend();
+            return;
+        }
+        var connection = mc.getConnection();
+        var info = connection == null ? null : connection.getPlayerInfo(member.name());
+        var skin = info != null ? info.getLocationSkin()
+            : net.minecraft.client.resources.DefaultPlayerSkin.getDefaultSkin(
+                java.util.UUID.nameUUIDFromBytes(("OfflinePlayer:" + (member.name() == null ? "" : member.name()))
+                    .getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        mc.getTextureManager().bindTexture(skin);
+        drawScaledCustomSizeModalRect(x, y, 8, 8, 8, 8, size, size, 64, 64);
+        GlStateManager.enableBlend();
+        drawScaledCustomSizeModalRect(x, y, 40, 8, 8, 8, size, size, 64, 64);
+        GlStateManager.disableBlend();
+    }
+
+    private static net.minecraft.entity.EntityLivingBase seatedCompanion(net.minecraft.client.Minecraft mc, String name) {
+        if (mc.world == null || name == null || name.isEmpty()) return null;
+        String translated = net.minecraft.client.resources.I18n.hasKey(name)
+            ? net.minecraft.client.resources.I18n.format(name) : name;
+        net.minecraft.entity.EntityLivingBase found = null;
+        double nearest = Double.MAX_VALUE;
+        for (var entity : mc.world.loadedEntityList) {
+            if (!(entity instanceof net.minecraft.entity.EntityLivingBase living)
+                || entity instanceof net.minecraft.entity.player.EntityPlayer
+                || !(living.getRidingEntity() instanceof SeatEntity)) continue;
+            String entityName = living.getName();
+            if (!entityName.equals(name) && !entityName.equals(translated)
+                && !living.getDisplayName().getUnformattedText().equals(name)) continue;
+            double d = mc.player == null ? 0 : living.getDistanceSq(mc.player);
+            if (d < nearest) { nearest = d; found = living; }
+        }
+        return found;
+    }
+
+    private static void drawCompanionHead(net.minecraft.client.Minecraft mc, net.minecraft.entity.EntityLivingBase entity,
+                                          int x, int y, int size) {
+        var res = new net.minecraft.client.gui.ScaledResolution(mc);
+        int sf = res.getScaleFactor();
+        int sx = x * sf, sy = (res.getScaledHeight() - (y + size)) * sf;
+        int sw = Math.max(0, size * sf), sh = Math.max(0, size * sf);
+        if (sw == 0 || sh == 0) return;
+        float body = entity.renderYawOffset, yaw = entity.rotationYaw, pitch = entity.rotationPitch;
+        float head = entity.rotationYawHead, prevHead = entity.prevRotationYawHead;
+        entity.renderYawOffset = 180;
+        entity.rotationYaw = 180;
+        entity.rotationPitch = 0;
+        entity.rotationYawHead = 180;
+        entity.prevRotationYawHead = 180;
+        int scale = Math.max(1, Math.round(size * 1.9f));
+        int footY = Math.round(y + size * 0.55f + entity.getEyeHeight() * scale);
+        GlStateManager.pushMatrix();
+        org.lwjgl.opengl.GL11.glEnable(org.lwjgl.opengl.GL11.GL_SCISSOR_TEST);
+        org.lwjgl.opengl.GL11.glScissor(sx, sy, sw, sh);
+        try {
+            net.minecraft.client.gui.inventory.GuiInventory.drawEntityOnScreen(
+                x + size / 2, footY, scale, 0, 0, entity);
+        } finally {
+            org.lwjgl.opengl.GL11.glDisable(org.lwjgl.opengl.GL11.GL_SCISSOR_TEST);
+            net.minecraft.client.renderer.RenderHelper.disableStandardItemLighting();
+            GlStateManager.disableLighting();
+            GlStateManager.disableDepth();
+            GlStateManager.color(1, 1, 1, 1);
+            GlStateManager.popMatrix();
+            entity.renderYawOffset = body;
+            entity.rotationYaw = yaw;
+            entity.rotationPitch = pitch;
+            entity.rotationYawHead = head;
+            entity.prevRotationYawHead = prevHead;
         }
     }
 
@@ -424,6 +489,8 @@ final class RoomLobby extends LobbyUi {
             var option = options.get(page * rows + i);
             row(left, y, span, option.label(), option.value(), option.checked(), option.icon(),
                 option.click() == null ? null : () -> option.click().accept(y));
+            String desc = settingHelp(option.label());
+            if (desc != null && over(left, y, span, 22)) hint(option.label() + "\n" + desc);
         }
         if (paged) {
             int y = footer - 26;
@@ -440,6 +507,13 @@ final class RoomLobby extends LobbyUi {
     private void toggle(List<Setting> options, String key, boolean enabled, TableNetwork.Kind kind) {
         options.add(new Setting(format("settings.mchjong." + key), "", enabled, null,
             host() ? _ -> screen.choose(kind, view.roomDecision(), enabled ? 0 : 1) : null));
+    }
+
+    private static String settingHelp(String label) {
+        if (label.equals(format("settings.mchjong.open_hands"))) return format("settings.mchjong.open_hands.description");
+        if (label.equals(format("settings.mchjong.manual_timeout"))) return format("settings.mchjong.manual_timeout.description");
+        if (label.equals(format("settings.mchjong.convenience_hints"))) return format("settings.mchjong.convenience_hints_help");
+        return null;
     }
 
     private void profiles(int y) {

@@ -132,16 +132,17 @@ final class PresetsPage extends ReplayPage {
         int w = Math.min(360, width - 38), x = (width - w) / 2, top = height / 2 - 109;
         for (var kind : Kind.values()) {
             int y = top + 61 + 24 * kind.ordinal();
-            if (inside(mx, my, x, y, 20)) cycle(kind, -1);
-            else if (inside(mx, my, x + w - 79, y, 57)) cycle(kind, 0);
-            else if (inside(mx, my, x + w - 20, y, 20)) cycle(kind, 1);
+            if (inside(mx, my, x, y, 20)) { MahjongUi.playClick(); cycle(kind, -1); }
+            else if (inside(mx, my, x + w - 79, y, 57)) { MahjongUi.playClick(); cycle(kind, 0); }
+            else if (inside(mx, my, x + w - 20, y, 20)) { MahjongUi.playClick(); cycle(kind, 1); }
         }
         if (inside(mx, my, x, top + 158, w) && ClientVoices.available()) {
+            MahjongUi.playClick();
             parent.audio().stopVoices();
             ClientVoices.enable(!ClientVoices.enabled());
         }
-        if (inside(mx, my, x, top + 188, w / 2 - 2)) parent.audio().preview(settings);
-        if (inside(mx, my, x + w - (w / 2 - 2), top + 188, w / 2 - 2)) show(parent);
+        if (inside(mx, my, x, top + 188, w / 2 - 2)) { MahjongUi.playClick(); parent.audio().preview(settings); }
+        if (inside(mx, my, x + w - (w / 2 - 2), top + 188, w / 2 - 2)) { MahjongUi.playClick(); show(parent); }
     }
 
     @Override protected void keyTyped(char character, int key) {

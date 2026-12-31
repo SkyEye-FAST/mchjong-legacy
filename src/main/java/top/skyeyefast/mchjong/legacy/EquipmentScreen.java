@@ -38,6 +38,7 @@ final class EquipmentScreen extends GuiContainer {
     @Override protected void mouseClicked(int x, int y, int button) throws IOException {
         int control = control(x, y);
         if (button == 0 && control != -1) {
+            MahjongUi.playClick();
             mc.playerController.sendEnchantPacket(menu.windowId, control);
             return;
         }

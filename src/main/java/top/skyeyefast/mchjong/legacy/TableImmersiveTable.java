@@ -323,6 +323,11 @@ final class TableImmersiveTable {
         }
     }
 
+    TableProjection.Point point(int tile) {
+        var pose = rivers.get(tile);
+        return pose == null ? null : TableProjection.seat(pose.side(), pose.x(), pose.z(), 0);
+    }
+
     /** The moving tile lands using exactly the river's solid, camera and material. */
     void discard( int tile, TableHand.Point source, int sourceWidth,
                  double opponentX, boolean tsumogiri, boolean riichi, double fraction) {

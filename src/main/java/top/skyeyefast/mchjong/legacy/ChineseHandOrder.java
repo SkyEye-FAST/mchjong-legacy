@@ -1,16 +1,26 @@
 package top.skyeyefast.mchjong.legacy;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import net.minecraft.util.math.BlockPos;
 import top.skyeyefast.mchjong.engine.Tile;
 
-/** Client-side hand ordering for Chinese variants when Auto Sort is turned off. */
+/** Client-side hand ordering for Chinese variants, persisted per table position across GUI reopens. */
 final class ChineseHandOrder {
+    private static final Map<BlockPos, ChineseHandOrder> ORDERS = new HashMap<>();
+
     private boolean autoSort = true;
     private UUID incarnation;
     private int handNumber = -1;
     private final List<Integer> order = new ArrayList<>();
+
+    static ChineseHandOrder of(BlockPos pos) {
+        if (ORDERS.size() > 32) ORDERS.clear();
+        return ORDERS.computeIfAbsent(pos.toImmutable(), _ -> new ChineseHandOrder());
+    }
 
     boolean autoSort() { return autoSort; }
 

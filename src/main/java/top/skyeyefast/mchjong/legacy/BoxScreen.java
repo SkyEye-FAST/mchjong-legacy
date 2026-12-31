@@ -155,24 +155,29 @@ final class BoxScreen extends GuiContainer {
     @Override protected void mouseClicked(int x, int y, int button) throws IOException {
         if (button == 0) {
             if (box.canFillTiles() && over(RIGHT_X, 56, RIGHT_W, 18, x, y)) {
+                MahjongUi.playClick();
                 mc.playerController.sendEnchantPacket(box.windowId, 1);
                 return;
             }
             if (isPrinting()) {
                 if (over(RIGHT_X, 134, RIGHT_W, 18, x, y)) {
+                    MahjongUi.playClick();
                     preset = (preset + 1) % Equipment.PRESETS.size();
                     return;
                 }
                 if (over(RIGHT_X, 170, RIGHT_W, 18, x, y)) {
+                    MahjongUi.playClick();
                     backPreset = (backPreset + 1) % Equipment.BACK_PRESETS.size();
                     return;
                 }
                 if (box.contents.canPrint(Equipment.PRESETS.get(preset), Equipment.BACK_PRESETS.get(backPreset))
                     && over(RIGHT_X, 197, RIGHT_W, 20, x, y)) {
+                    MahjongUi.playClick();
                     mc.playerController.sendEnchantPacket(box.windowId, 2 + preset + backPreset * 16);
                     return;
                 }
             } else if (isDyeing() && box.contents.canDye(targetDyeColor()) && over(RIGHT_X, 143, RIGHT_W, 20, x, y)) {
+                MahjongUi.playClick();
                 mc.playerController.sendEnchantPacket(box.windowId, 0);
                 return;
             }

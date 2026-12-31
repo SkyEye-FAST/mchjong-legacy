@@ -88,15 +88,6 @@ final class AdvicePanel {
                 String tip = failed ? I18n.format("ui.mchjong.bot_advice_unavailable") : bot.name();
                 screen.drawHoveringText(List.of(tip), right - width / 2, y + 20);
             }
-            y += 22;
-        }
-        for (int seat = 0; seat < service.seatErrors().size(); seat++) {
-            String error = service.seatErrors().get(seat);
-            if (error == null) continue;
-            String message = screen.name(seat) + ": " + I18n.format("bot.mchjong.service." + error);
-            int width = screen.width / 3;
-            MahjongUi.centered(message, right - width / 2, y, width, MahjongUi.NEGATIVE);
-            break;
         }
     }
 }

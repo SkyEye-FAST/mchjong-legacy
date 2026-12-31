@@ -49,15 +49,23 @@ final class ImmersiveConsole {
         float scale = Math.min(3f, 90f / Math.max(1, span));
         line(font, round, 0, 0, -9, scale, scale, MahjongUi.GOLD);
         line(font, remaining, 0, 0, 1, scale, scale, MahjongUi.IVORY);
+        boolean sichuan = view != null && "sichuan".equals(view.variant()) && view.scored() != null;
         for (int seat = 0; seat < state.players(); seat++) {
             int wind = Math.floorMod(seat - state.dealer(), state.players());
             boolean diff = TablePointDisplay.showDifference(state, seat, differences);
             long value = TablePointDisplay.displayedValue(state, seat, differences);
-            String label = settings.show(WINDS) ? I18n.format("wind.mchjong." + WIND_KEYS[wind] + ".short") : "";
+            String label;
+            int baseColor = state.turn() == seat && settings.show(TURN) ? MahjongUi.GOLD : MahjongUi.IVORY;
+            if (sichuan) {
+                var badge = settings.show(STATUS) ? TableHud.consoleSichuanBadge(view, seat) : null;
+                label = badge == null ? "" : badge.text();
+                if (badge != null && view.scored().seats().get(seat).exposed()) baseColor = MahjongUi.POSITIVE;
+            } else {
+                label = settings.show(WINDS) ? I18n.format("wind.mchjong." + WIND_KEYS[wind] + ".short") : "";
+            }
             if (settings.show(POINTS)) label += (label.isEmpty() ? "" : " ") + TablePointDisplay.formatted(value, diff);
             float size = Math.min(2f, 96f / Math.max(1, font.getStringWidth(label)));
-            int color = TablePointDisplay.color(value, diff,
-                state.turn() == seat && settings.show(TURN) ? MahjongUi.GOLD : MahjongUi.IVORY);
+            int color = TablePointDisplay.color(value, diff, baseColor);
             line(font, label, TableBoard.side(seat, state.viewerSeat(), state.players()), 58, -4, size, size, color);
         }
     }

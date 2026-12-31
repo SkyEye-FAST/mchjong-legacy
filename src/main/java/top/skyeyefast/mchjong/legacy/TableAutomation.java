@@ -36,7 +36,11 @@ final class TableAutomation extends Gui {
     }
 
     private List<Option> options(TableView view) {
-        if (!screen.acceptsKeys() || view.automation() == null) return List.of();
+        if (!screen.acceptsKeys()) return List.of();
+        if (view.freePlay() != null && view.viewer() >= 0) {
+            return List.of(new Option("ui.mchjong.auto_sort", screen.freePlayOrder.autoSort(), null, null, -1, 0));
+        }
+        if (view.automation() == null) return List.of();
         var result = new ArrayList<Option>(5);
         var riichi = view.riichi();
         var auto = riichi == null ? null : riichi.autoPlay();
@@ -73,7 +77,7 @@ final class TableAutomation extends Gui {
     private void send(TableView view, Option option) {
         if (!screen.acceptsKeys()) return;
         if (option.kind() == null) {
-            screen.toggleChineseAutoSort();
+            screen.toggleAutoSort();
             return;
         }
         if (Minecraft.getSystemTime() < pendingUntil) return;

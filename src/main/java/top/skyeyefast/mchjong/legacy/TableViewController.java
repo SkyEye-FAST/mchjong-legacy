@@ -191,6 +191,18 @@ final class TableViewController {
         return result;
     }
 
+    boolean hitsBox(AxisAlignedBB box, int x, int y, int width, int height) {
+        if (!active() || box == null) return false;
+        double focal = height / (2 * Math.tan(Math.toRadians(fov) / 2));
+        var origin = camera.eye(seat);
+        var forward = eye.getLookVec();
+        var right = Vec3d.fromPitchYaw(0, eye.rotationYaw + 90);
+        var up = right.crossProduct(forward);
+        var end = origin.add(forward.add(right.scale((x + .5 - width / 2.0) / focal))
+            .add(up.scale((height / 2.0 - y - .5) / focal)).scale(6));
+        return box.calculateIntercept(origin, end) != null;
+    }
+
     int pickDrawer(int x, int y, int width, int height) {
         if (!active()) return -1;
         double focal = height / (2 * Math.tan(Math.toRadians(fov) / 2));

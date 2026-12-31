@@ -49,6 +49,10 @@ public final class TableRenderer {
     TableAppearance appearance() { return appearance; }
     int hovered() { return hovered; }
     TableBoard board() { return board; }
+    boolean tileBag() { return tileBag; }
+    double currentBagHeight() {
+        return animator.bagHeight(bagHeight, Minecraft.getSystemTime(), controller.settings.animations);
+    }
 
     boolean hasDrawers(BlockPos pos) {
         return controller.pos.equals(pos) && view != null && view.drawers() != null;
@@ -102,7 +106,12 @@ public final class TableRenderer {
             indicator = new ImmersiveTable(TileDimensions.of(variant), TileFaces.of(variant));
             if (showConsole) {
                 pointDifferences = TablePointDisplay.active(controller.pos);
-                TableIndicator.render(indicator, state, pointDifferences);
+                boolean playing = view.riichi() != null
+                    ? (view.riichi().phase() == top.skyeyefast.mchjong.engine.RiichiView.Phase.TURN
+                        || view.riichi().phase() == top.skyeyefast.mchjong.engine.RiichiView.Phase.REACTION)
+                    : view.scored() != null
+                        && ("TURN".equals(view.scored().phase()) || "REACTION".equals(view.scored().phase()));
+                TableIndicator.render(indicator, state, playing, pointDifferences);
             } else {
                 pointDifferences = false;
             }
@@ -172,7 +181,9 @@ public final class TableRenderer {
                 && sample.tile() == state.focus().tile();
             boolean match = matchKind >= 0 && sample.tile() >= 0 && !sample.back() && !Tile.isFlower(sample.tile())
                 && Tile.kind(sample.tile()) == matchKind && sample.area() != ChineseTableScene.Area.HAND;
-            boolean picked = own && selected.test(sample.tile()) || handlingDrag.isSource(sample);
+            boolean picked = own && selected.test(sample.tile()) || handlingDrag.isSource(sample)
+                || (view.freePlay() != null && controller.settings.highlightTiles
+                    && screen.isFreePlayPickable(view.freePlay(), sample));
             boolean glass = glassTile.test(sample.tile());
             float lean = own ? handLean : 0;
             world.place(sample, handlingDrag.offset(sample), picked ? .035 : own && sample.tile() == hovered ? .017 : 0,
@@ -209,24 +220,8 @@ public final class TableRenderer {
         if (indicator != null) {
             GlStateManager.scale(1.0 / 320, 1.0 / 320, 1.0 / 320);
             indicator.draw(null, true);
-            if (console && !holeWall && !tileBag) for (int i = 0; i < board.state.players(); i++) {
-                GlStateManager.pushMatrix();
-                GlStateManager.rotate(90 * i, 0, 1, 0);
-                GlStateManager.translate(-38, 14, 65);
-                GlStateManager.rotate(90, 1, 0, 0);
-                drawText(TableHud.wind(Math.floorMod(i - board.state.dealer(), board.state.players())), 0, 0, 1.75f);
-                GlStateManager.popMatrix();
-            }
+            if (console && !holeWall && !tileBag) TableIndicator.renderText(view, board.state);
         }
-        GlStateManager.popMatrix();
-    }
-
-    private static void drawText(String text, double x, double y, float scale) {
-        var font = Minecraft.getMinecraft().fontRenderer;
-        GlStateManager.pushMatrix();
-        GlStateManager.translate(x, y, 0);
-        GlStateManager.scale(scale, scale, scale);
-        font.drawString(text, -font.getStringWidth(text) / 2, -4, 0xffb9efcf);
         GlStateManager.popMatrix();
     }
 
@@ -234,6 +229,69 @@ public final class TableRenderer {
     void clearHover() { if (hovered != Tile.ABSENT) { hovered = Tile.ABSENT; invalidate(); } }
     int immersiveHandTop() {
         return hand == null ? top() + (int) Math.round(570 * scale()) : top() + (int) Math.round(hand.top() * scale());
+    }
+
+    int pickImmersiveMeld(int x, int y) {
+        if (!controller.immersive() || hand == null) return -1;
+        return hand.pickMeld((x - margin()) / scale(), (y - top()) / scale());
+    }
+
+    TableProjection.Point screenPointOfTile(int tile) {
+        if (tile < 0) return null;
+        if (hand != null && hand.centerX(tile) >= 0) {
+            return new TableProjection.Point((float) (margin() + hand.centerX(tile) * scale()),
+                (float) (top() + hand.standingTop() * scale()));
+        }
+        if (immersive != null) {
+            var p = immersive.point(tile);
+            if (p != null) return new TableProjection.Point((float) (margin() + p.x() * scale()),
+                (float) (top() + p.y() * scale()));
+        }
+        return null;
+    }
+
+    TableProjection.Point projectHandTile(int tile) {
+        if (board == null || view == null || tile < 0) return null;
+        for (var piece : board.pieces) {
+            if (piece.area() == ChineseTableScene.Area.HAND && piece.seat() == view.viewer() && piece.tile() == tile) {
+                return controller.project(SeatedLean.center(piece, controller.lean()), screen.width, screen.height);
+            }
+        }
+        return null;
+    }
+
+    TableProjection.Point projectFocusOrAction(TableView view, TableView.Game game, TableView.Action action) {
+        if (board == null) return null;
+        if (view.riichi() != null && view.riichi().focus() != null) {
+            var focus = view.riichi().focus();
+            var area = focus.declaration() ? ChineseTableScene.Area.HAND : ChineseTableScene.Area.RIVER;
+            for (var piece : board.pieces) {
+                if (piece.area() == area && piece.seat() == focus.seat() && piece.index() == focus.index()) {
+                    return controller.project(piece.position(), screen.width, screen.height);
+                }
+            }
+        } else if (view.scored() != null && game.focus() >= 0) {
+            var area = game.robKongFocus() ? ChineseTableScene.Area.HAND : ChineseTableScene.Area.RIVER;
+            for (var piece : board.pieces) {
+                if (piece.area() == area && piece.tile() == game.focus()) {
+                    return controller.project(piece.position(), screen.width, screen.height);
+                }
+            }
+        }
+        if (!action.tiles().isEmpty()) {
+            var pt = projectHandTile(action.tiles().getFirst());
+            if (pt != null) return pt;
+        }
+        if ((action.name().equals("tsumo") || action.name().equals("win")) && view.viewer() >= 0) {
+            int drawn = game.seats().get(view.viewer()).drawn();
+            var pt = projectHandTile(drawn);
+            if (pt != null) return pt;
+        }
+        if (action.name().equals("abort_nine") && view.viewer() >= 0) {
+            return controller.project(TableGeometry.orient(0, TableGeometry.FELT_Y + 0.08,
+                RiichiTableScene.HAND_Z, view.viewer()), screen.width, screen.height);
+        }
+        return controller.project(new Vec3d(0, TableGeometry.FELT_Y + 0.045, 0), screen.width, screen.height);
     }
 
     double scale() { return Math.min(screen.width / 1280.0, screen.height / 800.0); }
@@ -325,6 +383,17 @@ public final class TableRenderer {
         int statusY = controller.immersive() ? top() + (int) (180 * scale()) : Math.max(88, height / 2 - 20);
         if (view.scored() != null) {
             var game = view.scored();
+            if (!view.settlement() && view.exitVote() == null) {
+                if (view.paused()) {
+                    MahjongUi.centered(I18n.format(view.variant() + ".mchjong.paused"),
+                        width / 2, statusY, width - 24, MahjongUi.NEGATIVE);
+                    statusY += 13;
+                } else if (game.responded()) {
+                    MahjongUi.centered(I18n.format(view.variant() + ".mchjong.responded"),
+                        width / 2, statusY, width - 24, MahjongUi.MUTED);
+                    statusY += 13;
+                }
+            }
             if ("mcr".equals(view.variant())
                 && ("INITIAL_FLOWERS".equals(game.phase()) || "REPLACE_FLOWER".equals(game.phase()))) {
                 MahjongUi.centered(I18n.format("mcr.mchjong.flower_replacement", screen.name(game.turn())),

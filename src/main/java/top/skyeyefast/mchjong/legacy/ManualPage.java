@@ -258,7 +258,7 @@ final class ManualPage extends ReplayPage {
     }
 
     @Override protected void mouseClicked(int x, int y, int button) throws IOException {
-        if (button == 0 && hoverLink != null) follow(hoverLink);
+        if (button == 0 && hoverLink != null) { MahjongUi.playClick(); follow(hoverLink); }
         else super.mouseClicked(x, y, button);
     }
 

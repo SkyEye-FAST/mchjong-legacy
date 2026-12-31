@@ -24,11 +24,15 @@ final class TableIndicator {
     }
 
     static void render(ImmersiveTable mesh, TableBoardState view) {
-        render(mesh, view, false);
+        render(mesh, view, true, false);
     }
 
     static void render(ImmersiveTable mesh, TableBoardState view, boolean differences) {
-        housing(mesh, view.players(), view.turn());
+        render(mesh, view, true, differences);
+    }
+
+    static void render(ImmersiveTable mesh, TableBoardState view, boolean playing, boolean differences) {
+        housing(mesh, view.players(), playing ? view.turn() : -1);
         for (int seat = 0; seat < view.players(); seat++) {
             boolean diff = TablePointDisplay.showDifference(view, seat, differences);
             long value = TablePointDisplay.displayedValue(view, seat, differences);
@@ -48,6 +52,64 @@ final class TableIndicator {
         panel(mesh, side, .023f, .065f, .068f, .071f, DIGIT);
         number(mesh, side, view.tableDepositCount(), .102f, .047f, .036f, .068f, DIGIT);
         }
+    }
+
+    private static boolean showWinds(TableView view) {
+        if (view == null) return true;
+        if (view.freePlay() != null) {
+            var profile = top.skyeyefast.mchjong.engine.VariantDefinitions.freePlayProfile(view.freePlay().profileId()).orElse(null);
+            return profile == null || (profile.variant() != top.skyeyefast.mchjong.engine.MahjongVariant.SICHUAN
+                && !"zung_jung".equals(profile.variant().key()));
+        }
+        return !"sichuan".equals(view.variant());
+    }
+
+    static void renderText(TableView view, TableBoardState state) {
+        boolean winds = showWinds(view);
+        net.minecraft.client.renderer.GlStateManager.disableLighting();
+        net.minecraft.client.renderer.GlStateManager.enableTexture2D();
+        net.minecraft.client.renderer.GlStateManager.enableBlend();
+        net.minecraft.client.renderer.GlStateManager.color(1, 1, 1, 1);
+        MahjongUi.withAsciiNumbers(() -> {
+            for (int seat = 0; seat < state.players(); seat++) {
+                net.minecraft.client.renderer.GlStateManager.pushMatrix();
+                net.minecraft.client.renderer.GlStateManager.rotate(90 * seat, 0, 1, 0);
+                String seatLabel = winds
+                    ? TableHud.shortWind(Math.floorMod(seat - state.dealer(), state.players()))
+                    : Integer.toString(seat + 1);
+                drawLabel(seatLabel, -.119f * 320, .202f * 320, .05f * 320, .05f * 320);
+                if (seat == state.dealer()) {
+                    drawLabel(net.minecraft.client.resources.I18n.format("ui.mchjong.dealer"),
+                        .10f * 320, .231f * 320, .08f * 320, .012f * 320);
+                }
+                net.minecraft.client.renderer.GlStateManager.popMatrix();
+            }
+            net.minecraft.client.renderer.GlStateManager.pushMatrix();
+            net.minecraft.client.renderer.GlStateManager.rotate(90 * Math.max(0, state.viewerSeat()), 0, 1, 0);
+            if (winds) {
+                drawLabel(TableHud.shortWind(Math.min(3, state.round() / state.players())),
+                    -.04f * 320, -.061f * 320, 16, 16);
+            }
+            if (state.honba() < 0) {
+                String title = TableHud.round(view, state);
+                if (!title.isEmpty()) drawLabel(title, 0, .065f * 320, .23f * 320, .035f * 320);
+            }
+            net.minecraft.client.renderer.GlStateManager.popMatrix();
+        });
+        net.minecraft.client.renderer.GlStateManager.color(1, 1, 1, 1);
+        net.minecraft.client.renderer.GlStateManager.disableBlend();
+    }
+
+    private static void drawLabel(String text, float x, float z, float width, float height) {
+        if (text == null || text.isEmpty()) return;
+        var font = net.minecraft.client.Minecraft.getMinecraft().fontRenderer;
+        float scale = Math.min(height / font.FONT_HEIGHT, width / Math.max(1, font.getStringWidth(text)));
+        net.minecraft.client.renderer.GlStateManager.pushMatrix();
+        net.minecraft.client.renderer.GlStateManager.translate(x, (CONSOLE_HEIGHT + .004f) * 320, z);
+        net.minecraft.client.renderer.GlStateManager.rotate(90, 1, 0, 0);
+        net.minecraft.client.renderer.GlStateManager.scale(scale, scale, 1);
+        font.drawString(text, -font.getStringWidth(text) / 2f, -font.FONT_HEIGHT / 2f, LAMP, false);
+        net.minecraft.client.renderer.GlStateManager.popMatrix();
     }
 
     private static void panel(ImmersiveTable mesh, int side, float x0, float z0, float x1, float z1, int color) {

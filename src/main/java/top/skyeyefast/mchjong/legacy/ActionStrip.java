@@ -78,6 +78,61 @@ final class ActionStrip extends Gui {
         };
     }
 
+    private static boolean hasGuide(String name) {
+        return switch (name) {
+            case "chi", "pon", "open_kan", "closed_kan", "added_kan", "riichi", "nuki", "ron", "tsumo",
+                 "chow", "pung", "exposed_kong", "melded_kong", "concealed_kong", "added_kong",
+                 "win", "flower_win", "ready_discard" -> true;
+            default -> false;
+        };
+    }
+
+    private static boolean consumesHand(String name) {
+        return switch (name) {
+            case "chi", "pon", "open_kan", "closed_kan", "added_kan", "riichi", "nuki",
+                 "chow", "pung", "exposed_kong", "melded_kong", "concealed_kong", "added_kong",
+                 "ready_discard" -> true;
+            default -> false;
+        };
+    }
+
+    private void elbow(int x, int y, int btnX, int btnY, int btnH, int color) {
+        int endX = btnX - 4, endY = btnY + btnH / 2;
+        int bendX = endX - 18;
+        drawHorizontalLine(Math.min(x, bendX), Math.max(x, bendX), y, color);
+        drawVerticalLine(bendX, Math.min(y, endY), Math.max(y, endY), color);
+        drawHorizontalLine(bendX, endX, endY, color);
+        drawRect(x - 2, y - 2, x + 2, y + 2, color);
+    }
+
+    private void drawGuide(TableView view, TableView.Game game, TableView.Action action,
+                           int bx, int by, int btnH, boolean hovered) {
+        var renderer = screen.renderer;
+        var settings = renderer.controller.settings;
+        boolean immersive = renderer.controller.immersive();
+        boolean guide = settings.guideLines == TableSettings.GuideLines.ALWAYS
+            || settings.guideLines == TableSettings.GuideLines.HOVER && hovered;
+        if (guide && hasGuide(action.name())) {
+            TableProjection.Point pt;
+            if (immersive) {
+                int tile = view.riichi() != null && view.riichi().focus() != null ? view.riichi().focus().tile()
+                    : view.scored() != null && game.focus() >= 0 ? game.focus()
+                    : action.tiles().isEmpty() ? Tile.ABSENT : action.tiles().getFirst();
+                pt = renderer.screenPointOfTile(tile);
+            } else {
+                pt = renderer.projectFocusOrAction(view, game, action);
+            }
+            if (pt != null) elbow(Math.round(pt.x()), Math.round(pt.y()), bx, by, btnH,
+                hovered ? 0xffffdc89 : 0xff8fbca9);
+        }
+        if (settings.highlightTiles && hovered && consumesHand(action.name())) {
+            for (int tile : action.tiles()) {
+                var own = immersive ? renderer.screenPointOfTile(tile) : renderer.projectHandTile(tile);
+                if (own != null) elbow(Math.round(own.x()), Math.round(own.y()), bx, by, btnH, 0xffdfc98e);
+            }
+        }
+    }
+
     Bounds draw(TableView view, TableView.Game game, int automationWidth, int leftClearance) {
         var renderer = screen.renderer;
         var settings = renderer.controller.settings;
@@ -193,6 +248,8 @@ final class ActionStrip extends Gui {
             String label = I18n.format(choosingRiichi ? "ui.mchjong.cancel_riichi" : "action.mchjong.riichi");
             boolean advised = !choosingRiichi && riichiIndices.stream().anyMatch(screen.advice::recommends);
             Style style = disabled ? Style.DISABLED : choosingRiichi ? Style.SELECTED : advised ? Style.PRIMARY : Style.TILE;
+            boolean hoveredNow = !disabled && screen.hovering(bx, style == Style.SELECTED ? by - 2 : by, btnW, btnH);
+            if (!choosingRiichi) drawGuide(view, game, game.actions().get(riichiIndices.getFirst()), bx, by, btnH, hoveredNow);
             boolean hover = !disabled && screen.target(bx, style == Style.SELECTED ? by - 2 : by, btnW, btnH, () -> {
                 choosingRiichi = !choosingRiichi;
                 screen.clearSelection();
@@ -229,6 +286,8 @@ final class ActionStrip extends Gui {
             String title = screen.actionLabel(game, action);
             boolean primary = isWin(action.name()) || screen.advice.recommends(index);
             Style style = disabled ? Style.DISABLED : primary ? Style.PRIMARY : Style.TILE;
+            boolean hoveredNow = !disabled && screen.hovering(bx, by, btnW, btnH);
+            drawGuide(view, game, action, bx, by, btnH, hoveredNow);
             boolean hover = !disabled && screen.target(bx, by, btnW, btnH, () -> submit(view, index));
             MahjongUi.button(bx, by, btnW, btnH, "", style, hover);
 

@@ -16,7 +16,15 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
                  LegacyWorldSettings.Policy worldPolicy, boolean canEditWorld, TaiwanBill taiwanBill,
                  List<Wait> waits, ScoreBill scoreBill,
                  SettlementTiming.View settlementTiming, List<ScoreBill> scoreBills, List<BillNote> billNotes,
-                 List<PointTransfer> settlementTransfers, List<String> drawStatuses, List<List<Integer>> drawWaits) {
+                 List<PointTransfer> settlementTransfers, List<String> drawStatuses, List<List<Integer>> drawWaits,
+                 RoomInfo roomInfo) {
+    record RoomInfo(boolean manual, TimeControl clock, boolean manualTimeout,
+                    PlayerHandVisibility visibility, boolean openHands, MatchRules rules,
+                    List<ExternalBot> externalBots) {
+        RoomInfo {
+            externalBots = externalBots == null ? List.of() : List.copyOf(externalBots);
+        }
+    }
     record ClaimBanner(int tile, List<Integer> winners) {}
     record Wait(int kind, int remaining) {}
     record BillRow(String key, String suffix, String valueKey, int valueArg) {}
@@ -36,11 +44,31 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
               PaymentDrawers.View drawers, boolean allowHints, boolean hints, boolean freeCalculator,
               int dealTicks, int dealWaitTicks, MatchAutomation automation, BotServiceState botService,
               LegacyWorldSettings.Policy worldPolicy, boolean canEditWorld, TaiwanBill taiwanBill,
+              List<Wait> waits, ScoreBill scoreBill,
+              SettlementTiming.View settlementTiming, List<ScoreBill> scoreBills, List<BillNote> billNotes,
+              List<PointTransfer> settlementTransfers, List<String> drawStatuses, List<List<Integer>> drawWaits) {
+        this(incarnation, roomDecision, variant, viewer, host, lobby, members, controls, invite, exitVote, finished, settlement,
+            standings, scored, riichi, riichiCalculations, profile, freePlay, paused, drawers, allowHints, hints, freeCalculator,
+            dealTicks, dealWaitTicks, automation, botService, worldPolicy, canEditWorld, taiwanBill, waits, scoreBill,
+            settlementTiming, scoreBills, billNotes, settlementTransfers, drawStatuses, drawWaits,
+            lobby == null ? null : new RoomInfo(lobby.manual(), lobby.clock(), lobby.manualTimeout(),
+                lobby.visibility(), lobby.openHands(), lobby.rules(), lobby.externalBots()));
+    }
+
+    TableView(UUID incarnation, long roomDecision, String variant, int viewer, int host, Lobby lobby,
+              List<Member> members, List<Option> controls, boolean invite, ExitVote exitVote, boolean finished, boolean settlement,
+              boolean standings, Game scored, RiichiView riichi, List<LiveHand> riichiCalculations,
+              String profile, FreePlayView freePlay, boolean paused,
+              PaymentDrawers.View drawers, boolean allowHints, boolean hints, boolean freeCalculator,
+              int dealTicks, int dealWaitTicks, MatchAutomation automation, BotServiceState botService,
+              LegacyWorldSettings.Policy worldPolicy, boolean canEditWorld, TaiwanBill taiwanBill,
               List<Wait> waits, ScoreBill scoreBill) {
         this(incarnation, roomDecision, variant, viewer, host, lobby, members, controls, invite, exitVote, finished, settlement,
             standings, scored, riichi, riichiCalculations, profile, freePlay, paused, drawers, allowHints, hints, freeCalculator,
             dealTicks, dealWaitTicks, automation, botService, worldPolicy, canEditWorld, taiwanBill, waits, scoreBill,
-            null, scoreBill == null ? List.of() : List.of(scoreBill), List.of(), List.of(), List.of(), List.of());
+            null, scoreBill == null ? List.of() : List.of(scoreBill), List.of(), List.of(), List.of(), List.of(),
+            lobby == null ? null : new RoomInfo(lobby.manual(), lobby.clock(), lobby.manualTimeout(),
+                lobby.visibility(), lobby.openHands(), lobby.rules(), lobby.externalBots()));
     }
 
     TableView(UUID incarnation, long roomDecision, String variant, int viewer, int host, Lobby lobby,
@@ -102,8 +130,22 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
         boolean seated() { return presence == PlayerPresence.SEATED; }
     }
 
+    RoomInfo effectiveRoom() {
+        if (roomInfo != null) return roomInfo;
+        if (lobby != null) return new RoomInfo(lobby.manual(), lobby.clock(), lobby.manualTimeout(),
+            lobby.visibility(), lobby.openHands(), lobby.rules(), lobby.externalBots());
+        return null;
+    }
+
+    MatchRules matchRules() {
+        if (lobby != null) return lobby.rules();
+        return roomInfo != null ? roomInfo.rules() : null;
+    }
+
     String botName(Member member) {
-        List<ExternalBot> bots = lobby != null ? lobby.externalBots() : riichi != null ? riichi.externalBots() : List.of();
+        List<ExternalBot> bots = lobby != null ? lobby.externalBots()
+            : roomInfo != null ? roomInfo.externalBots()
+            : riichi != null ? riichi.externalBots() : List.of();
         for (var bot : bots) if (bot.id().equals(member.externalBotId())) return bot.name();
         return member.externalBotId();
     }
@@ -235,10 +277,14 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
             && !room.paused() && room.exitVote() == null && room.settlement() == null;
         boolean results = room.settlement() != null && !room.settlement().standings() && room.exitVote() == null;
         var riichi = session instanceof RiichiSession r ? r : null;
-        var lobby = room.lobby() ? new Lobby(room.seating(), room.manual(), session.timeControl(), room.manualTimeout(),
+        var currentRules = MatchRules.current(session);
+        var extBots = riichi == null ? List.<ExternalBot>of() : riichi.externalBots();
+        var info = new RoomInfo(room.manual(), session.timeControl(), room.manualTimeout(),
             riichi == null ? null : riichi.playerHandVisibility(), riichi != null && riichi.openHands(),
-            MatchRules.current(session), equipmentProblems.isEmpty() ? null : equipmentProblems.getFirst(),
-            equipmentProblems, riichi == null ? List.of() : riichi.externalBots(), redOptions) : null;
+            currentRules, extBots);
+        var lobby = room.lobby() ? new Lobby(room.seating(), room.manual(), session.timeControl(), room.manualTimeout(),
+            info.visibility(), info.openHands(), currentRules, equipmentProblems.isEmpty() ? null : equipmentProblems.getFirst(),
+            equipmentProblems, extBots, redOptions) : null;
         var live = room.lobby() || riichi == null ? null : riichi.view(actor);
         boolean computeWaits = room.convenienceHints() && room.viewerSeat() >= 0 && !room.lobby()
             && !room.paused() && room.exitVote() == null && room.settlement() == null && free == null;
@@ -261,7 +307,8 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
             worldPolicy, canEditWorld,
             results && session instanceof TaiwanSession taiwan ? TaiwanBill.of(taiwan.view(actor).game()) : null,
             waits, extras.bills().isEmpty() ? null : extras.bills().getFirst(),
-            room.settlement(), extras.bills(), extras.notes(), extras.transfers(), extras.drawStatuses(), extras.drawWaits());
+            room.settlement(), extras.bills(), extras.notes(), extras.transfers(), extras.drawStatuses(), extras.drawWaits(),
+            info);
     }
 
     private record SettlementExtras(List<ScoreBill> bills, List<BillNote> notes, List<PointTransfer> transfers,

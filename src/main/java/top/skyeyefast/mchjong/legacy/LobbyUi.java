@@ -151,7 +151,7 @@ class LobbyUi extends Gui {
                 if (item.current()) Icon.CHECK.draw(m.x + rowWidth - 11, y + 7, GOLD);
             }
             scrollThumb(m.x + m.width - 5, m.y + 3, m.rows * 21, m.first, m.rows, m.items.size());
-            screen.target(0, 0, screen.width, screen.height, this::dismiss);
+            screen.backdropTarget(0, 0, screen.width, screen.height, this::dismiss);
         }
         if (tip != null) screen.drawHoveringText(font.listFormattedStringToWidth(tip, Math.min(220, screen.width / 2)), mx, my);
     }

@@ -114,7 +114,8 @@ final class RulesEditor {
     private void reload() {
         baseline = view.roomDecision();
         category = page = 0;
-        reset(view.lobby().rules());
+        var rules = view.matchRules();
+        if (rules != null) reset(rules);
     }
 
     private void reset(MatchRules rules) {
@@ -129,16 +130,17 @@ final class RulesEditor {
     boolean receive(TableView next) {
         if (!view.incarnation().equals(next.incarnation()) || !view.variant().equals(next.variant())) return true;
         view = next;
-        if (pending) {
+        var rules = next.matchRules();
+        if (pending && rules != null) {
             pending = false;
-            if (draft.equals(next.lobby().rules())) return true;
+            if (draft.equals(rules)) return true;
             rejected = true;
         }
         return false;
     }
 
     private boolean stale() { return view.roomDecision() != baseline; }
-    private boolean editable() { return !pending && !stale() && view.host() == view.viewer() && view.exitVote() == null; }
+    private boolean editable() { return view.lobby() != null && !pending && !stale() && view.host() == view.viewer() && view.exitVote() == null; }
 
     private boolean canCustomize(int option) {
         return editable() && (view.worldPolicy().allowCustomRules() || model instanceof HongKongRules
@@ -146,7 +148,8 @@ final class RulesEditor {
     }
 
     private boolean canSupplyReds(boolean sanma, RedFives reds) {
-        return (view.lobby().redOptions() & 1 << ((sanma ? 3 : 0) + reds.ordinal())) != 0;
+        int mask = view.lobby() != null ? view.lobby().redOptions() : TableView.Lobby.ALL_RED_OPTIONS;
+        return (mask & 1 << ((sanma ? 3 : 0) + reds.ordinal())) != 0;
     }
 
     private boolean canSupplyRules(RiichiRules rules) {
@@ -276,12 +279,14 @@ final class RulesEditor {
             : !editable() ? "host_only" : lock != null ? lock : !invalid.isEmpty() ? "invalid" : null;
         if (status != null) ui.text(format("rules.mchjong." + status), x, paging - 12, width, GOLD);
         int half = (span - 6) / 2;
-        boolean changed = !draft.equals(view.lobby().rules());
-        if (stale() || rejected)
+        boolean changed = view.lobby() != null && !draft.equals(view.matchRules());
+        if (view.lobby() == null) {
+            ui.control(left, footer, span, 20, format("gui.back"), Style.TILE, close);
+        } else if (stale() || rejected)
             ui.control(left, footer, half, 20, format("rules.mchjong.reload"), Style.PRIMARY, this::reload);
         else ui.control(left, footer, half, 20, format("rules.mchjong.apply"), Style.PRIMARY,
             editable() && lock == null && changed && invalid.isEmpty() ? this::apply : null);
-        ui.control(left + half + 6, footer, half, 20, format("gui.cancel"), Style.TILE, close);
+        if (view.lobby() != null) ui.control(left + half + 6, footer, half, 20, format("gui.cancel"), Style.TILE, close);
     }
 
     private List<IntConsumer> rows() {
@@ -362,7 +367,7 @@ final class RulesEditor {
         if (rules.variant() == MahjongVariant.RIICHI) {
             int count = RiichiPreset.values()[rules.preset()].players();
             if (count != view.members().size()) {
-                if (view.lobby().stage() != RoomSeating.Stage.GATHERING) return format("rules.mchjong.count_stage_locked");
+                if (view.lobby() == null || view.lobby().stage() != RoomSeating.Stage.GATHERING) return format("rules.mchjong.count_stage_locked");
                 if (count == 3 && !view.members().get(3).name().isEmpty()) return format("rules.mchjong.count_occupied");
             }
         }
@@ -375,7 +380,7 @@ final class RulesEditor {
         for (int i = 0; i < 2; i++) {
             int count = 4 - i, left = x + caption + i * (cell + 4);
             boolean occupied = count == 3 && view.members().size() == 4 && !view.members().get(3).name().isEmpty();
-            boolean locked = view.lobby().stage() != RoomSeating.Stage.GATHERING;
+            boolean locked = view.lobby() == null || view.lobby().stage() != RoomSeating.Stage.GATHERING;
             var forced = view.worldPolicy().forcedPreset();
             boolean prohibited = forced != null && forced.players() != count;
             RiichiRules matching = null;
