@@ -4,13 +4,18 @@ import net.minecraft.nbt.NBTTagCompound;
 
 /** Strictly public presentation. Chunk watchers never receive stacks, hand identities or private session data. */
 record TableAppearance(Equipment.Material wood, int cloth, boolean scorer, Equipment.Material material, int back,
-                       String preset, int glassBack) {
+                       String preset, int glassBack, boolean drawers) {
     static final TableAppearance EMPTY = new TableAppearance(Equipment.Material.OAK, -1, false,
-        Equipment.Material.BONE, -1, "", -1);
+        Equipment.Material.BONE, -1, "", -1, false);
 
     TableAppearance(Equipment.Material wood, int cloth, boolean scorer, Equipment.Material material, int back,
                     String preset) {
-        this(wood, cloth, scorer, material, back, preset, -1);
+        this(wood, cloth, scorer, material, back, preset, -1, false);
+    }
+
+    TableAppearance(Equipment.Material wood, int cloth, boolean scorer, Equipment.Material material, int back,
+                    String preset, int glassBack) {
+        this(wood, cloth, scorer, material, back, preset, glassBack, false);
     }
 
     NBTTagCompound write() {
@@ -22,6 +27,7 @@ record TableAppearance(Equipment.Material wood, int cloth, boolean scorer, Equip
         tag.setInteger("Back", back);
         tag.setString("Preset", preset);
         tag.setInteger("GlassBack", glassBack);
+        tag.setBoolean("Drawers", drawers);
         return tag;
     }
 
@@ -31,12 +37,12 @@ record TableAppearance(Equipment.Material wood, int cloth, boolean scorer, Equip
         String preset = tag.getString("Preset");
         return new TableAppearance(wood.wood() ? wood : Equipment.Material.OAK, color(tag, "Cloth"),
             tag.getBoolean("Scorer"), material, color(tag, "Back"), Equipment.PRESETS.contains(preset) ? preset : "",
-            color(tag, "GlassBack"));
+            color(tag, "GlassBack"), tag.getBoolean("Drawers"));
     }
 
     TableAppearance forGlass() {
         return material == Equipment.Material.GLASS ? this
-            : new TableAppearance(wood, cloth, scorer, Equipment.Material.GLASS, glassBack, preset, glassBack);
+            : new TableAppearance(wood, cloth, scorer, Equipment.Material.GLASS, glassBack, preset, glassBack, drawers);
     }
 
     private static int color(NBTTagCompound tag, String key) {

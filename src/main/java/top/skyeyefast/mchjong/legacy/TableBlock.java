@@ -49,14 +49,15 @@ public final class TableBlock extends Block {
             return true;
         }
         if (player.isSpectator()) return true;
-        if (table.canEquip() && (player.isSneaking() || !table.hasSupplies(table.requiredDice()))) {
-            if (!table.canEquip(player)) {
-                player.sendStatusMessage(new net.minecraft.util.text.TextComponentTranslation(
-                    "message.mchjong.equipment_members_only"), true);
-                return true;
-            }
-            player.openGui(MchjongLegacy.INSTANCE, TableNetwork.EQUIPMENT, world, pos.getX(), pos.getY(), pos.getZ());
-        } else TableSeats.open(player, table);
+        var held = player.getHeldItem(hand);
+        if (held.getItem() == Equipment.CLOTH) return table.useCloth(player, held);
+        if (held.getItem() == MchjongLegacy.BOX) {
+            table.openStorage(player);
+            return true;
+        }
+        if (table.removeCloth(player, side)) return true;
+        if (player.isSneaking() || !table.canEquip()) TableSeats.open(player, table);
+        else table.openStorage(player);
         return true;
     }
 

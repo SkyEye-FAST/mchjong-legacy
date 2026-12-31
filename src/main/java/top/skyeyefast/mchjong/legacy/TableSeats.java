@@ -114,10 +114,6 @@ public final class TableSeats {
         int assigned = room == null ? -1 : room.seatOf(player.getUniqueID());
         if (seat >= 0 && (assigned >= 0 && assigned != seat || assigned < 0 && room != null && room.occupied(seat)))
             return fail(player, "occupied");
-        if (table.canEquip(player) && !table.hasSupplies(table.requiredDice())) {
-            player.openGui(MchjongLegacy.INSTANCE, TableNetwork.EQUIPMENT, world, pos.getX(), pos.getY(), pos.getZ());
-            return false;
-        }
         SeatEntity mount = null;
         if (physical(table) && !mounted(player, table)) {
             if (seat < 0 || !placed(table, seat)) return fail(player, "missing_stool");

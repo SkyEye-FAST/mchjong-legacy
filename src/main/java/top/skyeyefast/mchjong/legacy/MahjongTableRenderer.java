@@ -21,9 +21,9 @@ final class MahjongTableRenderer extends TileEntitySpecialRenderer<TableEntity> 
 
     @Override public void render(TableEntity table, double x, double y, double z, float partial, int destroyStage, float alpha) {
         boolean automatic = table.getBlockType() == MchjongLegacy.AUTOMATIC;
-        boolean drawers = Minecraft.getMinecraft().currentScreen instanceof TableScreen screen
-            && screen.renderer.hasDrawers(table.getPos());
         var appearance = table.appearance();
+        boolean drawers = !automatic || appearance.drawers()
+            || Minecraft.getMinecraft().currentScreen instanceof TableScreen screen && screen.renderer.hasDrawers(table.getPos());
         boolean cloth = appearance.cloth() >= 0;
         var model = models.computeIfAbsent((automatic ? 1 : 0) + (drawers ? 2 : 0) + (cloth ? 4 : 0),
             _ -> new FurnitureMesh(automatic, drawers, cloth));

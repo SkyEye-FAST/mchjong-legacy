@@ -59,6 +59,9 @@ final class WashizuAndChartTest {
         assertEquals(3, glass.back());
         assertSame(glass, glass.forGlass());
         assertEquals(-1, TableAppearance.EMPTY.glassBack());
+        var withDrawers = new TableAppearance(Equipment.Material.OAK, 1, false, Equipment.Material.BONE, 2, "kansai", 3, true);
+        assertTrue(TableAppearance.read(withDrawers.write()).drawers());
+        assertFalse(TableAppearance.read(base.write()).drawers());
     }
 
     @Test void tableProjectionDistanceSquaredOrdersDepthAndLateralOffset() {

@@ -1,13 +1,16 @@
 package top.skyeyefast.mchjong.legacy;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import javax.annotation.Nonnull;
 import net.minecraft.init.Items;
 import net.minecraft.item.EnumDyeColor;
 import net.minecraft.item.ItemStack;
 import net.minecraftforge.items.ItemStackHandler;
+import top.skyeyefast.mchjong.engine.PreparationProblem;
 import top.skyeyefast.mchjong.engine.RedFives;
 import top.skyeyefast.mchjong.engine.Tile;
 
@@ -103,14 +106,37 @@ final class BoxInventory extends ItemStackHandler {
     }
 
     record Design(Equipment.Material material, int back, String preset) {}
-
-    /** Select one uniform subset. Spare tiles in the same box never supply a missing face in another finish. */
-    Design select(List<Integer> required) {
-        return select(required, material -> true);
+    record Check(Design design, List<PreparationProblem> problems, int missing) {
+        Check { problems = List.copyOf(problems); }
     }
 
-    /** Select one uniform subset matching the given material predicate. */
-    Design select(List<Integer> required, Predicate<Equipment.Material> materials) {
+    static int[] requirementCounts(List<Integer> tiles) {
+        var required = new int[84];
+        for (int tile : tiles) {
+            int face = Tile.isFlower(tile) ? 34 + tile - 136 : Tile.kind(tile);
+            required[2 * face + (Tile.red(tile) ? 1 : 0)]++;
+        }
+        return required;
+    }
+
+    static int[] glassRequirementCounts(List<Integer> tiles, boolean glass) {
+        var required = new int[84];
+        for (int tile : tiles) {
+            boolean tileGlass = !Tile.isFlower(tile) && Tile.physicalId(tile) % 4 != 0;
+            if (tileGlass != glass) continue;
+            int face = Tile.isFlower(tile) ? 34 + tile - 136 : Tile.kind(tile);
+            required[2 * face + (Tile.red(tile) ? 1 : 0)]++;
+        }
+        return required;
+    }
+
+    static Check inspectBox(ItemStack box, int[] required, Predicate<Equipment.Material> materials) {
+        if (box.isEmpty()) return new Check(null, List.of(PreparationProblem.CASE), total(required));
+        if (!valid(box)) return new Check(null, List.of(PreparationProblem.INVALID_CASE), total(required));
+        return new BoxInventory(box).inspect(required, materials);
+    }
+
+    Check inspect(int[] required, Predicate<Equipment.Material> materials) {
         var stock = new LinkedHashMap<Design, int[]>();
         for (int i = 0; i < TILES; i++) {
             var stack = getStackInSlot(i);
@@ -119,20 +145,61 @@ final class BoxInventory extends ItemStackHandler {
             if (!materials.test(material)) continue;
             var style = new Design(material, Equipment.color(stack), Equipment.preset(stack));
             int key = Equipment.face(stack) * 2 + (Equipment.red(stack) ? 1 : 0);
-            stock.computeIfAbsent(style, _ -> new int[84])[key] += stack.getCount();
+            if (key < 0 || key >= required.length || required[key] == 0) continue;
+            stock.computeIfAbsent(style, _ -> new int[required.length])[key] += stack.getCount();
         }
         for (var entry : stock.entrySet()) {
-            boolean fits = true;
-            for (int id : required) {
-                int face = Tile.isFlower(id) ? 34 + id - 136 : Tile.kind(id);
-                if (--entry.getValue()[face * 2 + (Tile.red(id) ? 1 : 0)] < 0) {
-                    fits = false;
-                    break;
-                }
-            }
-            if (fits) return entry.getKey();
+            if (missing(entry.getValue(), required) == 0) return new Check(entry.getKey(), List.of(), 0);
         }
-        return null;
+        int[] combined = new int[required.length];
+        for (var counts : stock.values()) add(combined, counts);
+        var problems = new ArrayList<PreparationProblem>();
+        for (int i = 0; i < required.length; i++) if (combined[i] < required[i]) {
+            var problem = i >= 68 ? PreparationProblem.FLOWERS : i % 2 == 1 ? PreparationProblem.RED_FIVES : PreparationProblem.TILES;
+            if (!problems.contains(problem)) problems.add(problem);
+        }
+        if (!stock.isEmpty()) {
+            if (!completeGroup(stock, Design::material, required)) problems.add(PreparationProblem.MATERIAL);
+            if (!completeGroup(stock, Design::back, required)) problems.add(PreparationProblem.BACK);
+            if (!completeGroup(stock, Design::preset, required)) problems.add(PreparationProblem.FACE);
+        }
+        if (missing(combined, required) > 0)
+            problems.removeIf(p -> p == PreparationProblem.MATERIAL || p == PreparationProblem.BACK || p == PreparationProblem.FACE);
+        if (problems.isEmpty()) problems.add(PreparationProblem.UNIFORM_SET);
+        int bestMissing = stock.values().stream().mapToInt(counts -> missing(counts, required)).min().orElse(total(required));
+        return new Check(null, problems, bestMissing);
+    }
+
+    private static boolean completeGroup(LinkedHashMap<Design, int[]> stocks, Function<Design, ?> key, int[] required) {
+        var groups = new LinkedHashMap<Object, int[]>();
+        stocks.forEach((design, counts) -> add(groups.computeIfAbsent(key.apply(design), _ -> new int[required.length]), counts));
+        return groups.values().stream().anyMatch(counts -> missing(counts, required) == 0);
+    }
+
+    private static void add(int[] target, int[] source) {
+        for (int i = 0; i < target.length; i++) target[i] += source[i];
+    }
+
+    private static int total(int[] required) {
+        int sum = 0;
+        for (int count : required) sum += count;
+        return sum;
+    }
+
+    private static int missing(int[] stock, int[] required) {
+        int count = 0;
+        for (int i = 0; i < required.length; i++) count += Math.max(0, required[i] - stock[i]);
+        return count;
+    }
+
+    /** Select one uniform subset. Spare tiles in the same box never supply a missing face in another finish. */
+    Design select(List<Integer> required) {
+        return select(required, material -> true);
+    }
+
+    /** Select one uniform subset matching the given material predicate. */
+    Design select(List<Integer> required, Predicate<Equipment.Material> materials) {
+        return inspect(requirementCounts(required), materials).design();
     }
 
     /** Validate the entire transaction before replacing a single stack. */

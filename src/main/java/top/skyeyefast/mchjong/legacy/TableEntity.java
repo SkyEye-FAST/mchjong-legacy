@@ -62,6 +62,71 @@ public final class TableEntity extends TileEntity implements ITickable {
         return session instanceof FreePlaySession || physicalMatch && (session.manual() || equipment.manualPayments());
     }
 
+    boolean manualPayments() {
+        return getBlockType() == MchjongLegacy.MANUAL || equipment.manualPayments() || session instanceof FreePlaySession;
+    }
+
+    public boolean equipmentReady() {
+        if (session != null) {
+            return equipmentProblem == null && equipment.hasCloth() && equipment.activeBox() >= 0
+                && (getBlockType() == MchjongLegacy.AUTOMATIC || !session.requiresGlassSet() || equipment.hasTileBag());
+        }
+        return equipment.readyForDefault();
+    }
+
+    void openStorage(EntityPlayer player) {
+        if (world.isRemote || player.isSpectator()) return;
+        if (!canEquip()) {
+            player.sendStatusMessage(new TextComponentTranslation("message.mchjong.equipment_locked"), true);
+            return;
+        }
+        if (!canEquip(player)) {
+            player.sendStatusMessage(new TextComponentTranslation("message.mchjong.equipment_members_only"), true);
+            return;
+        }
+        for (var stack : equipment.drainLegacyDice()) give(player, stack);
+        if (session != null && session.lobby()) configureEquipment(session);
+        else equipment.refreshSelectionForGui();
+        player.openGui(MchjongLegacy.INSTANCE, TableNetwork.EQUIPMENT, world, pos.getX(), pos.getY(), pos.getZ());
+    }
+
+    boolean useCloth(EntityPlayer player, net.minecraft.item.ItemStack stack) {
+        if (stack.getItem() != Equipment.CLOTH) return false;
+        if (world.isRemote || player.isSpectator()) return true;
+        if (!canEquip()) {
+            player.sendStatusMessage(new TextComponentTranslation("message.mchjong.equipment_locked"), true);
+            return true;
+        }
+        if (!canEquip(player)) {
+            player.sendStatusMessage(new TextComponentTranslation("message.mchjong.equipment_members_only"), true);
+            return true;
+        }
+        var previous = equipment.installCloth(stack);
+        if (!player.capabilities.isCreativeMode) stack.shrink(1);
+        give(player, previous);
+        if (session != null && session.lobby()) configureEquipment(session);
+        return true;
+    }
+
+    boolean removeCloth(EntityPlayer player, net.minecraft.util.EnumFacing side) {
+        if (!player.isSneaking() || !player.getHeldItemMainhand().isEmpty() || !player.getHeldItemOffhand().isEmpty()
+            || player.isSpectator() || !canEquip() || side != net.minecraft.util.EnumFacing.UP) return false;
+        if (world.isRemote) return true;
+        if (!canEquip(player)) {
+            player.sendStatusMessage(new TextComponentTranslation("message.mchjong.equipment_members_only"), true);
+            return true;
+        }
+        var removed = equipment.removeCloth();
+        if (removed.isEmpty()) return false;
+        give(player, removed);
+        if (session != null && session.lobby()) configureEquipment(session);
+        return true;
+    }
+
+    private static void give(EntityPlayer player, net.minecraft.item.ItemStack stack) {
+        if (!stack.isEmpty() && !player.inventory.addItemStackToInventory(stack)) player.dropItem(stack, false);
+    }
+
     TableAppearance appearance() { return equipment.appearance(); }
 
     boolean configureEquipment(TableSession candidate) {
@@ -78,7 +143,7 @@ public final class TableEntity extends TileEntity implements ITickable {
     }
 
     public boolean hasSupplies(int dice) {
-        return getBlockType() == MchjongLegacy.AUTOMATIC || equipment.supplied(dice);
+        return equipmentReady();
     }
 
     public TableSession session() { return session; }
@@ -217,8 +282,8 @@ public final class TableEntity extends TileEntity implements ITickable {
         }
         if (verifyStock) {
             verifyStock = false;
-            if (physicalMatch && (!equipment.physical()
-                    || equipment.prepare(session, getBlockType() == MchjongLegacy.AUTOMATIC) != null)) {
+            if (!equipment.hasCloth()
+                    || equipment.prepare(session, getBlockType() == MchjongLegacy.AUTOMATIC) != null) {
                 // A restored physical match must not resume using virtual stock or fabricate its missing items.
                 session.closeMatch();
                 drawers = null;
@@ -227,7 +292,7 @@ public final class TableEntity extends TileEntity implements ITickable {
                 return;
             }
         }
-        if (!session.incarnation().equals(observedMatch)) physicalMatch = equipment.physical();
+        if (!session.incarnation().equals(observedMatch)) physicalMatch = true;
         boolean playing = session.handInPlay();
         boolean dealing = session.dealing();
         if (session.incarnation().equals(observedMatch) && getBlockType() == MchjongLegacy.AUTOMATIC
@@ -253,7 +318,6 @@ public final class TableEntity extends TileEntity implements ITickable {
                 player.sendStatusMessage(new TextComponentTranslation("message.mchjong.table_unavailable"), true);
                 return false;
             }
-            if (getBlockType() == MchjongLegacy.MANUAL && !hasSupplies(requiredDice())) return false;
             session = VariantDefinitions.createDefaultSession(UUID.randomUUID(), RANDOM.nextLong());
             if (queuedDebugRig != null) {
                 session.queueDebugRig(queuedDebugRig);
@@ -438,12 +502,6 @@ public final class TableEntity extends TileEntity implements ITickable {
                 if (index < 0 || index >= variants.size()) return;
                 var replacement = session.selectVariant(actor, request.incarnation, token, variants.get(index));
                 if (replacement == null) return;
-                if (session.manual() && !hasSupplies(replacement.diceCount())) {
-                    var player = world.getPlayerEntityByUUID(actor);
-                    if (player != null) player.sendStatusMessage(new TextComponentTranslation("legacy.mchjong.need_dice",
-                        replacement.diceCount()), false);
-                    return;
-                }
                 session = replacement;
                 applyWorldPolicy();
                 synchronizeSeats();
@@ -485,7 +543,6 @@ public final class TableEntity extends TileEntity implements ITickable {
                 var profiles = VariantDefinitions.freePlayProfiles();
                 if (index < 0 || index >= profiles.size()) return;
                 var profile = profiles.get(index);
-                if (free.manual() && !hasSupplies(profile.dice())) return;
                 if (!free.configureRules(actor, token, new FreePlayRules(profile.id()))) return;
                 configureEquipment(free);
             }
