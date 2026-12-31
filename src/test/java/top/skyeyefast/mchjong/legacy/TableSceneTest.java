@@ -125,4 +125,37 @@ final class TableSceneTest {
         assertEquals(3, TableBoard.side(0, 1, 3));
         assertEquals(2, TableBoard.side(0, 2, 4));
     }
+
+    @Test void drawerBoundsAndHandlingDragCompletionMatchGeometry() {
+        assertEquals(0, TableGeometry.drawerSide(new net.minecraft.util.math.Vec3d(0, 0.74, TableGeometry.FELT_HALF_WIDTH + 0.08)));
+        assertEquals(1, TableGeometry.drawerSide(new net.minecraft.util.math.Vec3d(TableGeometry.FELT_HALF_WIDTH + 0.08, 0.74, 0)));
+        assertEquals(-1, TableGeometry.drawerSide(new net.minecraft.util.math.Vec3d(0, 0.94, 0)));
+
+        var start = new net.minecraft.util.math.Vec3d(0.0, TableGeometry.FELT_Y, 0.0);
+        assertTrue(TableHandlingDrag.completes("shuffle", 0, false, 0.76, 1.2,
+            start, new net.minecraft.util.math.Vec3d(0.4, TableGeometry.FELT_Y, 0.0)));
+        assertFalse(TableHandlingDrag.completes("shuffle", 0, false, 0.76, 1.2,
+            start, new net.minecraft.util.math.Vec3d(0.05, TableGeometry.FELT_Y, 0.0)));
+        assertTrue(TableHandlingDrag.completes("shuffle", 0, true, 0.76, 1.2,
+            new net.minecraft.util.math.Vec3d(0.5, TableGeometry.FELT_Y, 0.0),
+            new net.minecraft.util.math.Vec3d(0.0, TableGeometry.FELT_Y, 0.0)));
+        assertTrue(TableHandlingDrag.completes("build_wall", 0, false, 0.76, 1.2,
+            start, new net.minecraft.util.math.Vec3d(0.0, TableGeometry.FELT_Y, 0.76)));
+        assertTrue(TableHandlingDrag.completes("take_packet", 0, false, 0.76, 1.2,
+            new net.minecraft.util.math.Vec3d(0.0, TableGeometry.FELT_Y, 0.76),
+            new net.minecraft.util.math.Vec3d(0.0, TableGeometry.FELT_Y, 1.2)));
+    }
+
+    @Test void chineseHandOrderPreservesCustomOrderAndReorders() {
+        var order = new ChineseHandOrder();
+        var id = java.util.UUID.randomUUID();
+        var initial = java.util.List.of(10, 20, 30, 40);
+        assertEquals(initial, order.apply(initial, 40, id, 1));
+        order.toggleAutoSort(initial, 40, id, 1);
+        assertFalse(order.autoSort());
+        assertTrue(order.reorder(30, 10, false));
+        assertEquals(java.util.List.of(30, 10, 20, 40), order.apply(initial, 40, id, 1));
+        assertTrue(order.reorder(10, 20, true));
+        assertEquals(java.util.List.of(30, 20, 10, 40), order.apply(initial, 40, id, 1));
+    }
 }

@@ -1,9 +1,13 @@
 package top.skyeyefast.mchjong.legacy;
 
+import java.util.function.Function;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Gui;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.block.model.ItemCameraTransforms;
+import net.minecraft.client.resources.I18n;
 import net.minecraft.item.ItemStack;
+import net.minecraft.util.math.Vec3d;
 import top.skyeyefast.mchjong.engine.FreePlayProfile;
 import top.skyeyefast.mchjong.engine.VariantDefinitions;
 
@@ -12,6 +16,67 @@ final class TableDice {
     private final ItemStack stack = new ItemStack(MchjongLegacy.DICE);
     private final int[] faces = new int[3];
     private int count;
+    private int areaX, areaY, areaW, areaH;
+    private boolean hasArea;
+
+    boolean hasDice() { return count > 0; }
+
+    void updateArea(boolean console, int dealer, Function<Vec3d, TableProjection.Point> project) {
+        hasArea = false;
+        if (count <= 0) return;
+        double left = Double.POSITIVE_INFINITY, right = Double.NEGATIVE_INFINITY;
+        double top = Double.POSITIVE_INFINITY, bottom = Double.NEGATIVE_INFINITY;
+        float scale = console ? .09f : .12f;
+        double halfSize = .3125 * scale;
+        for (int i = 0; i < count; i++) {
+            Vec3d p = console
+                ? TableGeometry.orient(i == 0 ? -.2 : .2, TableGeometry.FELT_Y + TableIndicator.CONSOLE_HEIGHT + halfSize, i == 2 ? -.2 : .2, dealer)
+                : new Vec3d(i == 2 ? 0 : i == 0 ? -.065 : .065, TableGeometry.FELT_Y + halfSize, count == 3 ? i == 2 ? .05 : -.075 : -.06);
+            var pt = project.apply(p);
+            if (pt == null) return;
+            left = Math.min(left, pt.x() - 12);
+            right = Math.max(right, pt.x() + 12);
+            top = Math.min(top, pt.y() - 10);
+            bottom = Math.max(bottom, pt.y() + 10);
+        }
+        areaX = (int) left;
+        areaY = (int) top;
+        areaW = (int) Math.ceil(right - left);
+        areaH = (int) Math.ceil(bottom - top);
+        hasArea = true;
+    }
+
+    boolean hit(int x, int y) {
+        return hasArea && x >= areaX && x < areaX + areaW && y >= areaY && y < areaY + areaH;
+    }
+
+    void renderOverlay(int mouseX, int mouseY, boolean canPickUp) {
+        if (!hasArea || !hit(mouseX, mouseY)) return;
+        if (canPickUp) MahjongUi.outline(areaX, areaY, areaW, areaH, MahjongUi.GOLD);
+        var font = Minecraft.getMinecraft().fontRenderer;
+        if (faces[0] == 0) {
+            if (canPickUp) {
+                String msg = I18n.format("action.mchjong.pick_up_dice");
+                int w = font.getStringWidth(msg) + 10;
+                int x = Math.max(4, mouseX + 12);
+                int y = Math.max(4, mouseY - 18);
+                MahjongUi.groove(x, y, w, 16, false, false);
+                font.drawStringWithShadow(msg, x + 5, y + 4, MahjongUi.IVORY);
+            }
+            return;
+        }
+        int total = 0;
+        for (int i = 0; i < count; i++) total += faces[i];
+        int width = 28 * count + 10 + font.getStringWidth(Integer.toString(total));
+        int x = Math.max(4, Math.min(mouseX + 12, Minecraft.getMinecraft().currentScreen.width - width - 4));
+        int y = Math.max(4, Math.min(mouseY - 28, Minecraft.getMinecraft().currentScreen.height - 28));
+        MahjongUi.groove(x, y, width, 24, false, false);
+        for (int i = 0; i < count; i++) {
+            TableScreen.die(faces[i], x + 4 + 28 * i, y + 5);
+            if (i > 0) font.drawStringWithShadow("+", x + 28 * i - 5, y + 8, MahjongUi.IVORY);
+        }
+        font.drawStringWithShadow("= " + total, x + 28 * count - 5, y + 8, MahjongUi.IVORY);
+    }
 
     void update(TableView view, TableBoardState state) {
         count = 0;

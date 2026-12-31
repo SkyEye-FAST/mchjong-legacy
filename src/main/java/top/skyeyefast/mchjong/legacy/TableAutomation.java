@@ -29,6 +29,7 @@ final class TableAutomation extends Gui {
         var riichi = view.riichi();
         var auto = riichi == null ? null : riichi.autoPlay();
         if (riichi != null && auto != null) result.add(new Option("ui.mchjong.auto_sort", auto.sort(), null, RIICHI_CONTROL, 0, riichi.decision()));
+        else if (view.scored() != null) result.add(new Option("ui.mchjong.auto_sort", screen.chineseOrder.autoSort(), null, null, -1, 0));
         for (var option : MatchAutomation.Option.values()) {
             var binding = switch (option) {
                 case WIN -> TableKeys.WIN;
@@ -58,7 +59,12 @@ final class TableAutomation extends Gui {
     }
 
     private void send(TableView view, Option option) {
-        if (!screen.acceptsKeys() || Minecraft.getSystemTime() < pendingUntil) return;
+        if (!screen.acceptsKeys()) return;
+        if (option.kind() == null) {
+            screen.toggleChineseAutoSort();
+            return;
+        }
+        if (Minecraft.getSystemTime() < pendingUntil) return;
         pendingUntil = Minecraft.getSystemTime() + 1500;
         TableNetwork.choose(screen.inventorySlots.windowId, view.incarnation(), option.kind(), option.token(),
             option.index(), List.of(option.enabled() ? 0 : 1));

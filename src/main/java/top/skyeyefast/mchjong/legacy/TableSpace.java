@@ -89,8 +89,19 @@ public final class TableSpace extends Block {
     @Override public AxisAlignedBB getBoundingBox(IBlockState state, IBlockAccess world, BlockPos pos) {
         BlockPos offset = OFFSETS.get(state.getValue(EDGE));
         double x = offset.getX() - .5, z = offset.getZ() - .5, half = TableGeometry.OUTER_HALF_WIDTH;
-        return new AxisAlignedBB(Math.max(0, -half - x), .75, Math.max(0, -half - z),
+        var box = new AxisAlignedBB(Math.max(0, -half - x), .75, Math.max(0, -half - z),
             Math.min(1, half - x), 1, Math.min(1, half - z));
+        BlockPos center = center(pos, state);
+        if (world.getTileEntity(center) instanceof TableEntity table && table.manualPayments()) {
+            var cell = new AxisAlignedBB(pos);
+            for (int side = 0; side < 4; side++) {
+                var drawer = TableGeometry.drawerBounds(side).offset(center.getX() + .5, center.getY(), center.getZ() + .5);
+                if (drawer.intersects(cell)) {
+                    box = box.union(drawer.intersect(cell).offset(-pos.getX(), -pos.getY(), -pos.getZ()));
+                }
+            }
+        }
+        return box;
     }
 
     @Override public AxisAlignedBB getCollisionBoundingBox(IBlockState state, IBlockAccess world, BlockPos pos) {

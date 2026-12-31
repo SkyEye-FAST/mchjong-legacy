@@ -18,7 +18,11 @@ final class TableBoard {
     }
 
     TableBoard(TableView view, List<FreePlayView.HandTile> ordered, boolean console) {
-        this(view.freePlay(), ordered, view.riichi(), view.scored(), view.variant(), view.viewer(), console);
+        this(view, ordered, console, null);
+    }
+
+    TableBoard(TableView view, List<FreePlayView.HandTile> ordered, boolean console, List<Integer> customHand) {
+        this(view.freePlay(), ordered, view.riichi(), view.scored(), view.variant(), view.viewer(), console, customHand);
     }
 
     // The server must never build a world scene from a participant's view.
@@ -26,17 +30,17 @@ final class TableBoard {
         if (room == null || room.lobby()) return null;
         if (room instanceof FreePlaySession free) {
             var view = free.view(null);
-            return view == null ? null : new TableBoard(view.table(), null, null, null, null, -1, console);
+            return view == null ? null : new TableBoard(view.table(), null, null, null, null, -1, console, null);
         }
         if (room instanceof RiichiSession riichi) {
             var view = riichi.spectatorView(visibility);
-            return view == null ? null : new TableBoard(null, null, view, null, null, -1, console);
+            return view == null ? null : new TableBoard(null, null, view, null, null, -1, console, null);
         }
-        return new TableBoard(null, null, null, TableView.spectatorGame(room), room.variant().key(), -1, console);
+        return new TableBoard(null, null, null, TableView.spectatorGame(room), room.variant().key(), -1, console, null);
     }
 
     private TableBoard(FreePlayView free, List<FreePlayView.HandTile> ordered, RiichiView v, TableView.Game game,
-                       String variantKey, int viewer, boolean console) {
+                       String variantKey, int viewer, boolean console, List<Integer> customHand) {
         if (free != null) {
             var profile = VariantDefinitions.freePlayProfile(free.profileId()).orElseThrow();
             state = FreePlayTableScene.boardState(free, profile, ordered);
@@ -53,9 +57,14 @@ final class TableBoard {
                 p.index(), p.position(), p.yaw(), p.flat(), p.back(), TileDimensions.SMALL)).toList();
         } else {
             var variant = MahjongVariant.valueOf(variantKey.toUpperCase(Locale.ROOT));
-            var seats = game.seats().stream().map(s -> new TableBoardState.Seat(s.points(), s.hand(), s.drawn(),
-                s.melds(), s.river().stream().map(id -> new TableBoardState.Discard(id, false, false, false)).toList(),
-                s.extras(), s.exposed(), variant)).toList();
+            var seats = new ArrayList<TableBoardState.Seat>(game.seats().size());
+            for (int i = 0; i < game.seats().size(); i++) {
+                var s = game.seats().get(i);
+                var hand = i == viewer && customHand != null && !customHand.isEmpty() ? customHand : s.hand();
+                seats.add(new TableBoardState.Seat(s.points(), hand, s.drawn(),
+                    s.melds(), s.river().stream().map(id -> new TableBoardState.Discard(id, false, false, false)).toList(),
+                    s.extras(), s.exposed(), variant));
+            }
             state = new TableBoardState(viewer, seats.size(), game.dealer(), game.handNumber() - 1, -1, 0,
                 game.turn(), game.remaining(), seats, game.focus() < 0 ? null : new TableBoardState.Focus(game.focus()),
                 false, false, game.openHands());

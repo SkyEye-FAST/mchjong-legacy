@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Seated, immersive, and world-spectator tile animations (`TableAnimator`), including wall lift and packet deal flights across all variants, draw/discard/meld/hand-sort transitions, Washizu bag filling and tile rise, Riichi stick slide animations, immersive draw and real `tsumogiri`/`tedashi` discard flights, and sliding callout cues.
+- Wait hints button and popup (`WaitHintsPanel`) across all six scored variants when convenience hints are enabled.
+- Manual table physical drag handling (`TableHandlingDrag`), clickable 3D dice with face-sum tooltips, 2-step Riichi declaration selection, Chinese variant Auto Sort toggle and drag-to-reorder (`ChineseHandOrder`), and in-world side drawer hit detection.
+
+### Changed
+
+- Required a table cloth and a valid tile box (plus a tile bag for manual Washizu games) to start a match, removing the unequipped table bypass.
+- Aligned tablecloth placement/removal directly on the table (right-click with a cloth to lay or swap, sneak-right-click the top with empty hands to remove) and updated table right-click vs sneak-right-click behavior to match the main mod.
+- Redesigned the table equipment GUI (`EquipmentContainer` / `EquipmentScreen`) to match the main mod layout with Box 1–4 status labels, Box Magazine lock tooltips, readiness banner, and persistent side drawers in-world.
+- Synced missing 4-language localization keys for table storage, manual handling, wait hints, dice results, and table status messages.
+
+### Fixed
+
+- Restricted `mahjong_stool` creative tab and JEI/HEI entries to one default wood variant (oak) per dye color instead of listing all wood × color combinations, and limited JEI wood recipe examples to the six craftable 1.12 woods.
+
 ## [0.2.1] - 2026-12-27
 
 ### Changed

@@ -13,7 +13,22 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
                  String profile, FreePlayView freePlay, boolean paused,
                  PaymentDrawers.View drawers, boolean allowHints, boolean hints, boolean freeCalculator,
                  int dealTicks, int dealWaitTicks, MatchAutomation automation, BotServiceState botService,
-                 LegacyWorldSettings.Policy worldPolicy, boolean canEditWorld, TaiwanBill taiwanBill) {
+                 LegacyWorldSettings.Policy worldPolicy, boolean canEditWorld, TaiwanBill taiwanBill,
+                 List<Wait> waits) {
+    record Wait(int kind, int remaining) {}
+
+    TableView(UUID incarnation, long roomDecision, String variant, int viewer, int host, Lobby lobby,
+              List<Member> members, List<Option> controls, boolean invite, long vote, boolean finished, boolean settlement,
+              boolean standings, Game scored, RiichiView riichi, List<LiveHand> riichiCalculations,
+              String profile, FreePlayView freePlay, boolean paused,
+              PaymentDrawers.View drawers, boolean allowHints, boolean hints, boolean freeCalculator,
+              int dealTicks, int dealWaitTicks, MatchAutomation automation, BotServiceState botService,
+              LegacyWorldSettings.Policy worldPolicy, boolean canEditWorld, TaiwanBill taiwanBill) {
+        this(incarnation, roomDecision, variant, viewer, host, lobby, members, controls, invite, vote, finished, settlement,
+            standings, scored, riichi, riichiCalculations, profile, freePlay, paused, drawers, allowHints, hints, freeCalculator,
+            dealTicks, dealWaitTicks, automation, botService, worldPolicy, canEditWorld, taiwanBill, List.of());
+    }
+
     TableView {
         // Multi-ron positions share the immutable RiichiView rules. Keep the definitions once on the wire.
         if (riichi != null && !riichi.rules().yakuSelection().isDefault() && !riichiCalculations.isEmpty())
@@ -22,6 +37,7 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
             worldPolicy = LegacyWorldSettings.Policy.DEFAULT;
             canEditWorld = false;
         }
+        if (waits == null) waits = List.of();
     }
 
     record Lobby(RoomSeating.Stage stage, boolean manual, TimeControl clock, boolean manualTimeout,
@@ -71,10 +87,19 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
                 int dealer, List<Integer> winners, List<Long> deltas,
                 List<Integer> wall, String phase, boolean eastWestLongWall, boolean openHands,
                 List<Seat> seats, List<Action> actions, List<LiveHand> calculations,
-                List<Integer> selfDraws, boolean exhaustiveDraw) {
+                List<Integer> selfDraws, boolean exhaustiveDraw, List<Integer> handlingSources) {
+        Game(long decision, int handNumber, int turn, int remaining, int focus, int seconds, ManualHandlingView handling,
+             int dealer, List<Integer> winners, List<Long> deltas,
+             List<Integer> wall, String phase, boolean eastWestLongWall, boolean openHands,
+             List<Seat> seats, List<Action> actions, List<LiveHand> calculations,
+             List<Integer> selfDraws, boolean exhaustiveDraw) {
+            this(decision, handNumber, turn, remaining, focus, seconds, handling, dealer, winners, deltas,
+                wall, phase, eastWestLongWall, openHands, seats, actions, calculations, selfDraws, exhaustiveDraw, List.of());
+        }
         Game {
             // Older servers did not distinguish a discard win from a self-draw.
             if (selfDraws == null) selfDraws = List.of();
+            if (handlingSources == null) handlingSources = List.of();
         }
         List<Integer> indicators() { return wall.stream().filter(tile -> tile >= 0).toList(); }
     }
@@ -118,6 +143,9 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
             riichi == null ? null : riichi.playerHandVisibility(), riichi != null && riichi.openHands(),
             MatchRules.current(session), equipmentProblem, riichi == null ? List.of() : riichi.externalBots()) : null;
         var live = room.lobby() || riichi == null ? null : riichi.view(actor);
+        boolean computeWaits = room.convenienceHints() && room.viewerSeat() >= 0 && !room.lobby()
+            && !room.paused() && room.exitVote() == null && room.settlement() == null && free == null;
+        List<Wait> waits = computeWaits ? computeWaits(session, actor, live) : List.of();
         return new TableView(room.incarnation(), room.decision(), room.variant().key(), room.viewerSeat(),
             room.host(), lobby, members, controls,
             session.canAddCompanion(actor) && !session.full() && room.seating() == RoomSeating.Stage.GATHERING,
@@ -133,7 +161,25 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
             session.dealTicks(), session.dealWaitTicks(),
             free == null && room.lifecycle() == TableSession.Lifecycle.PLAYING ? room.automation() : null, botService,
             worldPolicy, canEditWorld,
-            results && session instanceof TaiwanSession taiwan ? TaiwanBill.of(taiwan.view(actor).game()) : null);
+            results && session instanceof TaiwanSession taiwan ? TaiwanBill.of(taiwan.view(actor).game()) : null,
+            waits);
+    }
+
+    private static List<Wait> computeWaits(TableSession session, UUID actor, RiichiView live) {
+        var hints = new TenpaiHints();
+        List<TenpaiHints.Wait> raw = switch (session) {
+            case RiichiSession _ -> live == null ? List.of() : hints.waits(live);
+            case McrSession s -> hints.waits(s.view(actor).game());
+            case SichuanSession s -> hints.waits(s.view(actor).game());
+            case TaiwanSession s -> hints.waits(s.view(actor).game());
+            case HongKongSession s -> hints.waits(s.view(actor).game());
+            case ZungJungSession s -> hints.waits(s.view(actor).game());
+            default -> List.of();
+        };
+        if (raw.isEmpty()) return List.of();
+        var result = new ArrayList<Wait>(raw.size());
+        for (var w : raw) result.add(new Wait(w.kind(), w.remaining()));
+        return List.copyOf(result);
     }
 
     static Seat seat(RiichiView.Seat p) {
