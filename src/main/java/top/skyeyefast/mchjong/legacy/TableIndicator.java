@@ -24,9 +24,16 @@ final class TableIndicator {
     }
 
     static void render(ImmersiveTable mesh, TableBoardState view) {
+        render(mesh, view, false);
+    }
+
+    static void render(ImmersiveTable mesh, TableBoardState view, boolean differences) {
         housing(mesh, view.players(), view.turn());
         for (int seat = 0; seat < view.players(); seat++) {
-            number(mesh, seat, view.seats().get(seat).points(), .032f, .176f, .048f, .214f, DIGIT);
+            boolean diff = TablePointDisplay.showDifference(view, seat, differences);
+            long value = TablePointDisplay.displayedValue(view, seat, differences);
+            number(mesh, seat, TablePointDisplay.formatted(value, diff), .032f, .176f, .048f, .214f,
+                TablePointDisplay.color(value, diff, DIGIT));
         }
         int side = Math.max(view.viewerSeat(), 0);
         // Round number is a row of pips; the wall and stick pictograms identify their counters.
@@ -56,7 +63,11 @@ final class TableIndicator {
 
     private static void number(ImmersiveTable mesh, int side, long value, float center, float z,
                                float height, float maxWidth, int color) {
-        String digits = Long.toString(value);
+        number(mesh, side, Long.toString(value), center, z, height, maxWidth, color);
+    }
+
+    private static void number(ImmersiveTable mesh, int side, String digits, float center, float z,
+                               float height, float maxWidth, int color) {
         height = Math.min(height, maxWidth / (.5f + (digits.length() - 1) * .675f));
         float width = height * .5f, pitch = width * 1.35f;
         float x = center - (digits.length() * pitch - (pitch - width)) / 2;

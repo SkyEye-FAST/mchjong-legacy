@@ -17,11 +17,15 @@ final class ImmersiveConsole {
     private ImmersiveConsole() {}
 
     static void render(TableBoardState state, TableSettings settings) {
-        // Legacy's half-width Unicode numerals lose entire strokes on the projected side panels.
-        MahjongUi.withAsciiNumbers(() -> draw(state, settings));
+        render(state, settings, false);
     }
 
-    private static void draw(TableBoardState state, TableSettings settings) {
+    static void render(TableBoardState state, TableSettings settings, boolean differences) {
+        // Legacy's half-width Unicode numerals lose entire strokes on the projected side panels.
+        MahjongUi.withAsciiNumbers(() -> draw(state, settings, differences));
+    }
+
+    private static void draw(TableBoardState state, TableSettings settings, boolean differences) {
         var font = Minecraft.getMinecraft().fontRenderer;
         String round = settings.show(ROUND) ? TableHud.round(state) : "";
         String remaining = settings.show(REMAINING) && state.remaining() >= 0
@@ -43,11 +47,14 @@ final class ImmersiveConsole {
         line(font, remaining, 0, 0, 1, scale, scale, MahjongUi.IVORY);
         for (int seat = 0; seat < state.players(); seat++) {
             int wind = Math.floorMod(seat - state.dealer(), state.players());
+            boolean diff = TablePointDisplay.showDifference(state, seat, differences);
+            long value = TablePointDisplay.displayedValue(state, seat, differences);
             String label = settings.show(WINDS) ? I18n.format("wind.mchjong." + WIND_KEYS[wind] + ".short") : "";
-            if (settings.show(POINTS)) label += (label.isEmpty() ? "" : " ") + state.seats().get(seat).points();
+            if (settings.show(POINTS)) label += (label.isEmpty() ? "" : " ") + TablePointDisplay.formatted(value, diff);
             float size = Math.min(2f, 96f / Math.max(1, font.getStringWidth(label)));
-            line(font, label, TableBoard.side(seat, state.viewerSeat(), state.players()), 58, -4, size, size,
+            int color = TablePointDisplay.color(value, diff,
                 state.turn() == seat && settings.show(TURN) ? MahjongUi.GOLD : MahjongUi.IVORY);
+            line(font, label, TableBoard.side(seat, state.viewerSeat(), state.players()), 58, -4, size, size, color);
         }
     }
 

@@ -33,12 +33,22 @@ final class TableHud extends Gui {
     }
 
     static String score(TableBoardState state, int seat, TableSettings settings) {
+        return score(state, seat, settings, false);
+    }
+
+    static String score(TableBoardState state, int seat, TableSettings settings, boolean differences) {
         var parts = new ArrayList<String>(3);
-        var points = state.seats().get(seat).points();
+        boolean diff = TablePointDisplay.showDifference(state, seat, differences);
+        long value = TablePointDisplay.displayedValue(state, seat, differences);
         if (settings.show(WINDS)) parts.add(I18n.format("wind.mchjong."
             + WIND_KEYS[Math.floorMod(seat - state.dealer(), state.players())] + ".short"));
-        if (settings.show(POINTS)) parts.add(Long.toString(points));
+        if (settings.show(POINTS)) parts.add(TablePointDisplay.formatted(value, diff));
         return String.join("  ", parts);
+    }
+
+    static int scoreColor(TableBoardState state, int seat, boolean differences, int normalColor) {
+        return TablePointDisplay.color(TablePointDisplay.displayedValue(state, seat, differences),
+            TablePointDisplay.showDifference(state, seat, differences), normalColor);
     }
 
     static String washizuRoleKey(int seat) {
@@ -63,14 +73,20 @@ final class TableHud extends Gui {
         return I18n.format(key + (points == 1 ? "one" : "other"), points);
     }
 
-    private void details(TableBoardState state, int seat, String name, boolean washizu) {
+    private void details(TableBoardState state, int seat, String name, boolean washizu, boolean differences) {
         var settings = screen.renderer.controller.settings;
         var parts = new ArrayList<String>(4);
         if (!name.isEmpty()) parts.add(name);
         if (washizu && settings.show(ROLES)) parts.add(I18n.format(washizuRoleKey(seat)));
         if (settings.show(WINDS)) parts.add(wind(Math.floorMod(seat - state.dealer(), state.players())));
         long points = state.seats().get(seat).points();
-        if (settings.show(POINTS)) parts.add(pointsText(state.seats().getFirst().variant(), points));
+        if (settings.show(POINTS)) {
+            if (TablePointDisplay.showDifference(state, seat, differences)) {
+                parts.add(TablePointDisplay.formatted(TablePointDisplay.displayedValue(state, seat, true), true));
+            } else {
+                parts.add(pointsText(state.seats().getFirst().variant(), points));
+            }
+        }
         if (settings.show(RANKS)) parts.add(I18n.format("ui.mchjong.rank",
             1 + state.seats().stream().filter(other -> other.points() > points).count()));
         if (!parts.isEmpty()) screen.hint(String.join("  ", parts));
@@ -223,6 +239,7 @@ final class TableHud extends Gui {
         if (!immersive) seatedHeader(state, toolbarLeft - 12, indicators, washizu);
         else if (state.honba() >= 0 || washizu != null) corner(state, indicators, renderer.margin() + 4, renderer.top() + 4, washizu);
         if (!settings.show(SEAT_CARDS)) return;
+        boolean differences = TablePointDisplay.active(renderer.controller.pos);
         int w = (screen.width - 16 - (state.players() - 1) * 4) / state.players();
         for (int seat = 0; seat < state.players(); seat++) {
             var member = view.members().get(seat);
@@ -232,7 +249,8 @@ final class TableHud extends Gui {
                 : member.bot() ? I18n.format("ui.mchjong.bot.short", seat + 1) : member.name();
             if (!member.seated() && settings.show(STATUS)) name = "(" + name + ")";
             if (!settings.show(NAMES)) name = "";
-            String score = score(state, seat, settings);
+            String score = score(state, seat, settings, differences);
+            int scoreClr = scoreColor(state, seat, differences, turn ? GOLD : MUTED);
             if (washizu != null && settings.show(ROLES)) {
                 String roleKey = washizuRoleKey(seat);
                 if (!roleKey.isEmpty()) {
@@ -242,7 +260,9 @@ final class TableHud extends Gui {
             }
             if (immersive) {
                 int side = TableBoard.side(seat, state.viewerSeat(), state.players());
-                if (immersiveSeat(member, side, name, score, turn, toolbarLeft)) details(state, seat, name, washizu != null);
+                int immersiveClr = scoreColor(state, seat, differences, MUTED);
+                if (immersiveSeat(member, side, name, score, immersiveClr, turn, toolbarLeft))
+                    details(state, seat, name, washizu != null, differences);
                 continue;
             }
             int x = 8 + seat * (w + 4), y = 40;
@@ -250,14 +270,14 @@ final class TableHud extends Gui {
             boolean declared = settings.show(STATUS) && view.riichi() != null && view.riichi().seats().get(seat).riichi();
             if (name.isEmpty() && score.isEmpty() && !turn && !declared && groups.isEmpty()) continue;
             int h = groups.isEmpty() ? 22 : 38;
-            if (screen.hovering(x, y, w, h)) details(state, seat, name, washizu != null);
+            if (screen.hovering(x, y, w, h)) details(state, seat, name, washizu != null, differences);
             groove(x, y, w, h, own, false);
             if (turn) outline(x - 1, y - 1, w + 2, h + 2, BRASS);
             if (!name.isEmpty()) RoomLobby.portrait(member, x + 5, y + 2, 10);
             font.drawStringWithShadow(font.trimStringToWidth(name, w - 23), x + 17, y + 3,
                 settings.show(STATUS) && member.presence() == PlayerPresence.DISCONNECTED ? NEGATIVE : IVORY);
             int bar = declared ? Math.clamp(w - 14 - font.getStringWidth(score), 12, 24) : 0;
-            fit(score, x + 5, y + 12, w - 10 - (declared ? bar + 4 : 0), turn ? GOLD : MUTED);
+            fit(score, x + 5, y + 12, w - 10 - (declared ? bar + 4 : 0), scoreClr);
             if (declared) stick(x + w - bar - 5, y + 14, true, bar);
             if (!groups.isEmpty()) {
                 double span = groups.stream().mapToDouble(g -> g.width() / g.dimensions().width()).sum();
@@ -280,7 +300,8 @@ final class TableHud extends Gui {
         return renderer.top() + (labels ? Math.max(44, (int) (142 * renderer.scale())) : (int) (162 * renderer.scale()));
     }
 
-    private boolean immersiveSeat(TableView.Member member, int side, String name, String score, boolean turn, int toolbarLeft) {
+    private boolean immersiveSeat(TableView.Member member, int side, String name, String score, int scoreColor,
+                                  boolean turn, int toolbarLeft) {
         var renderer = screen.renderer;
         int margin = renderer.margin(), top = renderer.top();
         boolean row = side == 0 || side == 2, labels = renderer.controller.settings.faceViewer && !score.isEmpty();
@@ -311,7 +332,7 @@ final class TableHud extends Gui {
         drawRect(left, strip, left + width, bottom, side == 0 ? 0xd85c2219 : 0xc80e2822);
         font.drawStringWithShadow(label, left + 3, strip + 1, renderer.controller.settings.show(STATUS)
             && member.presence() == PlayerPresence.DISCONNECTED ? NEGATIVE : IVORY);
-        if (labels) fit(score, row ? left + width - 3 - scoreWidth : left + 3, strip + (row ? 1 : 11), scoreWidth, MUTED);
+        if (labels) fit(score, row ? left + width - 3 - scoreWidth : left + 3, strip + (row ? 1 : 11), scoreWidth, scoreColor);
         if (turn) drawRect(left, bottom, left + width, bottom + 1, BRASS);
         return screen.hovering(left, strip, width, bottom - strip) || screen.hovering(row ? x : x - 8, y, 16, 16);
     }

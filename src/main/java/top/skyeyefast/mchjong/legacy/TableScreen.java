@@ -163,6 +163,7 @@ public final class TableScreen extends GuiContainer {
 
     void archive(ReplayPage page) {
         drag = null;
+        TablePointDisplay.release(renderer.controller.pos);
         if (archive != null) archive.onGuiClosed();
         archive = page;
         targets.clear();
@@ -183,6 +184,7 @@ public final class TableScreen extends GuiContainer {
     }
 
     @Override public void onGuiClosed() {
+        TablePointDisplay.release(renderer.controller.pos);
         renderer.controller.restore();
         if (archive != null) archive.onGuiClosed();
         audio.close();
@@ -703,6 +705,12 @@ public final class TableScreen extends GuiContainer {
             return;
         }
         if (button != 0 && shortcut(button - 100)) return;
+        if (button == 1 && choosingRiichi) {
+            choosingRiichi = false;
+            preview = List.of();
+            renderer.invalidate();
+            return;
+        }
         if (button == 1 && acceptsKeys()) renderer.controller.press(x, y);
         if (button != 0) return;
         renderer.invalidate();
@@ -779,6 +787,9 @@ public final class TableScreen extends GuiContainer {
                 && renderer.controller.pickDrawer(x, y, width, height) >= 0) {
                 renderer.controller.release();
                 showPayments = true;
+            } else if (acceptsKeys()) {
+                TablePointDisplay.hold(renderer.controller.pos);
+                renderer.invalidate();
             }
             return;
         }
@@ -865,6 +876,10 @@ public final class TableScreen extends GuiContainer {
     }
 
     @Override protected void mouseReleased(int x, int y, int button) {
+        if (button == 0 && TablePointDisplay.active(renderer.controller.pos)) {
+            TablePointDisplay.release(renderer.controller.pos);
+            renderer.invalidate();
+        }
         if (archive != null && calculator == null) {
             archive.release(x, y, button);
             return;

@@ -158,4 +158,40 @@ final class TableSceneTest {
         assertTrue(order.reorder(10, 20, true));
         assertEquals(java.util.List.of(30, 20, 10, 40), order.apply(initial, 40, id, 1));
     }
+
+    @Test void pointDifferenceFormattingAndColors() {
+        var table = new net.minecraft.util.math.BlockPos(1, 2, 3);
+        var other = new net.minecraft.util.math.BlockPos(4, 5, 6);
+        assertFalse(TablePointDisplay.active(table));
+        TablePointDisplay.hold(table);
+        assertTrue(TablePointDisplay.active(table));
+        assertFalse(TablePointDisplay.active(other));
+        TablePointDisplay.release(other);
+        assertTrue(TablePointDisplay.active(table));
+        TablePointDisplay.release(table);
+        assertFalse(TablePointDisplay.active(table));
+
+        var seats = java.util.List.of(
+            new TableBoardState.Seat(25000, java.util.List.of(), -1, java.util.List.of(),
+                java.util.List.of(), java.util.List.of(), false, MahjongVariant.RIICHI),
+            new TableBoardState.Seat(30000, java.util.List.of(), -1, java.util.List.of(),
+                java.util.List.of(), java.util.List.of(), false, MahjongVariant.RIICHI),
+            new TableBoardState.Seat(22000, java.util.List.of(), -1, java.util.List.of(),
+                java.util.List.of(), java.util.List.of(), false, MahjongVariant.RIICHI)
+        );
+        var state = new TableBoardState(0, 3, 0, 0, 0, 0, 0, 0, seats, null, false, false, false);
+        assertFalse(TablePointDisplay.showDifference(state, 0, true));
+        assertTrue(TablePointDisplay.showDifference(state, 1, true));
+        assertFalse(TablePointDisplay.showDifference(state, 1, false));
+        assertEquals(25000, TablePointDisplay.displayedValue(state, 0, true));
+        assertEquals(5000, TablePointDisplay.displayedValue(state, 1, true));
+        assertEquals(-3000, TablePointDisplay.displayedValue(state, 2, true));
+        assertEquals("+5000", TablePointDisplay.formatted(5000, true));
+        assertEquals("0", TablePointDisplay.formatted(0, true));
+        assertEquals("-3000", TablePointDisplay.formatted(-3000, true));
+        assertEquals(MahjongUi.LEAD, TablePointDisplay.color(5000, true, MahjongUi.IVORY));
+        assertEquals(MahjongUi.NEGATIVE, TablePointDisplay.color(-3000, true, MahjongUi.IVORY));
+        assertEquals(MahjongUi.IVORY, TablePointDisplay.color(0, true, MahjongUi.IVORY));
+        assertEquals(MahjongUi.IVORY, TablePointDisplay.color(5000, false, MahjongUi.IVORY));
+    }
 }

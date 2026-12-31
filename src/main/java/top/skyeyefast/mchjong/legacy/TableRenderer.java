@@ -34,7 +34,7 @@ public final class TableRenderer {
     private ImmersiveTable indicator;
     private int hovered = Tile.ABSENT;
     private IntPredicate selected = _ -> false;
-    private boolean console, holeWall, tileBag;
+    private boolean console, holeWall, tileBag, pointDifferences;
     private double bagHeight;
     private IntPredicate glassTile = _ -> false;
     private TableAppearance appearance = TableAppearance.EMPTY;
@@ -100,7 +100,12 @@ public final class TableRenderer {
         if (showConsole || state.tableDepositCount() > 0) {
             var variant = state.seats().getFirst().variant();
             indicator = new ImmersiveTable(TileDimensions.of(variant), TileFaces.of(variant));
-            if (showConsole) TableIndicator.render(indicator, state);
+            if (showConsole) {
+                pointDifferences = TablePointDisplay.active(controller.pos);
+                TableIndicator.render(indicator, state, pointDifferences);
+            } else {
+                pointDifferences = false;
+            }
             RiichiDeposits.render(indicator, state, showConsole, false, animator, controller.settings.animations, now);
         }
     }
@@ -185,7 +190,7 @@ public final class TableRenderer {
         boolean animated = controller.settings.animations;
         boolean moving = animator.moving(now, animated);
         if (world == null || moving || handlingDrag.dragging() || handLean != controller.lean()) buildWorld(now, animated);
-        if (moving) rebuildIndicator(now);
+        if (moving || pointDifferences != TablePointDisplay.active(controller.pos)) rebuildIndicator(now);
         dice.updateArea(console && !holeWall && !tileBag, board.state.dealer(),
             p -> controller.project(p, screen.width, screen.height));
         var eye = Minecraft.getMinecraft().getRenderViewEntity();
@@ -266,7 +271,7 @@ public final class TableRenderer {
         immersive.render(board.state, discard == null ? Tile.ABSENT : discard.tile(), deal, now, foregroundHand,
             controller.settings.showRiver, controller.settings.show(TableSettings.Information.TURN), animator, animated, matchKind);
         GlStateManager.disableDepth();
-        if (!holeWall && !tileBag) ImmersiveConsole.render(board.state, controller.settings);
+        if (!holeWall && !tileBag) ImmersiveConsole.render(board.state, controller.settings, TablePointDisplay.active(controller.pos));
         if (foregroundHand) hand.draw(selection, hovered, deal, now, draw == null ? Tile.ABSENT : draw.tile());
         if (discard != null && controller.settings.showRiver) {
             double progress = Math.clamp((now - discard.started()) / (double) discard.duration(), 0, 1);
