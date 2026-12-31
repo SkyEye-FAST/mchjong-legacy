@@ -152,6 +152,11 @@ final class TableResults extends Gui {
                     expanded = true;
                     presentation.showDraw(Minecraft.getSystemTime());
                 });
+                if (screen.canPay()) {
+                    String drawerText = screen.drawerLabel();
+                    int dw = Math.min(100, Minecraft.getMinecraft().fontRenderer.getStringWidth(drawerText) + 14);
+                    screen.button(22 + bw, y, dw, drawerText, Style.TILE, screen::openDrawer);
+                }
                 primaryAction(view, y);
             }
             return;
@@ -185,12 +190,20 @@ final class TableResults extends Gui {
             String calcLabel = format("calculator.mchjong.open");
             int viewW = Math.min(100, hasCalc ? (avail - 6) * 55 / 100 : avail);
             screen.button(16, y, viewW, format("ui.mchjong.view_table"), Style.TILE, () -> expanded = false);
+            int nextX = 22 + viewW;
             if (hasCalc) {
                 int cw = Math.min(avail - viewW - 6, Minecraft.getMinecraft().fontRenderer.getStringWidth(calcLabel) + 12);
-                screen.button(22 + viewW, y, cw, calcLabel, Style.TILE, () -> {
+                screen.button(nextX, y, cw, calcLabel, Style.TILE, () -> {
                     int idx = Math.clamp(winner, 0, game.calculations().size() - 1);
                     screen.openCalculator(idx);
                 });
+                nextX += cw + 6;
+            }
+            if (screen.canPay()) {
+                String drawerText = screen.drawerLabel();
+                int dw = Math.min(Math.max(40, width - 16 - actionW - 6 - nextX),
+                    Minecraft.getMinecraft().fontRenderer.getStringWidth(drawerText) + 12);
+                if (dw >= 40) screen.button(nextX, y, dw, drawerText, Style.TILE, screen::openDrawer);
             }
             primaryAction(view, y);
         }

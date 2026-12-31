@@ -65,10 +65,12 @@ public final class TableBlock extends Block {
         }
         if (player.isSpectator()) return true;
         var held = player.getHeldItem(hand);
-        if (table.manualPayments() && TableGeometry.drawerSide(new net.minecraft.util.math.Vec3d(x - 0.5, y, z - 0.5)) >= 0) {
-            if (table.session() != null && !table.session().lobby()) TableSeats.openDrawers(player, table);
-            else table.openStorage(player);
-            return true;
+        if (table.manualPayments()) {
+            int drawerSide = TableGeometry.drawerSide(new net.minecraft.util.math.Vec3d(x - 0.5, y, z - 0.5));
+            if (drawerSide >= 0) {
+                table.openSticks(player, drawerSide);
+                return true;
+            }
         }
         if (held.getItem() == Equipment.CLOTH) return table.useCloth(player, held);
         if (held.getItem() == MchjongLegacy.BOX) {
@@ -76,7 +78,10 @@ public final class TableBlock extends Block {
             return true;
         }
         if (table.removeCloth(player, side)) return true;
-        if (player.isSneaking() || !table.canEquip()) TableSeats.open(player, table);
+        if (player.isSneaking() && (table.session() == null || table.session().lobby())
+            && (table.session() == null || table.session().seatOf(player.getUniqueID()) < 0)) {
+            TableSeats.viewLobby(player, table);
+        } else if (player.isSneaking() || !table.canEquip()) TableSeats.open(player, table);
         else table.openStorage(player);
         return true;
     }
@@ -119,6 +124,9 @@ public final class TableBlock extends Block {
                 MchjongLegacy.replays.retainOnRemoval(table.session());
             for (int slot = 0; slot < table.equipment.getSlots(); slot++) {
                 var stack = table.equipment.extractItem(slot, 1, false);
+                if (!stack.isEmpty()) InventoryHelper.spawnItemStack(world, pos.getX(), pos.getY(), pos.getZ(), stack);
+            }
+            for (var stack : table.equipment.drainDrawersAndPot()) {
                 if (!stack.isEmpty()) InventoryHelper.spawnItemStack(world, pos.getX(), pos.getY(), pos.getZ(), stack);
             }
         }

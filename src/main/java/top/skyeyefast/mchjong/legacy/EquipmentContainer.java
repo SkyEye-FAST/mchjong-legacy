@@ -132,7 +132,7 @@ final class EquipmentContainer extends Container {
 
     @Override public boolean enchantItem(EntityPlayer player, int control) {
         if (!automatic || player.world.isRemote || !canInteractWith(player)) return false;
-        if (control == 0) table.equipment.setManualPayments(!table.equipment.manualPayments());
+        if (control == 0) table.toggleManualPayments(player);
         else if (control == 1 && !table.equipment.requiresGlassSet())
             table.equipment.setAlternateBoxes(!table.equipment.alternateBoxes());
         else return false;

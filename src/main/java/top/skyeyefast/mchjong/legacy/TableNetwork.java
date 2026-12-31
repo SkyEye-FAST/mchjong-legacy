@@ -26,6 +26,8 @@ public final class TableNetwork implements IGuiHandler {
     static final int PLAY_TABLE = 0;
     static final int EQUIPMENT = 1;
     static final int PLAY_DRAWERS = 2;
+    static final int VIEW_LOBBY = 4;
+    static final int POINT_STICKS_BASE = 20;
     static final int MATCH_MONITOR = 6;
     private static final SimpleNetworkWrapper CHANNEL = NetworkRegistry.INSTANCE.newSimpleChannel(MchjongLegacy.ID);
     private static final Gson JSON = new Gson();
@@ -63,6 +65,32 @@ public final class TableNetwork implements IGuiHandler {
         AwardNetwork.register(CHANNEL, 19);
         PublicTables.register(CHANNEL, 18);
         TableLeave.register(CHANNEL, 16);
+        CHANNEL.registerMessage((ReopenTable message, MessageContext ctx) -> {
+            EntityPlayerMP player = ctx.getServerHandler().player;
+            player.getServerWorld().addScheduledTask(() -> {
+                var world = player.getServerWorld();
+                if (world.isBlockLoaded(message.pos) && world.getTileEntity(message.pos) instanceof TableEntity table
+                    && !table.isInvalid() && table.session() != null && TableSeats.mounted(player, table)
+                    && !(player.openContainer instanceof TableContainer c && c.belongsTo(table))) {
+                    player.openGui(MchjongLegacy.INSTANCE, PLAY_TABLE, world,
+                        message.pos.getX(), message.pos.getY(), message.pos.getZ());
+                }
+            });
+            return null;
+        }, ReopenTable.class, 20, Side.SERVER);
+    }
+
+    static void reopenTable(BlockPos pos) {
+        var msg = new ReopenTable();
+        msg.pos = pos;
+        CHANNEL.sendToServer(msg);
+    }
+
+    public static final class ReopenTable implements IMessage {
+        BlockPos pos;
+        public ReopenTable() {}
+        @Override public void toBytes(ByteBuf buf) { buf.writeLong(pos.toLong()); }
+        @Override public void fromBytes(ByteBuf buf) { pos = BlockPos.fromLong(buf.readLong()); }
     }
 
     @Override
@@ -71,6 +99,15 @@ public final class TableNetwork implements IGuiHandler {
             return new MonitorMenu(monitor);
         if (id == Equipment.BOX_GUI) return BoxContainer.open(player, x);
         if (!(world.getTileEntity(new BlockPos(x, y, z)) instanceof TableEntity table)) return null;
+        if (id >= POINT_STICKS_BASE && id < POINT_STICKS_BASE + 4) {
+            int side = id - POINT_STICKS_BASE;
+            if (table.canUseSticks(player, side)) return new PointStickContainer(player.inventory, table, side);
+            return null;
+        }
+        if (id == VIEW_LOBBY && table.session() != null && table.session().lobby()
+            && player.world == world && player.getDistanceSq(table.getPos()) <= 64) {
+            return new TableContainer(table, player, true);
+        }
         if (id == EQUIPMENT && table.canEquip(player) && player.world == world && player.getDistanceSq(table.getPos()) <= 64)
             return new EquipmentContainer(table, player);
         if ((id == PLAY_TABLE || id == PLAY_DRAWERS) && table.session() != null && table.session().viewerSeat(player.getUniqueID()) >= 0)
@@ -85,10 +122,15 @@ public final class TableNetwork implements IGuiHandler {
             return new MonitorMenu.Screen(new MonitorMenu(monitor));
         if (id == Equipment.BOX_GUI) return new BoxScreen(new BoxContainer(player, x));
         if (!(world.getTileEntity(new BlockPos(x, y, z)) instanceof TableEntity table)) return null;
+        if (id >= POINT_STICKS_BASE && id < POINT_STICKS_BASE + 4) {
+            int side = id - POINT_STICKS_BASE;
+            boolean seated = player.getRidingEntity() instanceof SeatEntity s && s.tablePos().equals(table.getPos());
+            return new PointStickScreen(new PointStickContainer(player.inventory, table, side), seated);
+        }
+        if (id == VIEW_LOBBY) return new TableScreen(new TableContainer(table, player, true));
         return switch (id) {
             case EQUIPMENT -> new EquipmentScreen(new EquipmentContainer(table, player));
-            case PLAY_TABLE -> new TableScreen(new TableContainer(table, player));
-            case PLAY_DRAWERS -> new TableScreen(new TableContainer(table, player), true);
+            case PLAY_TABLE, PLAY_DRAWERS -> new TableScreen(new TableContainer(table, player));
             default -> null;
         };
     }
@@ -101,7 +143,7 @@ public final class TableNetwork implements IGuiHandler {
     }
 
     enum Kind { ROOM, VARIANT, PLAY, NEXT, EXIT, AGREE, DECLINE, INVITE, PROFILE, FREE_PLAY, PAYMENT, HINTS, RULES,
-        CLOCK, MANUAL_TIMEOUT, VISIBILITY, OPEN_HANDS, STATISTICS, AUTOMATION, RIICHI_CONTROL, RIICHI_REORDER }
+        CLOCK, MANUAL_TIMEOUT, VISIBILITY, OPEN_HANDS, STATISTICS, AUTOMATION, RIICHI_CONTROL, RIICHI_REORDER, OPEN_DRAWER }
 
     static void sendReplay(EntityPlayerMP player, Replay replay) { CHANNEL.sendTo(replay, player); }
     static void sendProfile(EntityPlayerMP player, Profile profile) { CHANNEL.sendTo(profile, player); }

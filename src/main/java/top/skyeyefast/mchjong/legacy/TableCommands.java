@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import net.minecraft.command.CommandException;
+import net.minecraft.command.ICommand;
 import net.minecraft.command.ICommandSender;
 import net.minecraft.command.WrongUsageException;
 import net.minecraft.entity.player.EntityPlayerMP;
@@ -29,19 +30,19 @@ final class TableCommands {
 
     private TableCommands() {}
 
-    static boolean execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
+    static boolean execute(ICommand command, MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
         if (args.length == 0) return false;
         switch (args[0]) {
             case "debug" -> TableDebugCommands.execute(server, sender, args);
             case "bot" -> {
                 if (!sender.canUseCommand(2, "mchjong")) throw new CommandException("commands.generic.permission");
                 if (args.length != 2 || !"reload".equals(args[1])) throw new WrongUsageException("/mchjong bot reload");
-                reloadBots(sender);
+                reloadBots(command, sender);
             }
             case "world", "table" -> {
                 if (!sender.canUseCommand(2, "mchjong")) throw new CommandException("commands.generic.permission");
-                if (args[0].equals("world")) world(server, sender, args);
-                else table(server, sender, args);
+                if (args[0].equals("world")) world(command, server, sender, args);
+                else table(command, server, sender, args);
             }
             case "host" -> {
                 if (args.length != 2) throw new WrongUsageException("/mchjong host <player>");
@@ -54,6 +55,7 @@ final class TableCommands {
                 table.markDirty();
                 player.sendMessage(new TextComponentTranslation("message.mchjong.host_transferred", next.getDisplayName()));
                 next.sendMessage(new TextComponentTranslation("message.mchjong.host_transferred", next.getDisplayName()));
+                if (!(player.openContainer instanceof TableContainer c && c.belongsTo(table))) TableSeats.open(player, table);
             }
             case "clock" -> {
                 if (args.length != 3) throw new WrongUsageException("/mchjong clock <reserve> <move>");
@@ -63,6 +65,7 @@ final class TableCommands {
                 if (!table.session().configureClock(player.getUniqueID(), control))
                     throw new CommandException("message.mchjong.host_lobby");
                 table.markDirty();
+                if (!(player.openContainer instanceof TableContainer c && c.belongsTo(table))) TableSeats.open(player, table);
             }
             default -> { return false; }
         }
@@ -76,7 +79,7 @@ final class TableCommands {
         throw new CommandException("message.mchjong.seat_required");
     }
 
-    private static void table(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
+    private static void table(ICommand command, MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
         var log = LogManager.getLogger("mchjong");
         if (args.length == 5 && args[1].equals("close")) {
             var pos = parseBlockPos(sender, args, 2, false);
@@ -85,7 +88,7 @@ final class TableCommands {
                 throw new CommandException("message.mchjong.table_unavailable");
             if (!table.closeRoomMatch()) throw new CommandException("message.mchjong.table_no_match");
             log.info("{} closed mahjong table at {} in {}", sender.getName(), pos, world.provider.getDimension());
-            sender.sendMessage(new TextComponentTranslation("message.mchjong.table_closed", pos.getX(), pos.getY(), pos.getZ()));
+            notifyCommandListener(sender, command, "message.mchjong.table_closed", pos.getX(), pos.getY(), pos.getZ());
         } else if (args.length == 3 && args[1].equals("kick")) {
             var player = getPlayer(server, sender, args[2]);
             var table = TableEntity.memberTable(server, player.getUniqueID());
@@ -94,23 +97,23 @@ final class TableCommands {
             if (!table.removeLobbyPlayer(player.getUniqueID())) throw new CommandException("message.mchjong.table_no_room");
             log.info("{} removed {} ({}) from mahjong table at {} in {}", sender.getName(), player.getName(),
                 player.getUniqueID(), table.getPos(), table.getWorld().provider.getDimension());
-            sender.sendMessage(new TextComponentTranslation("message.mchjong.table_player_removed", player.getDisplayName()));
+            notifyCommandListener(sender, command, "message.mchjong.table_player_removed", player.getDisplayName());
         } else throw new WrongUsageException(TABLE_USAGE);
     }
 
-    private static void reloadBots(ICommandSender sender) {
+    private static void reloadBots(ICommand command, ICommandSender sender) {
         LegacyBots.reload();
-        sender.sendMessage(new TextComponentTranslation("message.mchjong.bot_service_reloading"));
+        notifyCommandListener(sender, command, "message.mchjong.bot_service_reloading");
     }
 
-    private static void world(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
+    private static void world(ICommand command, MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
         LegacyWorldSettings settings;
         try {
             settings = LegacyWorldSettings.of(server);
             if (args.length == 2 && args[1].equals("reload")) {
                 settings.reload();
                 LegacyAwards.reload(server);
-                reloadBots(sender);
+                reloadBots(command, sender);
             }
             else if (args.length == 3) {
                 switch (args[1]) {

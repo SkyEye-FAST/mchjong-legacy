@@ -175,7 +175,7 @@ public final class MatchMonitor extends Block {
         ComparatorMode comparator = ComparatorMode.WALL;
         Status status = Status.UNLINKED;
         int output;
-        private int pulse, startingWall;
+        private int pulse;
         private TableSignals previous;
 
         @Override public boolean shouldRefresh(World world, BlockPos pos, IBlockState oldState, IBlockState state) {
@@ -196,13 +196,10 @@ public final class MatchMonitor extends Block {
                 target = next;
                 previous = null;
                 pulse = 0;
-                startingWall = 0;
             }
             var session = table == null ? null : table.session();
             var current = session == null ? TableSignals.EMPTY : session.signals();
-            if (!current.playing() && !current.finished() || previous != null && previous.handEnded() && !current.handEnded())
-                startingWall = 0;
-            startingWall = Math.max(startingWall, current.remaining());
+            int startingWall = table == null ? 0 : table.handStartingWall();
             if (previous != null) {
                 if (pulses(signal, seat, previous, current)) pulse = 20;
                 else if (pulse > 0) pulse--;

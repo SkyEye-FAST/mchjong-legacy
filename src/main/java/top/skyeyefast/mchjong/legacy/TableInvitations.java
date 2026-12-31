@@ -144,7 +144,7 @@ final class TableInvitations {
 
     private static ITextComponent link(UUID token, boolean accept) {
         var label = new TextComponentTranslation(accept ? "ui.mchjong.invite_accept" : "ui.mchjong.invite_decline");
-        label.getStyle().setColor(accept ? TextFormatting.GREEN : TextFormatting.RED).setUnderlined(true)
+        label.getStyle().setColor(accept ? TextFormatting.GREEN : TextFormatting.GRAY).setUnderlined(true)
             .setClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/mchjong " + (accept ? "accept " : "decline ") + token));
         return label;
     }

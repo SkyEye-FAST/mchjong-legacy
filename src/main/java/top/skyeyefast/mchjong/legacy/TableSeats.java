@@ -85,6 +85,22 @@ public final class TableSeats {
         open(player, table, TableNetwork.PLAY_TABLE);
     }
 
+    static void viewLobby(EntityPlayer player, TableEntity table) {
+        var world = table.getWorld();
+        var pos = table.getPos();
+        if (world.isRemote || player.world != world || !player.isEntityAlive() || player.isSpectator()
+            || table.isInvalid() || !world.isBlockLoaded(pos) || world.getTileEntity(pos) != table
+            || player.getDistanceSqToCenter(pos) > 64) return;
+        if (table.corrupt()) {
+            player.sendMessage(new TextComponentTranslation("message.mchjong.corrupt"));
+            return;
+        }
+        table.ensureLobbySession();
+        if (table.session() != null && table.session().lobby()) {
+            player.openGui(MchjongLegacy.INSTANCE, TableNetwork.VIEW_LOBBY, world, pos.getX(), pos.getY(), pos.getZ());
+        }
+    }
+
     static void openDrawers(EntityPlayer player, TableEntity table) {
         open(player, table, TableNetwork.PLAY_DRAWERS);
     }
@@ -164,7 +180,9 @@ public final class TableSeats {
             mount = SeatEntity.mount(maid, table, seat);
             if (mount == null) return false;
         }
-        if (room.joinEntityBot(maid.getOwnerId(), maid.getUniqueID(), maid.getName(), seat)) {
+        String maidName = maid.hasCustomName() ? maid.getCustomNameTag()
+            : "entity." + net.minecraft.entity.EntityList.getEntityString(maid) + ".name";
+        if (room.joinEntityBot(maid.getOwnerId(), maid.getUniqueID(), maidName, seat)) {
             table.markDirty();
             return true;
         }

@@ -33,7 +33,6 @@ public final class TableEntity extends TileEntity implements ITickable {
     private LegacyWorldSettings.Policy preparedPolicy;
     private long preparedRevision;
     private boolean preparedLobby;
-    private PaymentDrawers drawers;
     private List<PreparationProblem> equipmentProblems = List.of();
     private int hintTicks;
     private final HashMap<UUID, Integer> hintedSeats = new HashMap<>();
@@ -41,8 +40,154 @@ public final class TableEntity extends TileEntity implements ITickable {
     private boolean observedHand, observedDeal;
     private UUID observedMatch;
     private boolean physicalMatch, verifyStock;
+    private long debugPaymentRevision = -1;
+    private List<Long> debugPaymentChanges;
+    private int debugPaymentDeposits;
+    private TableSession lastObservedSession;
+    private UUID lastObservedIncarnation;
+    private long lastObservedRevision = -1;
+    private TableSignals lastObservedSignals;
+    private int handStartingWall, loadedStartingWall;
 
-    long drawerRevision() { return drawers == null ? -1 : drawers.revision(); }
+    long drawerRevision() { return equipment.drawerVersion(); }
+    int handStartingWall() { return handStartingWall; }
+
+    void ensureLobbySession() {
+        if (unreadableSession != null || session != null) return;
+        session = VariantDefinitions.createDefaultSession(UUID.randomUUID(), RANDOM.nextLong());
+        if (queuedDebugRig != null) {
+            session.queueDebugRig(queuedDebugRig);
+            queuedDebugRig = null;
+        }
+        applyWorldPolicy();
+        markDirty();
+    }
+
+    boolean hasFreePlayCentre() {
+        return session instanceof FreePlaySession free && !free.lobby()
+            && free.paymentMedium() == PaymentMedium.POINT_STICKS;
+    }
+
+    boolean canUseSticks(EntityPlayer player, int side) {
+        if (side < 0 || side >= 4 || !manualPayments() || unreadableSession != null
+            || player.world != world || isInvalid() || !player.isEntityAlive() || player.isSpectator()
+            || player.getDistanceSqToCenter(pos) > 64 || world.getTileEntity(pos) != this) return false;
+        if (canEquip()) return canEquip(player);
+        return session != null && TableSeats.isSeated(player, this) && session.viewerSeat(player.getUniqueID()) >= 0;
+    }
+
+    boolean canWithdrawSticks(EntityPlayer player, int side) {
+        if (!canUseSticks(player, side)) return false;
+        if (canEquip()) return true;
+        return session != null && (session.seatOf(player.getUniqueID()) == side
+            || (session.isHost(player.getUniqueID()) && session.trainingSeat(side)));
+    }
+
+    boolean canReceiveSticks(int side) {
+        return side >= 0 && side < (session == null ? 4 : session.capacity());
+    }
+
+    int pointScore(int side) {
+        return session == null || session instanceof FreePlaySession ? 0 : session.paymentBalance(side);
+    }
+
+    void openSticks(EntityPlayer player, int side) {
+        if (!canUseSticks(player, side)) return;
+        player.openGui(MchjongLegacy.INSTANCE, TableNetwork.POINT_STICKS_BASE + side, world,
+            pos.getX(), pos.getY(), pos.getZ());
+    }
+
+    void toggleManualPayments(EntityPlayer player) {
+        if (getBlockType() != MchjongLegacy.AUTOMATIC || !canEquip()) return;
+        if (!equipment.manualPayments()) {
+            equipment.setManualPayments(true);
+            return;
+        }
+        if (session instanceof FreePlaySession) {
+            equipment.setManualPayments(false);
+            return;
+        }
+        if (world instanceof WorldServer server) {
+            for (var viewer : server.playerEntities) {
+                if (viewer.openContainer instanceof PointStickContainer c && c.belongsTo(this)) {
+                    viewer.closeScreen();
+                }
+            }
+        }
+        var returned = equipment.disableManualPayments();
+        for (var stack : returned) give(player, stack);
+        markDirty();
+    }
+
+    void updateFreePlayHoldings() {
+        if (!(session instanceof FreePlaySession free) || free.lobby()) return;
+        var points = new java.util.ArrayList<Long>(free.capacity());
+        for (int seat = 0; seat < free.capacity(); seat++) points.add((long) equipment.drawerPoints(seat));
+        int centre = free.paymentMedium() == PaymentMedium.POINT_STICKS ? equipment.centreSticks() : 0;
+        free.updateHoldings(points, centre);
+    }
+
+    private void updateAutomatedPayments() {
+        if (session == null || !equipment.matchActive() || !manualPayments()
+            || session instanceof FreePlaySession || world == null || world.isRemote) return;
+        var server = ((WorldServer) world).getMinecraftServer();
+        if (server == null) return;
+        if (!session.botOnlyMatch() && !TableDebugCommands.settings(server).autoplay) return;
+        if (session.revision() == debugPaymentRevision) return;
+        debugPaymentRevision = session.revision();
+        long baseline = session.startingPaymentBalance();
+        int deposits = session.paymentDeposits();
+        var changes = new java.util.ArrayList<Long>(session.capacity());
+        for (int seat = 0; seat < session.capacity(); seat++) {
+            changes.add((long) session.paymentBalance(seat) - baseline);
+        }
+        if (changes.equals(debugPaymentChanges) && deposits == debugPaymentDeposits) return;
+        if (debugPaymentChanges == null && deposits == 0 && changes.stream().allMatch(v -> v == 0)) return;
+        debugPaymentChanges = changes;
+        debugPaymentDeposits = deposits;
+        boolean payable = changes.stream().allMatch(c -> c == c.intValue());
+        if (payable && equipment.settleAutomatically(changes.stream().map(Long::intValue).toList(), deposits)) {
+            markDirty();
+        }
+    }
+
+    private void observeHandTransition() {
+        if (session == null) {
+            lastObservedSession = null;
+            lastObservedIncarnation = null;
+            lastObservedRevision = -1;
+            lastObservedSignals = null;
+            handStartingWall = 0;
+            loadedStartingWall = 0;
+            return;
+        }
+        long revision = session.revision();
+        var incarnation = session.incarnation();
+        boolean sameSession = lastObservedSession == session;
+        boolean sameIncarnation = sameSession && incarnation.equals(lastObservedIncarnation);
+        if (sameIncarnation && lastObservedRevision == revision) return;
+        var previousSignals = lastObservedSignals;
+        var currentSignals = session.signals();
+        boolean newMonitorHand = previousSignals == null || !sameIncarnation
+            || !previousSignals.playing() || previousSignals.handEnded();
+        if (currentSignals.playing() && !currentSignals.handEnded()) {
+            int fallback = loadedStartingWall >= currentSignals.remaining()
+                ? loadedStartingWall : currentSignals.remaining();
+            handStartingWall = newMonitorHand ? fallback : Math.max(handStartingWall, currentSignals.remaining());
+        } else if (currentSignals.handEnded()) {
+            if ((previousSignals == null || !sameIncarnation)
+                && loadedStartingWall > 0 && loadedStartingWall >= currentSignals.remaining()) {
+                handStartingWall = loadedStartingWall;
+            }
+        } else if (!currentSignals.playing()) {
+            handStartingWall = 0;
+        }
+        loadedStartingWall = 0;
+        lastObservedSignals = currentSignals;
+        lastObservedRevision = revision;
+        lastObservedSession = session;
+        lastObservedIncarnation = incarnation;
+    }
     private long retryArchive;
     final LegacyBots bots = new LegacyBots();
     final TableEquipment equipment = new TableEquipment(this);
@@ -61,6 +206,8 @@ public final class TableEntity extends TileEntity implements ITickable {
     long equipmentRevision() { return equipmentRevision; }
 
     void equipmentChanged() {
+        debugPaymentChanges = null;
+        debugPaymentRevision = -1;
         preparedRevision = -1;
         equipmentRevision++;
         markDirty();
@@ -285,48 +432,61 @@ public final class TableEntity extends TileEntity implements ITickable {
     }
 
     TableView snapshot(UUID actor, boolean calculator, LegacyWorldSettings.Policy policy, boolean canEditWorld) {
-        return TableView.ofProblems(session, actor, drawers == null ? null : drawers.view(session.viewerSeat(actor)), calculator,
+        PaymentDrawers.View drawerView = null;
+        if (paymentDrawersEnabled()) {
+            var holdings = new java.util.ArrayList<Long>(session.capacity());
+            for (int seat = 0; seat < session.capacity(); seat++) holdings.add((long) equipment.drawerPoints(seat));
+            drawerView = new PaymentDrawers.View(equipment.drawerVersion(), List.of(), List.of(),
+                session.paymentMedium(), holdings, equipment.centreSticks(),
+                !(session instanceof FreePlaySession) && session.requiresPaymentReserve());
+        }
+        return TableView.ofProblems(session, actor, drawerView, calculator,
             equipmentProblems, bots.state(session), policy, canEditWorld, equipment.redOptions());
     }
 
     private void syncDrawers() {
         if (session.lobby()) {
+            equipment.endMatch();
             observedMatch = null;
-            drawers = null;
             physicalMatch = verifyStock = false;
+            debugPaymentChanges = null;
+            debugPaymentRevision = -1;
             return;
         }
         if (verifyStock) {
             verifyStock = false;
             if (!equipment.hasCloth()
-                    || equipment.prepare(session, getBlockType() == MchjongLegacy.AUTOMATIC) != null) {
+                    || (!equipment.matchActive() && equipment.prepare(session, getBlockType() == MchjongLegacy.AUTOMATIC) != null)) {
                 // A restored physical match must not resume using virtual stock or fabricate its missing items.
                 session.closeMatch();
-                drawers = null;
+                equipment.endMatch();
                 physicalMatch = false;
                 markDirty();
                 return;
             }
         }
-        if (!session.incarnation().equals(observedMatch)) physicalMatch = true;
+        boolean newMatch = !session.incarnation().equals(observedMatch);
+        if (newMatch) physicalMatch = true;
         boolean playing = session.handInPlay();
         boolean dealing = session.dealing();
-        if (session.incarnation().equals(observedMatch) && getBlockType() == MchjongLegacy.AUTOMATIC
+        if (!newMatch && getBlockType() == MchjongLegacy.AUTOMATIC
                 && (session instanceof FreePlaySession ? dealing && !observedDeal : playing && !observedHand)
                 && equipment.rotate(session) && session instanceof FreePlaySession free) free.clearUndo();
         observedMatch = session.incarnation();
         observedHand = playing;
         observedDeal = dealing;
         if (paymentDrawersEnabled()) {
-            if (drawers == null) drawers = new PaymentDrawers(session, new int[0]);
-        } else drawers = null;
+            if (!equipment.matchActive()) equipment.prepareMatch(session, getBlockType() == MchjongLegacy.AUTOMATIC);
+            else equipment.selectSupplies(session);
+            updateFreePlayHoldings();
+        }
     }
 
     boolean join(EntityPlayer player, int preferredSeat) {
         UUID id = player.getUniqueID();
         var existing = memberTable(((WorldServer) world).getMinecraftServer(), id);
         if (existing != null && existing != this) {
-            player.sendStatusMessage(new TextComponentTranslation("legacy.mchjong.unavailable"), true);
+            player.sendStatusMessage(new TextComponentTranslation("legacy.mchjong.other_table"), true);
             return false;
         }
         if (session == null) {
@@ -341,6 +501,10 @@ public final class TableEntity extends TileEntity implements ITickable {
             }
         }
         applyWorldPolicy();
+        if (session.removedPlayer(id)) {
+            player.sendStatusMessage(new TextComponentTranslation("message.mchjong.room_removed"), true);
+            return false;
+        }
         int seat = preferredSeat >= 0 ? preferredSeat : session.seatOf(id);
         if (seat < 0) {
             seat = 0;
@@ -401,6 +565,8 @@ public final class TableEntity extends TileEntity implements ITickable {
         tickSeatHints();
         discardDebugEffects();
         syncDrawers();
+        updateAutomatedPayments();
+        observeHandTransition();
         if (before == RoomSeating.Stage.DRAWING && session.seatingStage() == RoomSeating.Stage.POSITIONING)
             synchronizeSeats();
         if (session.revision() != previous) markDirty();
@@ -605,23 +771,13 @@ public final class TableEntity extends TileEntity implements ITickable {
                 if (!free.act(actor, id, request.incarnation, token, new FreePlayAction(actions[index], request.arguments)))
                     return;
             }
-            case PAYMENT -> {
-                if (drawers == null || session.lifecycle() != TableSession.Lifecycle.PLAYING || session.dealing()
-                        || session.paused() || request.arguments.size() != 2) return;
-                var room = session.roomView(actor);
-                if (room.viewerSeat() < 0 || room.exitVote() != null || room.settlement() != null) return;
-                if (session instanceof FreePlaySession free) {
-                    var table = free.view(actor).table();
-                    if (table.dealWaitTicks() != 0 || table.proposal() != null) return;
-                } else if (!paymentDrawersEnabled() || !session.handInPlay()) return;
-                int col = request.arguments.get(0);
-                int amount = request.arguments.get(1);
-                boolean paid = col == -1
-                    ? drawers.payExact(room.viewerSeat(), token, index, amount)
-                    : drawers.transfer(room.viewerSeat(), token, index, col, amount);
-                if (!paid) return;
-                drawers.publish(session);
+            case OPEN_DRAWER -> {
+                if (index < 0 || index >= 4) return;
+                var player = world.getPlayerEntityByUUID(actor);
+                if (player != null) openSticks(player, index);
+                return;
             }
+            case PAYMENT -> { return; }
             case PLAY -> {
                 if (session.lobby() || session instanceof FreePlaySession) return;
                 if (session instanceof RiichiSession riichi) {
@@ -666,6 +822,15 @@ public final class TableEntity extends TileEntity implements ITickable {
                     if (player != null) player.sendMessage(new TextComponentTranslation("message.mchjong.exit_unavailable"));
                     return;
                 }
+                if (session.roomView(actor).exitVote() != null && world instanceof WorldServer server) {
+                    for (var participant : server.playerEntities) {
+                        if (TableSeats.mounted(participant, this)
+                            && !(participant.openContainer instanceof TableContainer c && c.belongsTo(this))) {
+                            participant.openGui(MchjongLegacy.INSTANCE, TableNetwork.PLAY_TABLE, world,
+                                pos.getX(), pos.getY(), pos.getZ());
+                        }
+                    }
+                }
             }
             case AGREE, DECLINE -> session.answerExit(actor, token, request.kind == TableNetwork.Kind.AGREE);
             case STATISTICS -> { return; }
@@ -680,7 +845,7 @@ public final class TableEntity extends TileEntity implements ITickable {
         super.writeToNBT(tag);
         tag.setTag("Equipment", equipment.serializeNBT());
         if (physicalMatch) tag.setBoolean("PhysicalEquipment", true);
-        if (drawers != null) tag.setIntArray("Drawers", drawers.save());
+        if (handStartingWall > 0) tag.setInteger("StartingWall", handStartingWall);
         if (unreadableSession != null) {
             tag.setByteArray("Session", unreadableSession);
             if (unreadableDrawers != null) tag.setIntArray("Drawers", unreadableDrawers);
@@ -699,6 +864,12 @@ public final class TableEntity extends TileEntity implements ITickable {
         unreadableDrawers = null;
         queuedDebugRig = null;
         leavePrompt = null;
+        loadedStartingWall = tag.hasKey("StartingWall", 99) ? Math.max(0, tag.getInteger("StartingWall")) : 0;
+        handStartingWall = loadedStartingWall;
+        lastObservedSession = null;
+        lastObservedIncarnation = null;
+        lastObservedRevision = -1;
+        lastObservedSignals = null;
         if (tag.hasKey("Session", 7)) {
             byte[] bytes = tag.getByteArray("Session");
             try { session = TableSessionCodec.restore(new String(bytes, StandardCharsets.UTF_8)); }
@@ -713,13 +884,12 @@ public final class TableEntity extends TileEntity implements ITickable {
         physicalMatch = tag.getBoolean("PhysicalEquipment");
         observedMatch = null;
         verifyStock = session != null && !session.lobby();
-        drawers = null;
-        if (verifyStock && paymentDrawersEnabled()) {
+        if (verifyStock && paymentDrawersEnabled() && !equipment.hasSavedDrawers() && tag.hasKey("Drawers", 11)) {
             try {
-                drawers = new PaymentDrawers(session, tag.getIntArray("Drawers"));
+                var legacy = new PaymentDrawers(session, tag.getIntArray("Drawers"));
+                equipment.migrateLegacyDrawers(session, legacy);
             } catch (IllegalArgumentException invalidCounts) {
-                // Never trust an imbalanced ledger. Rebuild from untouched original kits after stock verification.
-                drawers = null;
+                // Never trust an imbalanced ledger; verifyStock will safely re-check equipment.
             }
         }
     }

@@ -141,7 +141,7 @@ final class ReplayCommand extends CommandBase {
     }
 
     @Override public void execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
-        if (TableCommands.execute(server, sender, args)) {
+        if (TableCommands.execute(this, server, sender, args)) {
             replaysEnabled();
             return;
         }

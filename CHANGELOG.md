@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+- Replaced virtual payment drawers with real 10-slot `IItemHandler` drawers and a central 9-slot pot (`PointStickContainer`, `PointStickScreen`), adding match preparation/rollback, physical return when disabling Physical Payments, table-break drops, automated settlement for bot/autoplay matches, and lossless migration of legacy `Drawers` int-array saves (D1, D4).
+- Allowed opening payment drawers during settlement with a footer button, let hosts switch owner drawers to pay on behalf of bot seats, and used `cards.mchjong.drawer` / `ui.mchjong.drawer` captions (D2, D3, D10).
+- Reopened the table screen for mounted seated players when an exit vote starts, distinguished already-at-another-table and removed-from-room join messages, opened a read-only non-member lobby when sneaking on an idle table, persisted `StartingWall` for `MatchMonitor` comparator output, added admin `notifyCommandListener` feedback with GUI reopen after `/mchjong host` and `clock`, changed invitation decline links to gray, and stored maid names as translation keys (D5-D10).
+
 - Kept the live table and revealed hands behind a unified framed settlement screen across all six variants with View Table, Open in Calculator, background panel, and `RESULTS` / `EXPLANATION_MARKS` display setting enforcement (A13, C1, C12).
 - Added the Payments and Penalties settlement tab (`ui.mchjong.result_page.3`) with pagination, Sichuan numbered ledger entries, and Taiwan base/hand/dealer tai breakdowns (C2).
 - Generated a localized `help.json` rule-help index from the shared handbook and added hover explanations, `?` marks, `RuleHelp`, and `TableHelpPage` jumping directly to manual anchors (C3).

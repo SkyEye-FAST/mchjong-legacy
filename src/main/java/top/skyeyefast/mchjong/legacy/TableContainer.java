@@ -9,6 +9,7 @@ public final class TableContainer extends Container {
     private final TableEntity table;
     private final EntityPlayer player;
     private final boolean physical;
+    private final boolean readOnly;
     private long revision = -1;
     private long paymentRevision = -1;
     private long equipmentRevision = -1;
@@ -18,24 +19,32 @@ public final class TableContainer extends Container {
     private boolean lastCanEditWorld;
 
     TableContainer(TableEntity table, EntityPlayer player) {
+        this(table, player, false);
+    }
+
+    TableContainer(TableEntity table, EntityPlayer player, boolean readOnly) {
         this.table = table;
         this.player = player;
-        physical = !player.world.isRemote && TableSeats.mounted(player, table);
+        this.readOnly = readOnly;
+        physical = !readOnly && !player.world.isRemote && TableSeats.mounted(player, table);
     }
 
     boolean belongsTo(TableEntity other) { return table == other; }
     boolean physical() { return physical; }
+    boolean readOnly() { return readOnly; }
 
     boolean inLobby() { return canInteractWith(player) && table.session().lobby(); }
     TableEntity table() { return table; }
 
     @Override
     public boolean canInteractWith(EntityPlayer user) {
-        return player == user && user.isEntityAlive() && !user.isSpectator() && !table.isInvalid()
-            && user.world == table.getWorld() && user.getDistanceSq(table.getPos()) <= 64
-            && user.world.getTileEntity(table.getPos()) == table
-            && (user.world.isRemote || table.session() != null && table.session().viewerSeat(user.getUniqueID()) >= 0
-                && TableSeats.isSeated(user, table));
+        if (player != user || !user.isEntityAlive() || user.isSpectator() || table.isInvalid()
+            || user.world != table.getWorld() || user.getDistanceSq(table.getPos()) > 64
+            || user.world.getTileEntity(table.getPos()) != table) return false;
+        if (user.world.isRemote) return true;
+        if (readOnly) return table.session() != null && table.session().lobby();
+        return table.session() != null && table.session().viewerSeat(user.getUniqueID()) >= 0
+            && TableSeats.isSeated(user, table);
     }
 
     @Override
@@ -64,13 +73,13 @@ public final class TableContainer extends Container {
     }
 
     void submitAwards(EntityPlayerMP sender, AwardNetwork.Proposal request) {
-        if (windowId != request.window || !canInteractWith(sender)) return;
+        if (readOnly || windowId != request.window || !canInteractWith(sender)) return;
         table.proposeRules(sender.getUniqueID(), request);
         revision = -1; // Acknowledge rejected and stale requests, too.
     }
 
     void choose(EntityPlayerMP sender, TableNetwork.Choice request) {
-        if (windowId != request.window || !canInteractWith(sender)) return;
+        if (readOnly || windowId != request.window || !canInteractWith(sender)) return;
         if (request.kind == TableNetwork.Kind.STATISTICS) {
             if (table.session().incarnation().equals(request.incarnation)) MchjongLegacy.replays.profile(sender, this);
             return;
@@ -85,7 +94,7 @@ public final class TableContainer extends Container {
         super.onContainerClosed(user);
         if (!user.world.isRemote) BotAdvice.cancel(user.getUniqueID());
         // Closing the GUI is not standing up. A real mount owns the seated presence until dismount.
-        if (!user.world.isRemote && !physical) table.stoodUp(user.getUniqueID(), false);
+        if (!user.world.isRemote && !physical && !readOnly) table.stoodUp(user.getUniqueID(), false);
     }
 
     @Override public ItemStack transferStackInSlot(EntityPlayer user, int index) { return ItemStack.EMPTY; }

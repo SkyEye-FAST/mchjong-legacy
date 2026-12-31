@@ -27,8 +27,6 @@ final class FreePlayPanel extends Gui {
     private int cursor = -1;
     private boolean showWall;
     private boolean flipMode;
-    private boolean showDrawers;
-    private final DrawerPanel drawers;
     private boolean active;
     private int actionTop;
 
@@ -36,7 +34,6 @@ final class FreePlayPanel extends Gui {
 
     FreePlayPanel(TableScreen screen) {
         this.screen = screen;
-        drawers = new DrawerPanel(screen);
     }
 
     static String profileName(FreePlayProfile profile) {
@@ -94,14 +91,7 @@ final class FreePlayPanel extends Gui {
 
     void draw(TableView view) {
         var next = view.freePlay();
-        if (!view.incarnation().equals(incarnation) || view.exitVote() != null || view.paused()
-                || view.drawers() == null) showDrawers = false;
-        if (showDrawers) {
-            screen.clearTargets();
-            panel(0, 0, screen.width, screen.height);
-            drawers.draw(view, () -> showDrawers = false);
-            return;
-        }
+        if (view.exitVote() != null || view.paused() || view.drawers() == null) {}
         if (!view.incarnation().equals(incarnation) || table == null || table.sequence() != next.sequence()) {
             if (!view.incarnation().equals(incarnation) || !next.opened()) {
                 showWall = false;
@@ -134,7 +124,7 @@ final class FreePlayPanel extends Gui {
         // Proposals do not freeze table controls; the engine cancels the proposal on any subsequent action.
         active = view.exitVote() == null && !view.paused() && table.dealWaitTicks() == 0;
         if (active && view.drawers() != null)
-            screen.button(width - 102, 82, 94, I18n.format("legacy.mchjong.drawers"), Style.TILE, () -> showDrawers = true);
+            screen.button(width - 102, 82, 94, screen.drawerLabel(), Style.TILE, screen::openDrawer);
 
         int actionY = immersive ? screen.renderer.immersiveHandTop() - 46 : height - 49;
         actionTop = actionY;
@@ -231,11 +221,11 @@ final class FreePlayPanel extends Gui {
 
     boolean handVisible() {
         boolean immersive = screen.renderer.controller.immersive();
-        return active && !showDrawers && (!immersive || !showWall) && table != null
+        return active && (!immersive || !showWall) && table != null
             && (table.opened() || table.diceHeld() || table.dice().isEmpty() || table.dice().getFirst() == 0);
     }
 
-    boolean modal() { return showDrawers || (screen.renderer.controller.immersive() && showWall); }
+    boolean modal() { return screen.renderer.controller.immersive() && showWall; }
 
     boolean isPickable(FreePlayView view, ChineseTableScene.Piece piece) {
         int viewer = view.viewerSeat();
@@ -282,7 +272,7 @@ final class FreePlayPanel extends Gui {
     }
 
     void toggleHandIndex(int index) {
-        if (!active || showDrawers || table == null) return;
+        if (!active || table == null) return;
         cursor = index;
         toggle(index);
     }
@@ -352,8 +342,7 @@ final class FreePlayPanel extends Gui {
 
     boolean keyTyped(FreePlayView current, int key) {
         if (key == Keyboard.KEY_ESCAPE) {
-            if (showDrawers) showDrawers = false;
-            else if (flipMode) flipMode = false;
+            if (flipMode) flipMode = false;
             else if (showWall) showWall = false;
             else if (!selected.isEmpty() || cursor >= 0) {
                 selected.clear();
@@ -362,7 +351,7 @@ final class FreePlayPanel extends Gui {
             } else return false;
             return true;
         }
-        if (!active || showDrawers || current.sequence() != table.sequence()) return false;
+        if (!active || current.sequence() != table.sequence()) return false;
         var indices = ordered(table.seats().get(table.viewerSeat())).stream().map(FreePlayView.HandTile::index).toList();
         if (indices.isEmpty()) return false;
         if (key == Keyboard.KEY_LEFT || key == Keyboard.KEY_RIGHT) {

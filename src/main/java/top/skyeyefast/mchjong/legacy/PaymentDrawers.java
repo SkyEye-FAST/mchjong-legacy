@@ -65,6 +65,16 @@ final class PaymentDrawers {
 
     int[] save() { return counts.clone(); }
     long revision() { return revision; }
+    PaymentMedium medium() { return medium; }
+    List<Integer> values() { return values; }
+    int seatCount(int seat, int value) {
+        int col = values.indexOf(value);
+        if (col < 0 || seat < 0 || seat >= seats) return 0;
+        return counts[seat * values.size() + col];
+    }
+    boolean hasReserve(int seat) {
+        return reserve && seat >= 0 && seat < seats && counts[reserveStart + seat] != 0;
+    }
 
     View view(int viewer) {
         // Opponents' balances are public, their exact denominations are not.
@@ -154,7 +164,7 @@ final class PaymentDrawers {
         return Math.abs(a);
     }
 
-    private int centre() {
+    int centre() {
         return medium == PaymentMedium.POINT_STICKS ? counts[seats * values.size() + values.indexOf(1000)] : 0;
     }
 
