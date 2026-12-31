@@ -10,7 +10,7 @@ import net.minecraftforge.items.SlotItemHandler;
 /** Native window synchronization; the owner stack never leaves its slot while this window is live. */
 final class BoxContainer extends Container {
     private final EntityPlayer owner;
-    private final int ownerSlot;
+    final int ownerSlot;
     private final ItemStack box;
     final BoxInventory contents;
     private boolean active = true;
@@ -28,13 +28,16 @@ final class BoxContainer extends Container {
         // The client gets all contents via normal slot synchronization, including when the offhand holds the box.
         contents = new BoxInventory(player.world.isRemote ? ItemStack.EMPTY : box);
         for (int i = 0; i < BoxInventory.SIZE; i++) {
-            int x = i == BoxInventory.REAGENT ? 206 : i == BoxInventory.DICE ? 182 : 10 + i % 9 * 18;
-            int y = i < BoxInventory.TILES ? 21 + i / 9 * 18 : i == BoxInventory.REAGENT ? 95 : 122;
+            int x = i < BoxInventory.TILES ? 14 + (i % 9) * 18
+                : i < BoxInventory.REAGENT ? 10 + (i - BoxInventory.TILES) * 18
+                : i == BoxInventory.DICE ? 176 : 204;
+            int y = i < BoxInventory.TILES ? 22 + (i / 9) * 18
+                : i == BoxInventory.REAGENT ? 89 : 121;
             addSlotToContainer(new SlotItemHandler(contents, i, x, y));
         }
         for (int row = 0; row < 3; row++)
-            for (int i = 0; i < 9; i++) playerSlot(9 + 9 * row + i, 10 + i * 18, 149 + row * 18);
-        for (int i = 0; i < 9; i++) playerSlot(i, 10 + i * 18, 207);
+            for (int i = 0; i < 9; i++) playerSlot(9 + 9 * row + i, 14 + i * 18, 150 + row * 18);
+        for (int i = 0; i < 9; i++) playerSlot(i, 14 + i * 18, 208);
     }
 
     private void playerSlot(int index, int x, int y) {
@@ -42,6 +45,20 @@ final class BoxContainer extends Container {
             @Override public boolean isItemValid(ItemStack stack) { return index != ownerSlot; }
             @Override public boolean canTakeStack(EntityPlayer player) { return index != ownerSlot; }
         });
+    }
+
+    boolean canFillTiles() {
+        for (int i = BoxInventory.SIZE; i < inventorySlots.size(); i++) {
+            var stack = getSlot(i).getStack();
+            if (stack.isEmpty() || stack.getItem() != Equipment.TILE) continue;
+            for (int t = 0; t < BoxInventory.TILES; t++) {
+                var target = contents.getStackInSlot(t);
+                if (target.isEmpty() || ItemStack.areItemsEqual(target, stack)
+                    && ItemStack.areItemStackTagsEqual(target, stack)
+                    && target.getCount() < target.getMaxStackSize()) return true;
+            }
+        }
+        return false;
     }
 
     @Override public boolean canInteractWith(EntityPlayer player) {

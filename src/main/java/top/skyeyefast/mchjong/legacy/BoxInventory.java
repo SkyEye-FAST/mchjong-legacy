@@ -202,6 +202,54 @@ final class BoxInventory extends ItemStackHandler {
         return inspect(requirementCounts(required), materials).design();
     }
 
+    record DetectedSet(boolean sanma, RedFives redFives) {}
+
+    DetectedSet detectedSet() {
+        for (boolean sanma : new boolean[]{false, true}) {
+            for (var reds : new RedFives[]{RedFives.THREE, RedFives.FOUR, RedFives.NONE}) {
+                if (inspect(requirementCounts(Tile.set(sanma, reds)), _ -> true).design() != null)
+                    return new DetectedSet(sanma, reds);
+            }
+        }
+        return null;
+    }
+
+    int supplyCount() {
+        int count = 0;
+        for (int i = TILES; i < REAGENT; i++) {
+            var stack = getStackInSlot(i);
+            if (stack.getItem() == Equipment.STICK || stack.getItem() == Equipment.CARD) count += stack.getCount();
+        }
+        return count;
+    }
+
+    boolean canPrint(String preset) {
+        int total = tileCount();
+        if (!Equipment.PRESETS.contains(preset) || total != 136 && total != 144) return false;
+        var template = firstTile();
+        if (Equipment.face(template) == -1) {
+            for (int i = 0; i < TILES; i++) {
+                var stack = getStackInSlot(i);
+                if (!stack.isEmpty() && !ItemStack.areItemStackTagsEqual(template, stack)) return false;
+            }
+            return true;
+        }
+        if (!complete()) return false;
+        for (int i = 0; i < TILES; i++) {
+            var stack = getStackInSlot(i);
+            if (!stack.isEmpty() && !Equipment.preset(stack).equals(preset)) return true;
+        }
+        return false;
+    }
+
+    boolean canDye(int color) {
+        for (int i = 0; i < TILES; i++) {
+            var stack = getStackInSlot(i);
+            if (!stack.isEmpty() && color != Equipment.color(stack)) return true;
+        }
+        return false;
+    }
+
     /** Validate the entire transaction before replacing a single stack. */
     boolean print(String preset) {
         int total = tileCount();
