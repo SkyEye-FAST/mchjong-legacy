@@ -45,8 +45,15 @@ record ReplayFrame(List<TableView.Seat> players, int dealer, int turn, int remai
                         if (event.committed() && (event.kind() == ReplayHand.Kind.NUKI || event.kind() == ReplayHand.Kind.MELD
                                 && event.meld() != null && event.meld().quad())) replacements++;
                     }
-                    frames.add(new ReplayFrame(f.seats().stream().map(TableView::seat).toList(), h.dealer(),
-                        f.event() == null ? -1 : f.event().seat(), -1, f.rawCursor(), replacements, sticks, f,
+                    var seatViews = f.seats().stream().map(TableView::seat).toList();
+                    int used = 0;
+                    for (var s : seatViews) {
+                        used += s.hand().size() + s.river().size() + s.extras().size();
+                        for (var m : s.melds()) used += m.tiles().size();
+                    }
+                    int remaining = Math.max(0, h.wall().tiles().size() - 14 - used);
+                    frames.add(new ReplayFrame(seatViews, h.dealer(),
+                        f.event() == null ? -1 : f.event().seat(), remaining, f.rawCursor(), replacements, sticks, f,
                         ReplayCue.riichi(f, h.result())));
                 }
                 for (var choice : h.decisions()) {

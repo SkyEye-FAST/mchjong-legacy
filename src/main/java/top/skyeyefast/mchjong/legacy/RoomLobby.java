@@ -261,25 +261,30 @@ final class RoomLobby extends LobbyUi {
     }
 
     static void portrait(TableView.Member member, int x, int y, int size) {
+        portrait(null, member.bot(), member.maid(), member.name(), x, y, size);
+    }
+
+    static void portrait(java.util.UUID id, boolean bot, boolean maid, String name, int x, int y, int size) {
         var mc = net.minecraft.client.Minecraft.getMinecraft();
         GlStateManager.color(1, 1, 1, 1);
-        if (member.maid()) {
+        if (maid) {
             drawRect(x, y, x + size, y + size, INPUT);
-            var companion = seatedCompanion(mc, member.name());
+            var companion = seatedCompanion(mc, name);
             if (companion != null) drawCompanionHead(mc, companion, x, y, size);
             return;
         }
-        if (member.bot()) {
+        if (bot) {
             mc.getTextureManager().bindTexture(BOT);
             drawModalRectWithCustomSizedTexture(x, y, 0, 0, size, size, size, size);
             return;
         }
         var connection = mc.getConnection();
-        var info = connection == null ? null : connection.getPlayerInfo(member.name());
+        var info = connection == null ? null : (id != null ? connection.getPlayerInfo(id) : connection.getPlayerInfo(name));
+        var fallbackId = id != null ? id
+            : java.util.UUID.nameUUIDFromBytes(("OfflinePlayer:" + (name == null ? "" : name))
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
         var skin = info != null ? info.getLocationSkin()
-            : net.minecraft.client.resources.DefaultPlayerSkin.getDefaultSkin(
-                java.util.UUID.nameUUIDFromBytes(("OfflinePlayer:" + (member.name() == null ? "" : member.name()))
-                    .getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+            : net.minecraft.client.resources.DefaultPlayerSkin.getDefaultSkin(fallbackId);
         mc.getTextureManager().bindTexture(skin);
         drawScaledCustomSizeModalRect(x, y, 8, 8, 8, 8, size, size, 64, 64);
         GlStateManager.enableBlend();

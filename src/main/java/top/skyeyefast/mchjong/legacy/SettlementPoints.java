@@ -11,8 +11,6 @@ import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import org.lwjgl.opengl.GL11;
-import top.skyeyefast.mchjong.engine.PointTransfer;
-import top.skyeyefast.mchjong.engine.RiichiView;
 
 /** Point-change frame with staggered plaques, sweeping payment arrows, and rolling point counters. */
 final class SettlementPoints {
@@ -38,35 +36,27 @@ final class SettlementPoints {
         return duration <= 0 ? 1f : Math.clamp((now - start) / (float) duration, 0f, 1f);
     }
 
-    void draw(TableScreen screen, TableView view, TableView.Game game, RiichiView state, long started, boolean animated) {
-        draw(screen, view, game, state.transfers(), state.finalRanks(), state.rules().sharedRanks(), started, animated);
-    }
-
-    void draw(TableScreen screen, TableView view, TableView.Game game, List<PointTransfer> transfers,
-              List<Integer> finalRanks, boolean sharedRanks, long started, boolean animated) {
+    void draw(TableResultState state, int left, int top, int width, int height, long started, boolean animated) {
         long now = Minecraft.getSystemTime();
-        int width = screen.width - 32, top = 46, height = screen.height - top - 44;
         int cardHeight = Math.min(height / 3 - 3, Math.clamp((height - 44) / 3, 46, 64));
         int cardWidth = Math.min(Math.clamp(width * 34 / 100, 150, 200), width * 2 / 5 - 8);
-        int middleX = screen.width / 2, middleY = top + height / 2;
+        int middleX = left + width / 2, middleY = top + height / 2;
         var boxes = new Box[] {
             new Box(middleX - cardWidth / 2, top + height - cardHeight, cardWidth, cardHeight),
-            new Box(16 + width - cardWidth, middleY - cardHeight / 2, cardWidth, cardHeight),
+            new Box(left + width - cardWidth, middleY - cardHeight / 2, cardWidth, cardHeight),
             new Box(middleX - cardWidth / 2, top, cardWidth, cardHeight),
-            new Box(16, middleY - cardHeight / 2, cardWidth, cardHeight)
+            new Box(left, middleY - cardHeight / 2, cardWidth, cardHeight)
         };
-        int count = game.seats().size();
+        int count = state.seats().size();
         int lanes = 0;
         var arrowList = new ArrayList<PaymentArrow>();
-        if (transfers != null) {
-            for (var transfer : transfers) {
-                if (transfer.payer() < 0 || transfer.payer() >= count
-                    || transfer.receiver() < 0 || transfer.receiver() >= count
-                    || transfer.points() <= 0) continue;
-                int from = TableBoard.side(transfer.payer(), view.viewer(), count);
-                int to = TableBoard.side(transfer.receiver(), view.viewer(), count);
-                lanes |= 1 << (4 * from + to);
-            }
+        for (var transfer : state.transfers()) {
+            if (transfer.payer() < 0 || transfer.payer() >= count
+                || transfer.receiver() < 0 || transfer.receiver() >= count
+                || transfer.points() <= 0) continue;
+            int from = TableBoard.side(transfer.payer(), state.viewerSeat(), count);
+            int to = TableBoard.side(transfer.receiver(), state.viewerSeat(), count);
+            lanes |= 1 << (4 * from + to);
         }
         for (int from = 0; from < 4; from++) {
             for (int to = 0; to < 4; to++) {
@@ -82,7 +72,7 @@ final class SettlementPoints {
         float tally = animated ? easeOut(progress(now, countAt, TALLY_MS)) : 1f;
 
         for (int seat = 0; seat < count; seat++) {
-            int side = TableBoard.side(seat, view.viewer(), count);
+            int side = TableBoard.side(seat, state.viewerSeat(), count);
             float enter = animated ? progress(now, started + (long) seat * STAGGER_MS, SLIDE_MS) : 1f;
             if (enter <= 0.02f) continue;
             float offset = animated ? (1f - easeOut(enter)) * 8f : 0f;
@@ -90,7 +80,7 @@ final class SettlementPoints {
             float dy = side == 0 ? offset : side == 2 ? -offset : 0f;
             GlStateManager.pushMatrix();
             GlStateManager.translate(dx, dy, 0);
-            card(screen, view, game, finalRanks, sharedRanks, seat, boxes[side], tally);
+            card(state, seat, boxes[side], tally);
             GlStateManager.popMatrix();
         }
 
@@ -124,42 +114,29 @@ final class SettlementPoints {
         }
     }
 
-    private static void card(TableScreen screen, TableView view, TableView.Game game,
-                             List<Integer> finalRanks, boolean sharedRanks, int seat, Box box, float tally) {
+    private static void card(TableResultState state, int seat, Box box, float tally) {
         var font = Minecraft.getMinecraft().fontRenderer;
+        var player = state.seats().get(seat);
         int x = box.left(), y = box.top(), pad = 6, size = box.height() - 2 * pad, right = box.right() - pad;
-        plaque(x, y, box.width(), box.height(), seat == view.viewer());
-        RoomLobby.portrait(view.members().get(seat), x + pad, y + pad, size);
-        int start = x + pad + size + 4;
-        String wind = TableHud.wind(Math.floorMod(seat - game.dealer(), game.seats().size()));
-        int windWidth = font.getStringWidth(wind);
-        big(screen.name(seat), start, y + pad, right - start - windWidth - 4, IVORY, 1);
-        big(wind, right - windWidth, y + pad, windWidth, MUTED, 1);
-        withAsciiNumbers(() -> numbers(game, finalRanks, sharedRanks, seat, size, start, right, box.bottom() - pad + 1, tally));
-    }
-
-    private static int computeRank(TableView.Game game, boolean sharedRanks, int seat, boolean before) {
-        long targetDelta = before && seat < game.deltas().size() ? game.deltas().get(seat) : 0;
-        long points = game.seats().get(seat).points() - targetDelta;
-        int rank = 1;
-        for (int i = 0; i < game.seats().size(); i++) {
-            long otherDelta = before && i < game.deltas().size() ? game.deltas().get(i) : 0;
-            long other = game.seats().get(i).points() - otherDelta;
-            if (other > points || other == points && !sharedRanks && i < seat) rank++;
+        plaque(x, y, box.width(), box.height(), seat == state.viewerSeat());
+        if (player.occupied()) {
+            RoomLobby.portrait(player.id(), player.bot(), player.maid(), player.name(), x + pad, y + pad, size);
         }
-        return rank;
+        int start = x + pad + size + 4;
+        String wind = TableHud.wind(Math.floorMod(seat - state.dealer(), state.seats().size()));
+        int windWidth = font.getStringWidth(wind);
+        big(player.name(), start, y + pad, right - start - windWidth - 4, IVORY, 1);
+        big(wind, right - windWidth, y + pad, windWidth, MUTED, 1);
+        withAsciiNumbers(() -> numbers(state, seat, size, start, right, box.bottom() - pad + 1, tally));
     }
 
-    private static void numbers(TableView.Game game, List<Integer> finalRanks, boolean sharedRanks,
-                                int seat, int size, int start, int right, int bottom, float tally) {
+    private static void numbers(TableResultState state, int seat, int size, int start, int right, int bottom, float tally) {
         var font = Minecraft.getMinecraft().fontRenderer;
-        long change = seat < game.deltas().size() ? game.deltas().get(seat) : 0;
-        long points = game.seats().get(seat).points();
+        long change = state.delta(seat);
+        long points = state.seats().get(seat).points();
         long before = points - change;
         long displayed = tally >= 1f ? points : before + Math.round(change * (double) tally);
-        int rank = tally < 1f ? computeRank(game, sharedRanks, seat, true)
-            : (finalRanks != null && finalRanks.size() == game.seats().size())
-                ? finalRanks.get(seat) : computeRank(game, sharedRanks, seat, false);
+        int rank = state.rank(seat, tally < 1f);
         int scale = size >= 34 ? 3 : 2;
         int rankWidth = big(Integer.toString(rank), start, bottom - 8 * scale, 22, rankColor(rank), scale);
         int span = right - start - rankWidth - 7;

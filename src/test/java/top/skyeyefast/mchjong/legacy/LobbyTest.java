@@ -261,8 +261,6 @@ final class LobbyTest {
         var match = s.pendingReplays().getFirst();
         var replay = match.payload(RiichiReplay.class);
         require(replay.hands().getFirst().washizu() != null, "washizu replay hand stores washizu state");
-        var settlement = ReplaySettlement.of(match, 0);
-        require(settlement.washizu() != null, "replay settlement exposes washizu state");
         require(events.isEmpty(), "washizu does not emit advancements");
 
         var replays = new ReplayStore(root.resolve("replays"));
@@ -473,6 +471,69 @@ final class LobbyTest {
         legacyJson.remove("roomInfo");
         var decodedLegacy = JSON.fromJson(legacyJson, TableView.class);
         require(decodedLegacy.effectiveRoom() == null && decodedLegacy.matchRules() == null, "legacy null roomInfo");
+    }
+
+    @Test void resultReadoutAndSettlementPresentationAdvanceOnce() {
+        var readout = new ResultReadout(List.of(List.of("riichi", "pinfu")), List.of("mangan"), 0);
+        require(readout.tick(100, false) == null, "waits before first row");
+        var e1 = readout.tick(400, false);
+        require(e1 != null && e1.stage() == ResultReadout.Stage.YAKU && "riichi".equals(e1.voice()), "first row");
+        require(readout.visibleRows(0) == 1 && readout.scoredAt(0) < 0, "first row visible before points");
+        require(readout.tick(1200, true) == null, "speaking pauses progression");
+        var e2 = readout.tick(1200, false);
+        require(e2 != null && e2.stage() == ResultReadout.Stage.YAKU && "pinfu".equals(e2.voice()), "second row");
+        require(readout.tick(2000, false) == null, "quiet pause before points");
+        var e3 = readout.tick(2350, false);
+        require(e3 != null && e3.stage() == ResultReadout.Stage.POINTS && readout.scoredAt(0) == 2350, "points revealed");
+        var e4 = readout.tick(3150, false);
+        require(e4 != null && e4.stage() == ResultReadout.Stage.LIMIT && readout.limitVisible(0), "limit seal revealed");
+        require(readout.tick(4050, false) == null, "quiet pause after limit");
+        var e5 = readout.tick(4350, false);
+        require(e5 != null && e5.stage() == ResultReadout.Stage.COMPLETE && readout.complete(), "readout complete");
+
+        var presentation = new SettlementPresentation(readout, false, 0);
+        var timing = new SettlementTiming.View(SettlementTiming.Stage.PRESENTATION, 100, 0);
+        int[] acks = {0};
+        require(!presentation.tick(timing, true, 4350 + SettlementTiming.DETAILS_HOLD_TICKS * 50L, () -> acks[0]++),
+            "reveal gates auto-ack");
+        require(acks[0] == 0, "no ack during draw reveal");
+        require(!presentation.tick(timing, false, 4350 + SettlementTiming.DETAILS_HOLD_TICKS * 50L - 1, () -> acks[0]++),
+            "waits full hold delay");
+        require(presentation.tick(timing, false, 4350 + SettlementTiming.DETAILS_HOLD_TICKS * 50L, () -> acks[0]++),
+            "switches to points after hold");
+        require(acks[0] == 1 && presentation.acknowledged(), "sends ack once");
+        presentation.tick(timing, false, 10000, () -> acks[0]++);
+        require(acks[0] == 1, "does not resend ack");
+    }
+
+    @Test void tieBreakRanksFollowFirstDealer() {
+        var seats = List.of(
+            new TableResultState.Seat(25000, List.of(), List.of(), List.of(), false, "A", null, false, false, "", 0, MahjongVariant.RIICHI),
+            new TableResultState.Seat(25000, List.of(), List.of(), List.of(), false, "B", null, false, false, "", 0, MahjongVariant.RIICHI),
+            new TableResultState.Seat(25000, List.of(), List.of(), List.of(), false, "C", null, false, false, "", 0, MahjongVariant.RIICHI),
+            new TableResultState.Seat(25000, List.of(), List.of(), List.of(), false, "D", null, false, false, "", 0, MahjongVariant.RIICHI));
+        require(TableResultState.computeRank(seats, List.of(), 2, false, 2, false) == 1, "firstDealer ranks 1st");
+        require(TableResultState.computeRank(seats, List.of(), 2, false, 3, false) == 2, "next seat ranks 2nd");
+        require(TableResultState.computeRank(seats, List.of(), 2, false, 0, false) == 3, "seat 0 ranks 3rd");
+        require(TableResultState.computeRank(seats, List.of(), 2, false, 1, false) == 4, "seat 1 ranks 4th");
+        require(TableResultState.computeRank(seats, List.of(), 2, true, 0, false) == 1, "sharedRanks ties all 1st");
+    }
+
+    @Test void billNoteExtendedFieldsRoundTripAndLegacyDefaults() {
+        var sichuan = new TableView.BillNote("sichuan.mchjong.payment_row", 1, -1, 4, "sichuan", 2, 0, 0, "kong");
+        var decoded = JSON.fromJson(JSON.toJson(sichuan), TableView.BillNote.class);
+        require(decoded.extra1() == 2 && decoded.extra2() == 0 && "kong".equals(decoded.subKey()) && decoded.seatB() == -1,
+            "sichuan bill note round trip");
+
+        var taiwan = new TableView.BillNote("taiwan.mchjong.payment", 0, 2, 180, "taiwan", 50, 3, 2, null);
+        var decodedTw = JSON.fromJson(JSON.toJson(taiwan), TableView.BillNote.class);
+        require(decodedTw.amount() == 180 && decodedTw.extra1() == 50 && decodedTw.extra2() == 3 && decodedTw.extra3() == 2,
+            "taiwan bill note round trip");
+
+        var oldJson = "{\"key\":\"mcr.mchjong.penalty\",\"seatA\":0,\"seatB\":-1,\"amount\":-24,\"variantUnit\":\"mcr\"}";
+        var decodedOld = JSON.fromJson(oldJson, TableView.BillNote.class);
+        require("mcr.mchjong.penalty".equals(decodedOld.key()) && decodedOld.amount() == -24 && decodedOld.subKey() == null,
+            "legacy 5-field bill note decodes");
     }
 
     @Test void chineseHandOrderPersistsPerTablePosition() {

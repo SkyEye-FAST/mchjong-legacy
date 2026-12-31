@@ -10,9 +10,7 @@ import net.minecraft.client.audio.PositionedSoundRecord;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.SoundCategory;
 import net.minecraft.util.math.BlockPos;
-import top.skyeyefast.mchjong.engine.RiichiView;
 import top.skyeyefast.mchjong.engine.ScoreAnnouncements;
-import top.skyeyefast.mchjong.engine.SettlementTiming;
 
 /** Sound queues belong to a screen, so leaving a table also cancels its pending cues. */
 final class TableAudio {
@@ -24,7 +22,6 @@ final class TableAudio {
     private int lastSecond = -1;
     private TableSettings settings;
     private ISound current;
-    private Readout result;
 
     void receive(TableScreen screen, TableView before, TableView after) {
         settings = screen.renderer.controller.settings;
@@ -35,11 +32,9 @@ final class TableAudio {
         if (fresh || before == null || after.lobby() != null && before.lobby() == null || game != null && before.game() != null
             && game.handNumber() != before.game().handNumber()) close();
         if (after.lobby() != null) return;
-        if (after.standings() || !after.settlement()) result = null;
         if (!fresh && before != null && after.riichi() != null && after.settlement() && !before.settlement()
             && !after.standings() && !after.riichi().wins().isEmpty()) {
             stopVoices();
-            result = new Readout(after.riichi(), Minecraft.getSystemTime());
         }
         if (after.standings() && !fresh && before != null && !before.standings()) stopVoices();
         for (var cue : TableAudioEvents.between(before, after)) {
@@ -78,6 +73,34 @@ final class TableAudio {
         speak("ron", null);
     }
 
+    boolean isSpeaking(long now) {
+        if (current == null) return !voices.isEmpty();
+        long elapsed = now - started;
+        if (elapsed < ScoreAnnouncements.MAX_VOICE_MILLIS + 250
+            && (elapsed < 250 || Minecraft.getMinecraft().getSoundHandler().isSoundPlaying(current))) {
+            return true;
+        }
+        stopCurrent();
+        return !voices.isEmpty();
+    }
+
+    void onReadoutEvent(ResultReadout.Event event, TableView view, TableResultState state) {
+        if (event == null || settings == null) return;
+        int seat = event.winner() >= 0 && event.winner() < state.wins().size()
+            ? state.wins().get(event.winner()).seat() : -1;
+        String remote = seat < 0 || seat == view.viewer() || seat >= view.members().size()
+            ? null : view.members().get(seat).name();
+        switch (event.stage()) {
+            case YAKU -> speak(event.voice(), remote);
+            case POINTS -> effect("score_reveal", null);
+            case LIMIT -> {
+                effect("grade_reveal", null);
+                speak(event.voice(), remote);
+            }
+            default -> {}
+        }
+    }
+
     void tick() {
         if (settings == null) return;
         ticks++;
@@ -101,7 +124,6 @@ final class TableAudio {
             speak(next.event(), next.remotePlayer());
             if (current != null) return;
         }
-        if (result != null) result.tick(now);
     }
 
     private void speak(String event, String remotePlayer) {
@@ -146,47 +168,7 @@ final class TableAudio {
     void close() {
         effects.clear();
         stopVoices();
-        result = null;
         lastSecond = -1;
         decision = -1;
-    }
-
-    /** Narrate each winner in sequence. A long clip holds up the next row, never the table. */
-    private final class Readout {
-        private final RiichiView view;
-        private int winner, row;
-        private long next;
-        private List<ScoreAnnouncements.Row> rows;
-
-        Readout(RiichiView view, long now) {
-            this.view = view;
-            rows = ScoreAnnouncements.rows(view, view.wins().getFirst());
-            next = now + 400;
-        }
-
-        void tick(long now) {
-            if (now < next) return;
-            var win = view.wins().get(winner);
-            String remote = win.seat() == view.viewerSeat() ? null : view.seats().get(win.seat()).name();
-            if (row < rows.size()) {
-                speak(rows.get(row++).voice(), remote);
-                next = now + 750;
-            } else if (row++ == rows.size()) {
-                effect("score_reveal", null);
-                next = now + 750;
-            } else {
-                var limit = ScoreAnnouncements.limit(win.score(), win.seat() == view.dealer());
-                if (limit != null) {
-                    effect("grade_reveal", null);
-                    speak(limit, remote);
-                }
-                if (++winner == view.wins().size()) result = null;
-                else {
-                    rows = ScoreAnnouncements.rows(view, view.wins().get(winner));
-                    row = 0;
-                    next = now + SettlementTiming.DETAILS_HOLD_TICKS * 50L + 350 + (limit == null ? 0 : 900);
-                }
-            }
-        }
     }
 }

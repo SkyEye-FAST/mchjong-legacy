@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+- Kept the live table and revealed hands behind a unified framed settlement screen across all six variants with View Table, Open in Calculator, background panel, and `RESULTS` / `EXPLANATION_MARKS` display setting enforcement (A13, C1, C12).
+- Added the Payments and Penalties settlement tab (`ui.mchjong.result_page.3`) with pagination, Sichuan numbered ledger entries, and Taiwan base/hand/dealer tai breakdowns (C2).
+- Generated a localized `help.json` rule-help index from the shared handbook and added hover explanations, `?` marks, `RuleHelp`, and `TableHelpPage` jumping directly to manual anchors (C3).
+- Unified result readout and audio playback through `ResultReadout` and `SettlementPresentation` with gradual row reveals, limit seal animation, automatic winner advance, and single auto-acknowledge after the hold delay (C4, C5).
+- Aligned final standings rankings with staggered slide/tally animations across all six variants, Washizu final stakes layout, 3-second Riichi exhaustive draw tenpai reveal, variant draw headings, Sichuan/Taiwan source texts, Zung Jung point row formatting, and `firstDealer` tie-break rank order (C6-C11).
+- Reused the unified `TableResults` screen in replays across all six variants, fixed Riichi replay remaining tile count, preserved recorded participant names with portraits and Washizu role tooltips, added dora/honba/riichi-stick replay headers, `Shift+Left`/`Shift+Right` decision jumps, a face preset dropdown, and shortcut tooltips (C13-C16).
+
 ### Added
 
 - Seated, immersive, and world-spectator tile animations (`TableAnimator`), including wall lift and packet deal flights across all variants, draw/discard/meld/hand-sort transitions, Washizu bag filling and tile rise, Riichi stick slide animations, immersive draw and real `tsumogiri`/`tedashi` discard flights, and sliding callout cues.

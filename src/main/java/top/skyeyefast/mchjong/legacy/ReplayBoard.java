@@ -42,17 +42,50 @@ final class ReplayBoard {
         return Math.min(players - 1, (x - 10) * players / (width - 20));
     }
 
-    void draw(int width, int height, int mx, int my, IntFunction<String> name, String round) {
+    void draw(int width, int height, int mx, int my, java.util.List<top.skyeyefast.mchjong.engine.ReplayMatch.Participant> participants,
+              IntFunction<String> name, String round, java.util.List<Integer> dora, boolean riichi) {
         int hover = seatAt(mx, my, width, board.players());
         for (int seat = 0; seat < board.players(); seat++) {
             int left = 10 + seat * (width - 20) / board.players(), right = 10 + (seat + 1) * (width - 20) / board.players() - 2;
             boolean viewer = seat == board.viewerSeat();
             groove(left, 50, right - left, 17, viewer, seat == hover);
+            if (participants != null && seat < participants.size()) {
+                var p = participants.get(seat);
+                RoomLobby.portrait(p.id(), p.bot(), false, p.name(), left + 2, 52, 13);
+            }
+            int textLeft = left + (participants != null && seat < participants.size() ? 18 : 3);
             String score = Long.toString(board.seats().get(seat).points());
-            int span = right - left - 6, scoreWidth = Math.min(span / 2, Minecraft.getMinecraft().fontRenderer.getStringWidth(score));
-            centered(name.apply(seat), left + 3 + (span - scoreWidth - 4) / 2, 54, span - scoreWidth - 4, viewer ? GOLD : IVORY);
-            centered(score, right - 3 - scoreWidth / 2, 54, scoreWidth, GOLD);
+            int span = Math.max(8, right - textLeft - 3), scoreWidth = Math.min(span / 2, Minecraft.getMinecraft().fontRenderer.getStringWidth(score));
+            centered(name.apply(seat), textLeft + (span - scoreWidth - 4) / 2, 54, Math.max(4, span - scoreWidth - 4), viewer ? GOLD : IVORY);
+            centered(score, right - 3 - scoreWidth / 2, 54, Math.max(4, scoreWidth), GOLD);
             if (board.turn() == seat) drawRect(left + 1, 65, right - 1, 66, BRASS);
+        }
+        boolean showDora = riichi || (dora != null && !dora.isEmpty());
+        boolean showDeposits = riichi || board.honba() != 0 || board.riichiSticks() != 0;
+        if (showDora || showDeposits) {
+            var font = Minecraft.getMinecraft().fontRenderer;
+            String honbaStr = Integer.toString(board.honba());
+            String stickStr = Integer.toString(board.riichiSticks());
+            int hx = 10, hy = 70;
+            int doraW = showDora ? Math.max(1, dora == null ? 0 : dora.size()) * 11 + 8 : 0;
+            int depW = showDeposits ? 4 + 18 + font.getStringWidth(honbaStr) + 8 + 18 + font.getStringWidth(stickStr) + 4 : 0;
+            int boxW = Math.max(doraW, depW);
+            int boxH = (showDora ? 18 : 0) + (showDeposits ? 12 : 0) + 6;
+            groove(hx, hy, boxW, boxH, false, false);
+            int iy = hy + 3;
+            if (showDora && dora != null) {
+                for (int i = 0; i < dora.size(); i++) {
+                    TableHud.riichiTile(TableAppearance.EMPTY, dora.get(i), hx + 4 + i * 11, iy, 10, 1, false);
+                }
+                iy += 18;
+            }
+            if (showDeposits) {
+                TableHud.stick(hx + 4, iy + 3, false, 16);
+                font.drawStringWithShadow(honbaStr, hx + 22, iy, IVORY);
+                int rx = hx + 22 + font.getStringWidth(honbaStr) + 8;
+                TableHud.stick(rx, iy + 3, true, 16);
+                font.drawStringWithShadow(stickStr, rx + 18, iy, IVORY);
+            }
         }
         double scale = Math.min((width - 18) / 1280.0, (height - 112) / 800.0);
         GlStateManager.pushMatrix();

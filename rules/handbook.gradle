@@ -124,6 +124,53 @@ def handbook = tasks.register('generateHandbook') {
                 }
                 write(folder + 'entries/' + id, entry + [name: translate(entry.name), pages: pages])
             }
+            def helpPages = [:]
+            def helpAwards = [:]
+            entries.each { id, entry ->
+                String prefix = id.startsWith('riichi_yaku') ? 'yaku.mchjong.'
+                    : id.startsWith('mcr_fan_') ? 'mcr.mchjong.fan.'
+                    : id == 'sichuan_fan' ? 'sichuan.mchjong.fan.'
+                    : id == 'taiwan_tai' ? 'taiwan.mchjong.pattern.'
+                    : id.startsWith('zung_jung_pattern_') ? 'zung_jung.mchjong.pattern.'
+                    : null
+                def raw = entry.pages
+                for (int i = 0; i < raw.size(); i++) {
+                    def page = raw[i]
+                    if (!page.text || page.type == 'mchjong:table') continue
+                    String key = page.text
+                    if (key.contains('.continued_') || (page.tiles && !page.anchor)) continue
+                    def parts = [translate(key)]
+                    def tables = []
+                    for (int n = i + 1; n < raw.size(); n++) {
+                        def cont = raw[n]
+                        if (!cont.text) break
+                        String ck = cont.text
+                        if (cont.type == 'mchjong:table') tables << translate(ck).replace('$(br)', ' ').replace('|', ' | ')
+                        else if (ck.startsWith(key + '.continued_') && tables.empty) parts << translate(ck)
+                        else break
+                    }
+                    String text = parts.join('$(br2)')
+                    if (!tables.empty) text += '$(br2)' + tables.join('$(br2)')
+                    def topic = [entry: id, text: text]
+                    if (page.anchor) topic.anchor = page.anchor
+                    if (page.tiles) {
+                        topic.tiles = page.tiles.tokenize().collectMany { group ->
+                            group.dropRight(1).collect { digit -> digit + group[-1] }
+                        }
+                        if (page.face) topic.face = page.face.tokenize(':').last()
+                    }
+                    helpPages[key] = topic
+                    if (prefix && page.anchor) helpAwards[prefix + page.anchor] = key
+                }
+            }
+            def alias = { String from, String to -> if (to && helpPages[to]) helpAwards[from] = to }
+            alias('mcr.mchjong.fan.mixed_kong_pair', helpAwards['mcr.mchjong.fan.two_melded_kongs'])
+            alias('sichuan.mchjong.fan.root_with_kong', helpAwards['sichuan.mchjong.fan.root'])
+            alias('sichuan.mchjong.fan.basic', 'manual.mchjong.entry.sichuan_fan.base')
+            def yakuhai = helpAwards['yaku.mchjong.yakuhai']
+            ['seat_wind', 'round_wind', 'haku', 'hatsu', 'chun'].each { alias('yaku.mchjong.' + it, yakuhai) }
+            ['dora', 'ura_dora', 'red_dora', 'nuki_dora'].each { alias('yaku.mchjong.' + it, 'manual.mchjong.entry.riichi_dora.dora') }
+            write(folder + 'help', [pages: helpPages, awards: helpAwards])
         }
     }
 }

@@ -36,8 +36,14 @@ final class ReplayScreen extends ReplayPage {
     private Panel panel = Panel.TABLE;
     private ReplayWall wall;
     private ReplayBoard board;
-    private ReplaySettlement settlement;
+    private TableResultState resultState;
+    private final TableResults results = new TableResults(null);
+    private TableResults.Page resultPage = TableResults.Page.HAND;
+    private long resultPageStarted;
+    private int resultWinner;
     private boolean resultExpanded;
+    private boolean faceMenuOpen;
+    private int faceMenuScroll;
     private int boardStep = -1, roundPage;
     private boolean immersive = true;
     private TileFaces faces;
@@ -70,8 +76,12 @@ final class ReplayScreen extends ReplayPage {
         wins = null;
         wall = null;
         board = null;
-        settlement = null;
+        resultState = null;
+        resultPage = TableResults.Page.HAND;
+        resultPageStarted = Minecraft.getSystemTime();
+        resultWinner = 0;
         resultExpanded = true;
+        faceMenuOpen = false;
         panel = Panel.TABLE;
         hand = index;
         step = 0;
@@ -81,7 +91,8 @@ final class ReplayScreen extends ReplayPage {
 
     private String name(int seat) {
         var member = match.participants().get(seat);
-        return member.bot() ? I18n.format("legacy.mchjong.bot", seat + 1) : member.name();
+        String raw = member.name();
+        return raw != null && I18n.hasKey(raw) ? I18n.format(raw) : raw;
     }
 
     static void receive(TableNetwork.Replay packet) {
@@ -188,9 +199,12 @@ final class ReplayScreen extends ReplayPage {
             case 14, 15 -> table && timeline.jump(viewer, step, button.id == 15) >= 0;
             default -> true;
         };
-        if (last && settlement == null) settlement = ReplaySettlement.of(match, hand);
+        if (last && resultState == null) {
+            resultState = TableResultState.fromReplay(match, hand, viewer, this::name);
+            resultPageStarted = Minecraft.getSystemTime();
+        }
         if (last && wins == null) wins = CalculatorImports.fromReplay(match, hand);
-        calculate.visible = table && last && !wins.isEmpty();
+        calculate.visible = table && last && !wins.isEmpty() && !resultShown();
         int buttons = 1 + (tenhouExport != null ? 1 : 0) + (calculate.visible ? 1 : 0);
         int span = (width - 118) / buttons, x = width - 12;
         for (GuiButton button : new GuiButton[] {tenhouExport, nativeExport, calculate}) {
@@ -243,15 +257,15 @@ final class ReplayScreen extends ReplayPage {
             }
             case 3 -> step = Math.min(frames.size() - 1, step + 1);
             case 5 -> show(parent);
-            case 6 -> {
-                if (mc.currentScreen instanceof TableScreen table) table.openReplayCalculator(wins);
-                else mc.displayGuiScreen(new CalculatorScreen(this, wins));
-            }
+            case 6 -> openCalculator(0);
             case 7 -> step = 0;
             case 8 -> step = frames.size() - 1;
             case 9, 10 -> export(action == 10);
-            case 11 -> viewer = (viewer + 1) % match.participants().size();
-            case 12 -> faces = ClientPresets.nextReplayFace(faces());
+            case 11 -> {
+                viewer = (viewer + 1) % match.participants().size();
+                if (resultState != null) resultState = TableResultState.fromReplay(match, hand, viewer, this::name);
+            }
+            case 12 -> { faceMenuOpen = !faceMenuOpen; faceMenuScroll = 0; }
             case 13 -> speed = (speed + 1) % SPEEDS.length;
             case 14, 15 -> {
                 int target = timeline.jump(viewer, step, action == 15);
@@ -292,7 +306,31 @@ final class ReplayScreen extends ReplayPage {
         roundPage = Math.floorMod(roundPage + delta, Math.ceilDiv(match.handCount(), perPage()));
     }
 
+    private void openCalculator(int winnerIndex) {
+        if (wins == null || wins.isEmpty()) return;
+        List<CalculatorInput> list = wins;
+        if (winnerIndex > 0 && winnerIndex < wins.size()) {
+            var reordered = new java.util.ArrayList<CalculatorInput>(wins.size());
+            reordered.add(wins.get(winnerIndex));
+            for (int i = 0; i < wins.size(); i++) if (i != winnerIndex) reordered.add(wins.get(i));
+            list = reordered;
+        }
+        if (mc.currentScreen instanceof TableScreen table) table.openReplayCalculator(list);
+        else mc.displayGuiScreen(new CalculatorScreen(this, list));
+    }
+
+    private List<String> faceChoices() {
+        var list = new java.util.ArrayList<>(ClientPresets.choices(top.skyeyefast.mchjong.config.PresetArchives.Kind.FACE));
+        list.remove(VoicePresets.DEFAULT);
+        return list;
+    }
+
     void scroll(int delta) {
+        if (faceMenuOpen && delta != 0) {
+            int max = Math.max(0, faceChoices().size() - 6);
+            faceMenuScroll = Math.clamp(faceMenuScroll - Integer.signum(delta), 0, max);
+            return;
+        }
         if (panel == Panel.ROUNDS && delta != 0) changePage(-Integer.signum(delta));
     }
 
@@ -355,15 +393,20 @@ final class ReplayScreen extends ReplayPage {
     }
 
     @Override protected void keyTyped(char character, int code) throws IOException {
+        if (faceMenuOpen) {
+            if (code == Keyboard.KEY_ESCAPE) faceMenuOpen = false;
+            return;
+        }
         if (panel == Panel.ROUNDS && (code == Keyboard.KEY_LEFT || code == Keyboard.KEY_RIGHT)) {
             changePage(code == Keyboard.KEY_LEFT ? -1 : 1);
             return;
         }
+        boolean shift = Keyboard.isKeyDown(Keyboard.KEY_LSHIFT) || Keyboard.isKeyDown(Keyboard.KEY_RSHIFT);
         switch (code) {
             case Keyboard.KEY_LBRACKET, Keyboard.KEY_PRIOR -> move(0);
-            case Keyboard.KEY_LEFT -> move(1);
+            case Keyboard.KEY_LEFT -> move(shift ? 14 : 1);
             case Keyboard.KEY_SPACE -> move(2);
-            case Keyboard.KEY_RIGHT -> move(3);
+            case Keyboard.KEY_RIGHT -> move(shift ? 15 : 3);
             case Keyboard.KEY_RBRACKET, Keyboard.KEY_NEXT -> move(4);
             case Keyboard.KEY_V -> move(11);
             case Keyboard.KEY_COMMA -> move(14);
@@ -379,6 +422,24 @@ final class ReplayScreen extends ReplayPage {
     }
 
     @Override protected void mouseClicked(int x, int y, int button) throws IOException {
+        if (faceMenuOpen) {
+            var choices = faceChoices();
+            int mx = artwork.x, my = artwork.y + artwork.height + 2, mw = Math.max(120, artwork.width);
+            int visible = Math.min(6, choices.size());
+            if (button == 0 && x >= mx && x < mx + mw && y >= my && y < my + visible * 18) {
+                int idx = faceMenuScroll + (y - my) / 18;
+                if (idx >= 0 && idx < choices.size()) {
+                    MahjongUi.playClick();
+                    faces = ClientPresets.face(choices.get(idx), faces());
+                    faceMenuOpen = false;
+                    refresh();
+                    return;
+                }
+            }
+            faceMenuOpen = false;
+            return;
+        }
+        if (resultShown() && button == 0 && results.clickReplay(x, y)) return;
         if (panel != Panel.TABLE) {
             if (button == 0 && panel == Panel.ROUNDS && rounds(x, y, true)) { MahjongUi.playClick(); return; }
             super.mouseClicked(x, y, button);
@@ -433,14 +494,27 @@ final class ReplayScreen extends ReplayPage {
         if (panel == Panel.WALL) ReplayBoard.wall(wall, frames.get(step), match.variant(), width, height, this::name,
             holeWall, glassTile);
         else if (panel == Panel.ROUNDS) rounds(mouseX, mouseY, false);
-        else if (resultShown()) drawSettlement();
-        else if (immersive) {
+        else if (resultShown()) {
+            if (resultPage == TableResults.Page.POINTS && immersive) {
+                var preset = faces();
+                if (board == null || boardStep != step || !board.matches(viewer, preset)) {
+                    board = new ReplayBoard(frames.get(step).board(match, hand, viewer), preset, holeWall, glassTile);
+                    boardStep = step;
+                }
+                var f = frames.get(step);
+                board.draw(width, height, -1, -1, match.participants(), this::name, round,
+                    f.riichi() == null ? List.of() : f.riichi().dora(), "riichi".equals(match.variant().key()));
+            }
+            drawSettlement(mouseX, mouseY);
+        } else if (immersive) {
             var preset = faces();
             if (board == null || boardStep != step || !board.matches(viewer, preset)) {
                 board = new ReplayBoard(frames.get(step).board(match, hand, viewer), preset, holeWall, glassTile);
                 boardStep = step;
             }
-            board.draw(width, height, mouseX, mouseY, this::name, round);
+            var f = frames.get(step);
+            board.draw(width, height, mouseX, mouseY, match.participants(), this::name, round,
+                f.riichi() == null ? List.of() : f.riichi().dora(), "riichi".equals(match.variant().key()));
         } else overview(mouseX, mouseY);
         int cursor = 12 + (width - 24) * step / Math.max(1, frames.size() - 1);
         drawRect(12, height - 39, width - 12, height - 36, MahjongUi.INPUT);
@@ -448,6 +522,7 @@ final class ReplayScreen extends ReplayPage {
         MahjongUi.button(cursor - 3, height - 42, 7, 10, "", MahjongUi.Style.TILE,
             seeking || panel == Panel.TABLE && Math.abs(mouseX - cursor) <= 4 && Math.abs(mouseY - height + 37) <= 6);
         super.drawScreen(mouseX, mouseY, partialTicks);
+        if (faceMenuOpen) drawFaceDropdown(mouseX, mouseY);
         if (mouseX >= 12 && mouseX < 12 + labelWidth && mouseY >= 6 && mouseY < 27)
             drawHoveringText(List.of(I18n.format("variant.mchjong." + match.variant().key())
                 + "   " + (hand + 1) + " / " + match.handCount(), progress, caption), mouseX, mouseY);
@@ -456,71 +531,53 @@ final class ReplayScreen extends ReplayPage {
         tooltips(mouseX, mouseY);
     }
 
+    private void drawFaceDropdown(int mouseX, int mouseY) {
+        var choices = faceChoices();
+        int mx = artwork.x, my = artwork.y + artwork.height + 2, mw = Math.max(120, artwork.width);
+        int visible = Math.min(6, choices.size());
+        int mh = visible * 18;
+        MahjongUi.panel(mx - 2, my - 2, mw + 4, mh + 4);
+        String current = faces().id();
+        for (int i = 0; i < visible; i++) {
+            int idx = faceMenuScroll + i;
+            if (idx >= choices.size()) break;
+            String id = choices.get(idx);
+            int ry = my + i * 18;
+            boolean hover = mouseX >= mx && mouseX < mx + mw && mouseY >= ry && mouseY < ry + 18;
+            boolean selected = id.equals(current);
+            MahjongUi.button(mx, ry, mw, 17, ClientPresets.label(top.skyeyefast.mchjong.config.PresetArchives.Kind.FACE, id),
+                selected ? MahjongUi.Style.SELECTED : MahjongUi.Style.TILE, hover);
+        }
+    }
+
     private boolean resultShown() {
         return resultExpanded && step == frames.size() - 1 && panel == Panel.TABLE;
     }
 
-    private String source(ReplaySettlement.Win win) {
-        String variant = match.variant().key();
-        if (win.source() < 0) return I18n.format(switch (variant) {
-            case "riichi" -> "result.mchjong.tsumo";
-            case "sichuan" -> "calculator.mchjong.field.method.self_draw";
-            default -> variant + ".mchjong.action.self_drawn";
-        });
-        String from = name(win.source());
-        return switch (variant) {
-            case "riichi" -> I18n.format("ui.mchjong.ron_from", from);
-            case "hong_kong", "zung_jung" -> I18n.format(variant + ".mchjong.win_from_"
-                + (win.robbing() ? "kong" : "discard"), from);
-            case "mcr", "taiwan" -> I18n.format(variant + ".mchjong.win_from", from);
-            default -> I18n.format("calculator.mchjong.field.method." + (win.robbing() ? "robbing_kong" : "discard"))
-                + " (" + from + ")";
-        };
-    }
-
-    /** Show actual stored balances. A winner is not inferred from a positive change. */
-    private void drawSettlement() {
-        int count = settlement.points().size();
-        int span = Math.min(550, width - 24), left = (width - span) / 2;
-        int row = Math.min(52, (height - 118) / count), top = (height - row * count) / 2 - 7;
-        String title = I18n.format(settlement.heading(), hand + 1);
-        if (settlement.wins().isEmpty() && !settlement.heading().startsWith("result.mchjong.")
-                && !settlement.heading().endsWith("draw_result")) title += "   " + I18n.format("ui.mchjong.no_winner");
-        MahjongUi.centered(title, width / 2, top, span, MahjongUi.GOLD);
-        int rowStart = top + 14;
-        if (settlement.washizu() != null) {
-            var w = settlement.washizu();
-            String bar = I18n.format("washizu.mchjong.stake.challenger", w.challengerRemaining(), w.challengerInitial())
-                + "   ·   " + I18n.format("washizu.mchjong.stake.defender", w.defenderRemaining(), w.defenderInitial());
-            MahjongUi.centered(bar, width / 2, rowStart, span, MahjongUi.IVORY);
-            rowStart += 12;
-            if (w.outcome() != RiichiView.Washizu.Outcome.NONE) {
-                String outcomeKey = w.outcome() == RiichiView.Washizu.Outcome.DEFENDER
-                    ? "washizu.mchjong.outcome.defender"
-                    : w.defenderRemaining() == 0 ? "washizu.mchjong.outcome.challenger"
-                        : "washizu.mchjong.outcome.challenger_survived";
-                MahjongUi.centered(I18n.format(outcomeKey), width / 2, rowStart, span, MahjongUi.GOLD);
-                rowStart += 12;
-            }
-        }
-        int nameWidth = span / 4, deltaWidth = span / 5;
-        int pointsWidth = span - nameWidth - 2 * deltaWidth;
-        for (int i = 0; i < count; i++) {
-            int seat = (viewer + i) % count, y = rowStart + i * row;
-            var win = settlement.wins().stream().filter(w -> w.seat() == seat).findFirst().orElse(null);
-            long balance = settlement.points().get(seat).longValue(), delta = settlement.deltas().get(seat).longValue();
-            int line = y + (row - (win == null ? 10 : 22)) / 2;
-            MahjongUi.groove(left, y, span, row - 2, seat == viewer, false);
-            MahjongUi.centered(name(seat), left + nameWidth / 2, line, nameWidth - 6, win == null ? MahjongUi.IVORY : MahjongUi.GOLD);
-            MahjongUi.centered(Long.toString(balance - delta), left + nameWidth + pointsWidth / 2, line, pointsWidth - 6, MahjongUi.MUTED);
-            MahjongUi.centered((delta > 0 ? "+" : "") + delta, left + span - 3 * deltaWidth / 2, line,
-                deltaWidth - 8, MahjongUi.deltaColor(delta));
-            MahjongUi.centered(Long.toString(balance), left + span - deltaWidth / 2, line, deltaWidth - 6, MahjongUi.IVORY);
-            if (win == null) continue;
-            if (win.tile() >= 0) TableScreen.tile(win.tile(), left + 5, line + 10, 9, match.variant());
-            String score = I18n.format(win.scoreKey(), win.values().toArray());
-            MahjongUi.centered(source(win) + "   " + score, width / 2, line + 12, span - 36, MahjongUi.GOLD);
-        }
+    private void drawSettlement(int mouseX, int mouseY) {
+        if (resultState == null) resultState = TableResultState.fromReplay(match, hand, viewer, this::name);
+        boolean standings = hand == match.handCount() - 1 && !resultState.finalRanks().isEmpty();
+        boolean hasNext = hand + 1 < match.handCount();
+        String primaryLabel = I18n.format(hasNext ? "replay.mchjong.next_hand" : "gui.done");
+        results.drawReplay(resultState, resultPage, resultPageStarted, standings,
+            width, height, 52, height - 62, width - 16, faces(), mouseX, mouseY,
+            ord -> {
+                resultPage = TableResults.Page.values()[ord];
+                resultPageStarted = Minecraft.getSystemTime();
+            },
+            idx -> resultWinner = idx,
+            () -> { resultExpanded = false; refresh(); },
+            () -> openCalculator(resultWinner),
+            () -> move(hasNext ? 4 : 5),
+            primaryLabel,
+            wins != null && !wins.isEmpty(),
+            (title, desc, topic) -> {
+                Runnable back = () -> show(this);
+                show(new TableHelpPage(title, desc, topic, back,
+                    target -> show(new ManualPage(back, target))));
+            });
+        String tip = results.hoveredTip();
+        if (tip != null) drawHoveringText(fontRenderer.listFormattedStringToWidth(tip, width / 2), mouseX, mouseY);
     }
 
     private void overview(int mouseX, int mouseY) {
@@ -530,9 +587,11 @@ final class ReplayScreen extends ReplayPage {
         for (int position = 0; position < players.size(); position++) {
             int i = (viewer + 1 + position) % players.size(), y = 50 + position * row;
             var seat = players.get(i);
+            var participant = match.participants().get(i);
             boolean hover = mouseX >= 10 && mouseX < 86 && mouseY >= y && mouseY < y + row - 2;
             MahjongUi.groove(10, y, width - 20, row - 2, i == viewer, hover);
-            fontRenderer.drawStringWithShadow(fontRenderer.trimStringToWidth(name(i), 71), 15, y + 5, MahjongUi.IVORY);
+            RoomLobby.portrait(participant.id(), participant.bot(), false, participant.name(), 14, y + 4, 12);
+            fontRenderer.drawStringWithShadow(fontRenderer.trimStringToWidth(name(i), 56), 29, y + 6, MahjongUi.IVORY);
             fontRenderer.drawStringWithShadow(Long.toString(seat.points()), 15, y + 18, MahjongUi.GOLD);
             int space = width - 105;
             SeatTiles.draw(seat, i, viewer, players.size(), match.variant().key(), 90, y + 2, space, size, true);
@@ -546,36 +605,41 @@ final class ReplayScreen extends ReplayPage {
             MahjongUi.plaque((this.width - width) / 2, height - 64, width, 18, false);
             MahjongUi.centered(exportStatus, this.width / 2, height - 59, width - 10, MahjongUi.IVORY);
         }
+        if (panel == Panel.TABLE && !resultShown()) {
+            int row = (height - 95) / match.participants().size();
+            int seat = immersive ? ReplayBoard.seatAt(mouseX, mouseY, width, match.participants().size())
+                : mouseX >= 10 && mouseX < 86 && mouseY >= 50 && mouseY < 50 + row * match.participants().size()
+                    ? (viewer + 1 + (mouseY - 50) / row) % match.participants().size() : -1;
+            if (seat >= 0) {
+                String label = seat == viewer ? name(seat)
+                    : I18n.format("replay.mchjong.view", name(seat)) + " (V)";
+                if (holeWall) label += "\n" + I18n.format(TableHud.washizuRoleKey(seat));
+                drawHoveringText(fontRenderer.listFormattedStringToWidth(label, width / 2), mouseX, mouseY);
+                return;
+            }
+        }
         for (var button : buttonList) {
             if (!button.visible || !button.isMouseOver()) continue;
-            if (button.id == 19) {
-                drawHoveringText(button.displayString + " (H)", mouseX, mouseY);
-                continue;
-            }
-            if (button.id == 12) {
-                drawHoveringText(I18n.format("replay.mchjong.face_preset"), mouseX, mouseY);
-                continue;
-            }
-            if (button.id == 14 || button.id == 15) {
-                drawHoveringText(I18n.format(button.id == 14 ? "replay.mchjong.previous_decision" : "replay.mchjong.next_decision")
-                    + (button.id == 14 ? " (,)" : " (.)"), mouseX, mouseY);
-                continue;
-            }
-            if (button.id >= 9 || button.id == 6) {
-                if (fontRenderer.getStringWidth(button.displayString) + 6 > button.width)
-                    drawHoveringText(button.displayString, mouseX, mouseY);
-                continue;
-            }
-            String action = switch (button.id) {
-                case 0 -> "previous_hand";
-                case 1 -> "previous_step";
-                case 3 -> "next_step";
-                case 4 -> "next_hand";
-                case 7 -> "first_step";
-                case 8 -> "last_step";
-                default -> null;
+            String hint = switch (button.id) {
+                case 0 -> I18n.format("replay.mchjong.previous_hand") + " ([)";
+                case 1 -> I18n.format("replay.mchjong.previous_step") + " (←)";
+                case 2 -> button.displayString + " (Space)";
+                case 3 -> I18n.format("replay.mchjong.next_step") + " (→)";
+                case 4 -> I18n.format("replay.mchjong.next_hand") + " (])";
+                case 7 -> I18n.format("replay.mchjong.first_step") + " (Home)";
+                case 8 -> I18n.format("replay.mchjong.last_step") + " (End)";
+                case 11 -> button.displayString + " (V)";
+                case 12 -> I18n.format("replay.mchjong.face_preset");
+                case 14 -> I18n.format("replay.mchjong.previous_decision") + " (Shift+← / ,)";
+                case 15 -> I18n.format("replay.mchjong.next_decision") + " (Shift+→ / .)";
+                case 17 -> button.displayString + " (W)";
+                case 18 -> button.displayString + " (R)";
+                case 19 -> button.displayString + " (H)";
+                default -> (button.id >= 9 || button.id == 6)
+                    && fontRenderer.getStringWidth(button.displayString) + 6 > button.width
+                    ? button.displayString : null;
             };
-            if (action != null) drawHoveringText(I18n.format("replay.mchjong." + action), mouseX, mouseY);
+            if (hint != null) drawHoveringText(hint, mouseX, mouseY);
         }
     }
 }

@@ -7,418 +7,832 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.IntConsumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.renderer.GlStateManager;
-import net.minecraft.client.resources.I18n;
+import org.lwjgl.opengl.GL11;
 import top.skyeyefast.mchjong.engine.MahjongVariant;
-import top.skyeyefast.mchjong.engine.RiichiHandAnalyzer;
 import top.skyeyefast.mchjong.engine.RiichiView;
-import top.skyeyefast.mchjong.engine.ScoreAnnouncements;
 import top.skyeyefast.mchjong.engine.SettlementTiming;
 import top.skyeyefast.mchjong.engine.Tile;
 
-/** A client-side receipt and point-change list built from the same projected result as the table. */
+/** Unified framed settlement renderer shared by live tables and replay screens across all six variants. */
 final class TableResults extends Gui {
+    enum Page { HAND, POINTS, MATCH, PAYMENTS, STAKES }
+
+    private record Hit(int x, int y, int w, int h, Runnable click, String tooltip) {
+        boolean contains(int mx, int my) { return mx >= x && mx < x + w && my >= y && my < y + h; }
+    }
+
     private final TableScreen screen;
     private final SettlementPoints pointsPage = new SettlementPoints();
+    private final List<Hit> replayHits = new ArrayList<>();
+    private SettlementPresentation presentation;
+    private TableResultState liveState;
+    private String liveKey;
     private int winner;
-    private int page;
-    private int tab;
-    private boolean table;
-    private long pageStarted;
-    private boolean manualTab;
-    private SettlementTiming.Stage lastStage;
+    private int rowPage;
+    private int paymentPage;
+    private int paymentPages = 1;
+    private boolean expanded = true;
+    private long revealUntil;
+    private String hoveredTip;
+    private TableSettings cachedSettings;
 
     TableResults(TableScreen screen) { this.screen = screen; }
 
     void reset() {
-        tab = 0;
-        table = false;
-        winner = page = 0;
-        manualTab = false;
-        lastStage = null;
-        pageStarted = Minecraft.getSystemTime();
+        presentation = null;
+        liveState = null;
+        liveKey = null;
+        winner = rowPage = paymentPage = 0;
+        expanded = true;
+        revealUntil = 0;
+        hoveredTip = null;
     }
 
-    void showPoints() {
-        manualTab = false;
-        if (tab != 1) {
-            tab = 1;
-            pageStarted = Minecraft.getSystemTime();
-        }
-        table = false;
-    }
-
-    private void selectTab(int next) {
-        if (tab != next) {
-            tab = next;
-            pageStarted = Minecraft.getSystemTime();
-        }
-        manualTab = true;
-    }
-
-    void syncTiming(TableView view) {
-        var timing = view.settlementTiming();
-        if (timing == null) return;
-        if (timing.stage() != lastStage) {
-            lastStage = timing.stage();
-            if (lastStage == SettlementTiming.Stage.POINTS && !manualTab && tab == 0) {
-                tab = 1;
-                pageStarted = Minecraft.getSystemTime();
-            }
-        }
+    boolean expanded() { return expanded; }
+    boolean revealing() { return revealUntil != 0 && Minecraft.getSystemTime() < revealUntil; }
+    int selectedWinner() { return winner; }
+    int actionWidth() { return Math.min(170, (screen.width - 32) / 2); }
+    boolean pointsVisible() {
+        return expanded && presentation != null && presentation.page() == Page.POINTS;
     }
 
     boolean closeTable() {
-        if (!table) return false;
-        table = false;
+        if (expanded) return false;
+        expanded = true;
         return true;
     }
 
-    int actionWidth() { return Math.min(170, (screen.width - 32) / 2); }
-
-    boolean pointsVisible() { return tab == 1 && !table; }
-
-    /** Keep the table and the receipt in the same container. No gameplay controls run on this page. */
-    private void riichi(TableView view, TableView.Game game, RiichiView state) {
-        int width = screen.width, height = screen.height;
-        var washizu = state.washizu();
-        if (view.exitVote() != null || view.standings()) table = false;
-        if (!table) {
-            if (tab == 1 && !view.standings()) drawRect(0, 0, width, height, 0x50000000);
-            else panel(4, 4, width - 8, height - 8);
+    private void ensureLive(TableView view, TableView.Game game, TableAudio audio) {
+        String key = view.incarnation() + ":" + game.handNumber() + ":" + view.viewer() + ":" + game.winners().size()
+            + ":" + view.standings() + ":" + view.variant();
+        if (liveState == null || !key.equals(liveKey)) {
+            boolean freshHand = liveKey == null || !liveKey.startsWith(view.incarnation() + ":" + game.handNumber() + ":");
+            liveState = TableResultState.fromLive(view, game, screen::name);
+            liveKey = key;
+            long now = Minecraft.getSystemTime();
+            if (freshHand || presentation == null) {
+                var readout = new ResultReadout(liveState, now);
+                if (!screen.renderer.controller.settings.animations || view.standings()) readout.finish(now);
+                presentation = new SettlementPresentation(readout, liveState.wins().isEmpty(), now);
+                boolean drawReveal = view.riichi() != null && view.riichi().exhaustiveDraw() && !view.standings();
+                revealUntil = drawReveal ? now + SettlementTiming.DRAW_REVEAL_TICKS * 50L : 0;
+                expanded = revealUntil == 0;
+                winner = rowPage = paymentPage = 0;
+                audio.stopVoices();
+            }
         }
-        int toolbar = screen.toolbar();
-        if (!table && !view.standings()) {
-            var font = Minecraft.getMinecraft().fontRenderer;
-            String detail = format("ui.mchjong.result_page.0"), points = format("ui.mchjong.result_page.1");
-            String stakesLabel = format("ui.mchjong.result_page.4");
-            int count = washizu != null ? 3 : 2;
-            int maxTabW = Math.max(font.getStringWidth(detail), font.getStringWidth(points));
-            if (washizu != null) maxTabW = Math.max(maxTabW, font.getStringWidth(stakesLabel));
-            int tabWidth = Math.min((toolbar - 24 - (count - 1) * 4) / count, 10 + maxTabW);
-            if (washizu != null && tabWidth < font.getStringWidth(stakesLabel) + 8) {
-                detail = format("ui.mchjong.result_page.0.short");
-                points = format("ui.mchjong.result_page.1.short");
-                stakesLabel = format("ui.mchjong.result_page.4.short");
-            }
-            screen.button(16, 18, tabWidth, detail, tab == 0 ? Style.SELECTED : Style.DOWN, () -> selectTab(0));
-            screen.button(20 + tabWidth, 18, tabWidth, points, tab == 1 ? Style.SELECTED : Style.DOWN, () -> selectTab(1));
-            if (washizu != null) {
-                screen.button(24 + 2 * tabWidth, 18, tabWidth, stakesLabel, tab == 2 ? Style.SELECTED : Style.DOWN, () -> selectTab(2));
-            } else if (tab == 2) tab = 0;
-            if (tab == 1) pointsPage.draw(screen, view, game, state, pageStarted, screen.renderer.controller.settings.animations);
-            else if (tab == 2 && washizu != null) stakes(washizu, 16, 46, width - 32, height - 92);
-            else if (!state.wins().isEmpty()) hand(view, game, state);
-            else {
-                if (I18n.hasKey("result.mchjong." + state.result()))
-                    centered(format("result.mchjong." + state.result()), width / 2, 44, width - 32, IVORY);
-                scores(view, game, 56);
-            }
-        } else if (view.standings()) {
-            centered(format("ui.mchjong.result_page.2"), (16 + toolbar) / 2, 22, toolbar - 20, IVORY);
-            int top = 46;
-            if (washizu != null) {
-                stakes(washizu, 16, top, width - 32, 34);
-                top += 40;
-            }
-            scores(view, game, top);
-        }
-        if (view.exitVote() != null || view.standings()) return;
-        int available = width - 32 - actionWidth() - 6;
-        boolean calculator = !game.calculations().isEmpty();
-        String label = format("calculator.mchjong.open");
-        int button = Math.min(100, calculator ? (available - 6) * 55 / 100 : available);
-        screen.button(16, height - 36, button, format(table ? "ui.mchjong.view_results" : "ui.mchjong.view_table"),
-            Style.TILE, () -> table = !table);
-        if (calculator) screen.button(22 + button, height - 36,
-            Math.min(available - button - 6, Minecraft.getMinecraft().fontRenderer.getStringWidth(label) + 11),
-            label, Style.TILE, screen::openCalculator);
     }
 
-    private void stakes(RiichiView.Washizu washizu, int x, int y, int width, int height) {
-        int half = (width - 6) / 2;
-        int challengerCharged = 0, defenderCharged = 0;
-        for (var charge : washizu.charges()) {
-            if (charge.team() == RiichiView.Washizu.Team.CHALLENGER) challengerCharged += charge.amount();
-            else defenderCharged += charge.amount();
+    void tick(TableView view, TableAudio audio) {
+        if (view == null || !view.settlement() || view.exitVote() != null) return;
+        var game = view.game();
+        if (game == null) return;
+        ensureLive(view, game, audio);
+        long now = Minecraft.getSystemTime();
+        if (revealUntil != 0 && now >= revealUntil) {
+            revealUntil = 0;
+            expanded = true;
+            presentation.showDraw(now);
         }
-        int cardH = Math.min(44, height);
-        plaque(x, y, half, cardH, false);
-        centered(format("washizu.mchjong.team.challenger"), x + half / 2, y + 5, half - 8, GOLD);
-        if (cardH >= 38) {
-            centered(format("washizu.mchjong.stake_before", washizu.challengerRemaining() + challengerCharged),
-                x + half / 2, y + 17, half - 8, MUTED);
-            centered(format("washizu.mchjong.stake_after", washizu.challengerRemaining(), washizu.challengerInitial()),
-                x + half / 2, y + 29, half - 8, IVORY);
-        } else {
-            centered(format("washizu.mchjong.stake_after", washizu.challengerRemaining(), washizu.challengerInitial()),
-                x + half / 2, y + 18, half - 8, IVORY);
-        }
-        int rx = x + half + 6, rw = width - half - 6;
-        plaque(rx, y, rw, cardH, false);
-        centered(format("washizu.mchjong.team.defender"), rx + rw / 2, y + 5, rw - 8, GOLD);
-        if (cardH >= 38) {
-            centered(format("washizu.mchjong.stake_before", washizu.defenderRemaining() + defenderCharged),
-                rx + rw / 2, y + 17, rw - 8, MUTED);
-            centered(format("washizu.mchjong.stake_after", washizu.defenderRemaining(), washizu.defenderInitial()),
-                rx + rw / 2, y + 29, rw - 8, IVORY);
-        } else {
-            centered(format("washizu.mchjong.stake_after", washizu.defenderRemaining(), washizu.defenderInitial()),
-                rx + rw / 2, y + 18, rw - 8, IVORY);
-        }
-        int row = y + cardH + 8;
-        if (row + 12 <= y + height) {
-            centered(format("washizu.mchjong.charges_heading"), x + width / 2, row, width - 8, GOLD);
-            row += 12;
-            if (washizu.charges().isEmpty()) {
-                centered(format("washizu.mchjong.charges_none"), x + width / 2, row, width - 8, MUTED);
-                row += 12;
-            } else {
-                for (var charge : washizu.charges()) {
-                    if (row + 12 > y + height) break;
-                    String team = format(charge.team() == RiichiView.Washizu.Team.CHALLENGER
-                        ? "washizu.mchjong.team.challenger" : "washizu.mchjong.team.defender");
-                    String reason = format(charge.reason() == RiichiView.Washizu.Reason.DIRECT_TRANSFER
-                        ? "washizu.mchjong.charge.direct_transfer" : "washizu.mchjong.charge.end_of_hanchan");
-                    centered(format("washizu.mchjong.charge.entry", team, reason) + "   -" + charge.amount(),
-                        x + width / 2, row, width - 8, MUTED);
-                    row += 12;
+        var readout = presentation.readout();
+        if (!readout.complete() && revealUntil == 0 && expanded && presentation.page() == Page.HAND) {
+            var event = readout.tick(now, audio.isSpeaking(now));
+            if (event != null) {
+                audio.onReadoutEvent(event, view, liveState);
+                if (event.stage() == ResultReadout.Stage.NEXT_WINNER) {
+                    winner = Math.clamp(event.winner(), 0, Math.max(0, liveState.wins().size() - 1));
+                    rowPage = 0;
                 }
             }
         }
-        if (washizu.outcome() != RiichiView.Washizu.Outcome.NONE && row + 12 <= y + height) {
-            String outcomeKey = washizu.outcome() == RiichiView.Washizu.Outcome.DEFENDER
+        presentation.tick(view.settlementTiming(), revealUntil != 0, now,
+            () -> screen.choose(TableNetwork.Kind.NEXT, view.matchDecision(), 1));
+    }
+
+    void scroll(int delta) {
+        if (delta == 0 || paymentPages <= 1) return;
+        if (presentation != null && presentation.page() == Page.PAYMENTS) {
+            paymentPage = Math.clamp(paymentPage - Integer.signum(delta), 0, paymentPages - 1);
+        }
+    }
+
+    void drawLive(TableView view, TableView.Game game, TableAudio audio) {
+        ensureLive(view, game, audio);
+        hoveredTip = null;
+        boolean showResults = screen.renderer.controller.settings.show(TableSettings.Information.RESULTS);
+        int width = screen.width, height = screen.height;
+        if (view.exitVote() != null) expanded = false;
+        if (!showResults) {
+            expanded = false;
+            int toolbarLeft = screen.toolbar();
+            screen.renderer.hud(toolbarLeft);
+            if (view.exitVote() == null) primaryAction(view, height - 36);
+            return;
+        }
+        boolean framed = expanded && view.exitVote() == null;
+        if (framed) {
+            paintPanel(width, height, presentation.page());
+        }
+        int toolbarLeft = screen.toolbar();
+        if (!framed) {
+            screen.renderer.hud(toolbarLeft);
+            if (view.riichi() != null && view.riichi().exhaustiveDraw()) {
+                renderDrawRevealWaits(view, game);
+            }
+            if (view.exitVote() == null) {
+                int y = height - 36;
+                String label = format("ui.mchjong.view_results");
+                int bw = Math.min(100, Math.max(60, Minecraft.getMinecraft().fontRenderer.getStringWidth(label) + 14));
+                screen.button(16, y, bw, label, Style.TILE, () -> {
+                    revealUntil = 0;
+                    expanded = true;
+                    presentation.showDraw(Minecraft.getSystemTime());
+                });
+                primaryAction(view, y);
+            }
+            return;
+        }
+        var pages = pages(liveState, view.standings());
+        if (!pages.contains(presentation.page())) {
+            presentation.select(pages.getFirst(), Minecraft.getSystemTime(), audio::stopVoices, () -> {});
+        }
+        int bodyTop = drawTabs(pages, toolbarLeft - 4, 16, 16, presentation.page(), page -> {
+            presentation.select(page, Minecraft.getSystemTime(), audio::stopVoices,
+                () -> screen.choose(TableNetwork.Kind.NEXT, view.matchDecision(), 1));
+            rowPage = paymentPage = 0;
+        });
+        int bodyHeight = height - 36 - bodyTop - 6;
+        boolean animated = screen.renderer.controller.settings.animations;
+        boolean showMarks = screen.renderer.controller.settings.show(TableSettings.Information.EXPLANATION_MARKS);
+        drawBody(liveState, presentation.page(), 16, bodyTop, width - 32, bodyHeight,
+            presentation.readout(), presentation.pageStarted(), animated, showMarks,
+            screen.renderer.appearance(), TileFaces.of(MahjongVariant.valueOf(view.variant().toUpperCase(Locale.ROOT)), screen.renderer.appearance()),
+            screen.mouseXPosition(), screen.mouseYPosition(), true, null,
+            (title, desc, topic) -> openLiveHelp(title, desc, topic),
+            next -> { winner = next; rowPage = 0; },
+            nextPage -> rowPage = nextPage,
+            nextPay -> paymentPage = nextPay);
+
+        if (view.exitVote() == null) {
+            int y = height - 36;
+            int actionW = actionWidth();
+            int avail = width - 32 - actionW - 6;
+            boolean hasCalc = !game.calculations().isEmpty();
+            String calcLabel = format("calculator.mchjong.open");
+            int viewW = Math.min(100, hasCalc ? (avail - 6) * 55 / 100 : avail);
+            screen.button(16, y, viewW, format("ui.mchjong.view_table"), Style.TILE, () -> expanded = false);
+            if (hasCalc) {
+                int cw = Math.min(avail - viewW - 6, Minecraft.getMinecraft().fontRenderer.getStringWidth(calcLabel) + 12);
+                screen.button(22 + viewW, y, cw, calcLabel, Style.TILE, () -> {
+                    int idx = Math.clamp(winner, 0, game.calculations().size() - 1);
+                    screen.openCalculator(idx);
+                });
+            }
+            primaryAction(view, y);
+        }
+        if (hoveredTip != null) screen.hint(hoveredTip);
+    }
+
+    private void openLiveHelp(String title, String desc, RuleHelp.Topic topic) {
+        Runnable back = () -> screen.archive(null);
+        screen.archive(new TableHelpPage(title, desc, topic, back,
+            target -> screen.archive(new ManualPage(back, target))));
+    }
+
+    private void primaryAction(TableView view, int y) {
+        for (var control : view.controls()) {
+            if (control.name().equals("return_to_lobby")) {
+                int span = actionWidth();
+                screen.button(screen.width - 16 - span, y, span,
+                    format("action.mchjong.return_to_lobby"), Style.PRIMARY,
+                    () -> screen.choose(TableNetwork.Kind.ROOM, view.roomDecision(), control.index()));
+                return;
+            }
+        }
+        int span = actionWidth();
+        int bx = screen.width - 16 - span;
+        var timing = view.settlementTiming();
+        boolean skipped = timing != null && view.viewer() >= 0 && (timing.skipped() & (1 << view.viewer())) != 0;
+        if (skipped) {
+            screen.button(bx, y, span, format("ui.mchjong.confirmed"), Style.DISABLED, () -> {});
+        } else {
+            String caption = SettlementPresentation.action(timing, view.finished(), false);
+            screen.button(bx, y, span, caption, Style.PRIMARY, () -> {
+                long now = Minecraft.getSystemTime();
+                presentation.skip(now, screen.audio::stopVoices,
+                    () -> screen.choose(TableNetwork.Kind.NEXT, view.matchDecision(), 1),
+                    () -> screen.choose(TableNetwork.Kind.NEXT, view.matchDecision(), 0));
+            });
+        }
+    }
+
+    private void renderDrawRevealWaits(TableView view, TableView.Game game) {
+        var riichi = view.riichi();
+        if (riichi == null || !riichi.exhaustiveDraw()) return;
+        int count = game.seats().size();
+        boolean immersive = screen.renderer.controller.immersive();
+        var occupied = new ArrayList<RiichiDrawReveal.Rect>();
+        occupied.add(new RiichiDrawReveal.Rect(0, 0, screen.width, 32));
+        occupied.add(new RiichiDrawReveal.Rect(0, screen.height - 44, screen.width, 44));
+        var bounds = new RiichiDrawReveal.Rect[count];
+        for (int seat = 0; seat < count; seat++) {
+            bounds[seat] = immersive ? screen.renderer.immersiveHandBounds(seat)
+                : screen.renderer.seatedHandBounds(seat, screen.width, screen.height);
+            if (bounds[seat] != null) occupied.add(bounds[seat]);
+        }
+        var appearance = screen.renderer.appearance();
+        for (int seat = 0; seat < count; seat++) {
+            var s = game.seats().get(seat);
+            if (!s.exposed() || bounds[seat] == null) continue;
+            var waits = RiichiDrawReveal.waits(true, s.hand(), s.melds(), riichi.rules().sanma());
+            int center = bounds[seat].left() + bounds[seat].width() / 2;
+            RiichiDrawReveal.render(appearance, waits, center, bounds[seat].top(), screen.width, screen.height, occupied);
+        }
+    }
+
+    /** Renders a replay settlement frame inside {@link ReplayScreen} using the exact same layout. */
+    void drawReplay(TableResultState state, Page activePage, long pageStarted, boolean standings,
+                    int width, int height, int top, int footerY, int rightLimit,
+                    TileFaces faces, int mx, int my,
+                    IntConsumer onTab, IntConsumer onWinner, Runnable onViewTable,
+                    Runnable onCalculator, Runnable onPrimary, String primaryLabel, boolean showCalc,
+                    HelpOpener openHelp) {
+        replayHits.clear();
+        hoveredTip = null;
+        paintPanel(width, height, activePage);
+        var availPages = pages(state, standings);
+        var page = availPages.contains(activePage) ? activePage : availPages.getFirst();
+        var font = Minecraft.getMinecraft().fontRenderer;
+        int tabX = 16;
+        int maxTabW = 0;
+        for (var p : availPages) maxTabW = Math.max(maxTabW, font.getStringWidth(tabLabel(p)));
+        int span = Math.max(24, rightLimit - tabX);
+        int tabW = Math.min(10 + maxTabW, (span - (availPages.size() - 1) * 4) / availPages.size());
+        boolean compact = false;
+        for (var p : availPages) {
+            if (p != Page.PAYMENTS && tabW < font.getStringWidth(shortTabLabel(p)) + 8) { compact = true; break; }
+        }
+        for (int i = 0; i < availPages.size(); i++) {
+            var p = availPages.get(i);
+            String label = compact ? shortTabLabel(p) : tabLabel(p);
+            int bx = tabX + i * (tabW + 4);
+            boolean hover = mx >= bx && mx < bx + tabW && my >= top && my < top + 19;
+            button(bx, top, tabW, 19, label, p == page ? Style.SELECTED : Style.DOWN, hover);
+            replayHits.add(new Hit(bx, top, tabW, 19, () -> onTab.accept(p.ordinal()), null));
+        }
+        int bodyTop = top + 24;
+        int bodyHeight = Math.max(40, footerY - bodyTop - 6);
+        if (cachedSettings == null) cachedSettings = new TableSettings();
+        boolean animated = cachedSettings.animations;
+        boolean showMarks = cachedSettings.show(TableSettings.Information.EXPLANATION_MARKS);
+        drawBody(state, page, 16, bodyTop, width - 32, bodyHeight,
+            null, pageStarted, animated, showMarks, TableAppearance.EMPTY, faces,
+            mx, my, false, replayHits, openHelp,
+            next -> { winner = next; rowPage = 0; onWinner.accept(next); },
+            nextPage -> rowPage = nextPage,
+            nextPay -> paymentPage = nextPay);
+
+        int actionW = Math.min(150, (width - 32) / 2);
+        int avail = width - 32 - actionW - 6;
+        int viewW = Math.min(100, showCalc ? (avail - 6) * 55 / 100 : avail);
+        boolean vHover = mx >= 16 && mx < 16 + viewW && my >= footerY && my < footerY + 19;
+        button(16, footerY, viewW, 19, format("ui.mchjong.view_table"), Style.TILE, vHover);
+        replayHits.add(new Hit(16, footerY, viewW, 19, onViewTable, format("ui.mchjong.view_table") + " (H)"));
+        if (showCalc) {
+            String calcLabel = format("calculator.mchjong.open");
+            int cw = Math.min(avail - viewW - 6, font.getStringWidth(calcLabel) + 12);
+            boolean cHover = mx >= 22 + viewW && mx < 22 + viewW + cw && my >= footerY && my < footerY + 19;
+            button(22 + viewW, footerY, cw, 19, calcLabel, Style.TILE, cHover);
+            replayHits.add(new Hit(22 + viewW, footerY, cw, 19, onCalculator, null));
+        }
+        int px = width - 16 - actionW;
+        boolean pHover = mx >= px && mx < px + actionW && my >= footerY && my < footerY + 19;
+        button(px, footerY, actionW, 19, primaryLabel, Style.PRIMARY, pHover);
+        replayHits.add(new Hit(px, footerY, actionW, 19, onPrimary, null));
+    }
+
+    boolean clickReplay(int x, int y) {
+        for (var hit : replayHits) {
+            if (hit.contains(x, y)) {
+                MahjongUi.playClick();
+                hit.click().run();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    String hoveredTip() { return hoveredTip; }
+
+    @FunctionalInterface
+    interface HelpOpener {
+        void open(String title, String description, RuleHelp.Topic topic);
+    }
+
+    static List<Page> pages(TableResultState state, boolean standings) {
+        var list = new ArrayList<Page>();
+        list.add(Page.HAND);
+        list.add(Page.POINTS);
+        if (state.washizu() != null) list.add(Page.STAKES);
+        if (standings) list.add(Page.MATCH);
+        if (!state.payments().isEmpty()) list.add(Page.PAYMENTS);
+        return list;
+    }
+
+    static String tabLabel(Page page) {
+        return format("ui.mchjong.result_page." + page.ordinal());
+    }
+
+    static String shortTabLabel(Page page) {
+        return page == Page.PAYMENTS ? tabLabel(page)
+            : format("ui.mchjong.result_page." + page.ordinal() + ".short");
+    }
+
+    private static void paintPanel(int width, int height, Page page) {
+        if (page == Page.POINTS) drawRect(0, 0, width, height, 0x50000000);
+        else panel(4, 4, width - 8, height - 8);
+    }
+
+    private int drawTabs(List<Page> pages, int rightLimit, int left, int y, Page current, java.util.function.Consumer<Page> onSelect) {
+        var font = Minecraft.getMinecraft().fontRenderer;
+        int maxW = 0;
+        for (var p : pages) maxW = Math.max(maxW, font.getStringWidth(tabLabel(p)));
+        int avail = Math.max(pages.size(), rightLimit - left - (pages.size() - 1) * 4);
+        int tabW = Math.max(1, Math.min(10 + maxW, avail / pages.size()));
+        boolean useShort = false;
+        for (var p : pages) {
+            if (p != Page.PAYMENTS && tabW < font.getStringWidth(shortTabLabel(p)) + 8) {
+                useShort = true;
+                break;
+            }
+        }
+        int ty = y;
+        if (useShort) {
+            ty = y + 22;
+            tabW = Math.max(1, Math.min(10 + maxW, (screen.width - 32 - (pages.size() - 1) * 4) / pages.size()));
+        }
+        for (int i = 0; i < pages.size(); i++) {
+            var p = pages.get(i);
+            String label = useShort ? shortTabLabel(p) : tabLabel(p);
+            screen.button(left + i * (tabW + 4), ty, tabW, label, p == current ? Style.SELECTED : Style.DOWN,
+                () -> onSelect.accept(p));
+        }
+        return ty + 28;
+    }
+
+    private void drawBody(TableResultState state, Page page, int x, int y, int width, int height,
+                          ResultReadout readout, long pageStarted, boolean animated, boolean showMarks,
+                          TableAppearance appearance, TileFaces faces, int mx, int my,
+                          boolean live, List<Hit> hits, HelpOpener openHelp,
+                          IntConsumer onWinner, IntConsumer onRowPage, IntConsumer onPaymentPage) {
+        switch (page) {
+            case POINTS -> pointsPage.draw(state, x, y, width, height, pageStarted, animated);
+            case MATCH -> drawStandings(state, x, y, width, height, pageStarted, animated, mx, my);
+            case PAYMENTS -> drawPayments(state, x, y, width, height, live, hits, mx, my, onPaymentPage);
+            case STAKES -> drawStakes(state, x, y, width, height);
+            case HAND -> {
+                if (state.wins().isEmpty()) {
+                    centered(state.heading(), x + width / 2, y + 2, width, IVORY);
+                    if (!state.drawWaits().isEmpty()) drawExhaustiveHands(state, x, y + 16, width, height - 16, appearance, faces);
+                    else drawGenericHands(state, x, y + 16, width, height - 16, appearance, faces);
+                } else {
+                    drawWinningHand(state, x, y, width, height, readout, animated, showMarks, appearance, faces,
+                        mx, my, live, hits, openHelp, onWinner, onRowPage);
+                }
+            }
+        }
+    }
+
+    private void drawPayments(TableResultState state, int x, int y, int width, int height,
+                              boolean live, List<Hit> hits, int mx, int my, IntConsumer onPaymentPage) {
+        groove(x, y, width, height, false, false);
+        var font = Minecraft.getMinecraft().fontRenderer;
+        var list = state.payments();
+        int rows = Math.max(1, (height - 26) / 13);
+        paymentPages = Math.max(1, Math.ceilDiv(list.size(), rows));
+        paymentPage = Math.clamp(paymentPage, 0, paymentPages - 1);
+        int start = paymentPage * rows;
+        int end = Math.min(list.size(), start + rows);
+        int ry = y + 7;
+        for (int i = start; i < end; i++) {
+            String line = font.trimStringToWidth(list.get(i), width - 16);
+            font.drawStringWithShadow(line, x + 8, ry, IVORY);
+            ry += 13;
+        }
+        if (paymentPages > 1) {
+            int fy = y + height - 22;
+            String label = (paymentPage + 1) + " / " + paymentPages;
+            centered(label, x + width / 2, fy + 6, width - 60, MUTED);
+            int prevTarget = Math.floorMod(paymentPage - 1, paymentPages);
+            int nextTarget = (paymentPage + 1) % paymentPages;
+            if (live) {
+                screen.arrow(x + 8, fy, 22, Icon.LEFT, () -> onPaymentPage.accept(prevTarget));
+                screen.arrow(x + width - 30, fy, 22, Icon.RIGHT, () -> onPaymentPage.accept(nextTarget));
+            } else {
+                boolean pH = mx >= x + 8 && mx < x + 30 && my >= fy && my < fy + 19;
+                boolean nH = mx >= x + width - 30 && mx < x + width - 8 && my >= fy && my < fy + 19;
+                iconButton(x + 8, fy, 22, 19, Icon.LEFT, Style.TILE, pH);
+                iconButton(x + width - 30, fy, 22, 19, Icon.RIGHT, Style.TILE, nH);
+                hits.add(new Hit(x + 8, fy, 22, 19, () -> onPaymentPage.accept(prevTarget), null));
+                hits.add(new Hit(x + width - 30, fy, 22, 19, () -> onPaymentPage.accept(nextTarget), null));
+            }
+        }
+    }
+
+    private void drawStakes(TableResultState state, int x, int y, int width, int height) {
+        var washizu = state.washizu();
+        if (washizu == null) return;
+        var font = Minecraft.getMinecraft().fontRenderer;
+        int curY = y;
+        String series = format("washizu.mchjong.series_hanchan", washizu.hanchan(), washizu.totalHanchan());
+        int titleScale = width >= 340 && height >= 130 ? 2 : 1;
+        big(series, x, curY, width, IVORY, titleScale);
+        curY += 8 * titleScale + 6;
+        int largest = Math.max(washizu.challengerInitial(), washizu.defenderInitial());
+        int labelW = Math.max(font.getStringWidth(format("washizu.mchjong.stake_before", largest)),
+            font.getStringWidth(format("washizu.mchjong.stake_after", largest, largest)));
+        boolean compact = (width - 6) / 2 - 12 < labelW || height - (curY - y) < 88;
+        int gap = compact ? 2 : 6;
+        int cardW = compact ? width : (width - gap) / 2;
+        int cardH = compact ? 16 : 44;
+        var teams = RiichiView.Washizu.Team.values();
+        for (int i = 0; i < teams.length; i++) {
+            var team = teams[i];
+            boolean own = team == RiichiView.Washizu.Team.CHALLENGER
+                ? state.viewerSeat() == 0 || state.viewerSeat() == 1
+                : state.viewerSeat() == 2 || state.viewerSeat() == 3;
+            int cx = compact ? x : x + i * (cardW + gap);
+            int cy = compact ? curY + i * (cardH + gap) : curY;
+            plaque(cx, cy, cardW, cardH, own);
+            long charged = 0;
+            for (var charge : washizu.charges()) if (charge.team() == team) charged += charge.amount();
+            int initial = team == RiichiView.Washizu.Team.CHALLENGER ? washizu.challengerInitial() : washizu.defenderInitial();
+            int after = team == RiichiView.Washizu.Team.CHALLENGER ? washizu.challengerRemaining() : washizu.defenderRemaining();
+            String teamName = format(team == RiichiView.Washizu.Team.CHALLENGER
+                ? "washizu.mchjong.team.challenger" : "washizu.mchjong.team.defender");
+            if (charged > 0) {
+                String delta = "-" + charged;
+                font.drawStringWithShadow(delta, cx + cardW - 6 - font.getStringWidth(delta), cy + (compact ? 4 : 6), NEGATIVE);
+            }
+            if (compact) {
+                String line = format(team == RiichiView.Washizu.Team.CHALLENGER
+                    ? "washizu.mchjong.stake.challenger" : "washizu.mchjong.stake.defender", after, initial);
+                font.drawStringWithShadow(font.trimStringToWidth(line, cardW - 44), cx + 6, cy + 4, after == 0 ? NEGATIVE : IVORY);
+            } else {
+                font.drawStringWithShadow(font.trimStringToWidth(teamName, cardW - 44), cx + 6, cy + 6, GOLD);
+                font.drawStringWithShadow(format("washizu.mchjong.stake_before", after + charged), cx + 6, cy + 18, MUTED);
+                font.drawStringWithShadow(format("washizu.mchjong.stake_after", after, initial), cx + 6, cy + 30,
+                    after == 0 ? NEGATIVE : IVORY);
+            }
+        }
+        curY += (cardH + gap) * (compact ? teams.length : 1);
+        if (washizu.outcome() != RiichiView.Washizu.Outcome.NONE) {
+            String key = washizu.outcome() == RiichiView.Washizu.Outcome.DEFENDER
                 ? "washizu.mchjong.outcome.defender"
                 : washizu.defenderRemaining() == 0 ? "washizu.mchjong.outcome.challenger"
                     : "washizu.mchjong.outcome.challenger_survived";
-            centered(format(outcomeKey), x + width / 2, row + 4, width - 8, GOLD);
+            var lines = font.listFormattedStringToWidth(format(key), Math.max(40, width - 16));
+            int outcomeH = 8 + lines.size() * 10;
+            if (!compact) groove(x, curY, width, outcomeH, false, false);
+            for (int i = 0; i < lines.size(); i++) {
+                font.drawStringWithShadow(lines.get(i), x + 8, curY + (compact ? 1 : 5) + i * 10, GOLD);
+            }
+            curY += outcomeH + (compact ? 2 : 6);
+        }
+        int chargesH = Math.max(20, y + height - curY);
+        groove(x, curY, width, chargesH, false, false);
+        int ry = curY + 6;
+        if (chargesH >= 32) {
+            font.drawStringWithShadow(format("washizu.mchjong.charges_heading"), x + 8, ry, MUTED);
+            ry += 13;
+        }
+        if (washizu.charges().isEmpty()) {
+            font.drawStringWithShadow(format("washizu.mchjong.charges_none"), x + 8, ry, MUTED);
+        } else {
+            for (var charge : washizu.charges()) {
+                if (ry + 10 > curY + chargesH) break;
+                String amount = "-" + charge.amount();
+                int aw = font.getStringWidth(amount);
+                String team = format(charge.team() == RiichiView.Washizu.Team.CHALLENGER
+                    ? "washizu.mchjong.team.challenger" : "washizu.mchjong.team.defender");
+                String reason = format(charge.reason() == RiichiView.Washizu.Reason.DIRECT_TRANSFER
+                    ? "washizu.mchjong.charge.direct_transfer" : "washizu.mchjong.charge.end_of_hanchan");
+                String entry = font.trimStringToWidth(format("washizu.mchjong.charge.entry", team, reason), width - 24 - aw);
+                font.drawStringWithShadow(entry, x + 8, ry, IVORY);
+                font.drawStringWithShadow(amount, x + width - 8 - aw, ry, NEGATIVE);
+                ry += 12;
+            }
         }
     }
 
-    void draw(TableView view, TableView.Game game) {
-        syncTiming(view);
-        var riichi = view.riichi();
-        if (riichi != null && screen.renderer.live()) {
-            riichi(view, game, riichi);
-            return;
-        }
-        String title = "settings.mchjong.info.results";
-        if (view.standings()) title = "ui.mchjong.result_page.2";
-        else if (riichi != null && I18n.hasKey("result.mchjong." + riichi.result())) title = "result.mchjong." + riichi.result();
-        else if ("sichuan".equals(view.variant())) {
-            if (game.exhaustiveDraw()) title = "sichuan.mchjong.exhaustive";
-            else if (game.winners().size() >= 3) title = "sichuan.mchjong.three_winners";
-        }
-        centered(format(title), screen.width / 2 + 12, 14, screen.width - 208, IVORY);
-        var bills = view.scoreBills();
-        boolean hasDetails = view.taiwanBill() != null || !bills.isEmpty();
-        boolean showTabs = !view.standings() && (hasDetails || !view.settlementTransfers().isEmpty());
-        if (showTabs) {
-            int half = Math.min(140, screen.width / 2 - 14);
-            screen.button(screen.width / 2 - half - 2, 35, half, format("ui.mchjong.result_page.0"),
-                tab == 0 ? Style.SELECTED : Style.DOWN, () -> selectTab(0));
-            screen.button(screen.width / 2 + 2, 35, half, format("ui.mchjong.result_page.1"),
-                tab == 1 ? Style.SELECTED : Style.DOWN, () -> selectTab(1));
-            if (tab == 0 && hasDetails) {
-                if (view.taiwanBill() != null) taiwan(game, view.taiwanBill());
-                else chineseBill(view, game, bills);
-                return;
-            }
-            if (tab == 1 && !view.settlementTransfers().isEmpty()) {
-                pointsPage.draw(screen, view, game, view.settlementTransfers(), List.of(), true,
-                    pageStarted, screen.renderer.controller.settings.animations);
-                return;
-            }
-        }
-        scores(view, game, showTabs ? 58 : 32);
-    }
-
-    private void scores(TableView view, TableView.Game game, int top) {
-        var variant = MahjongVariant.valueOf(view.variant().toUpperCase(Locale.ROOT));
-        int count = game.seats().size();
+    private void drawStandings(TableResultState state, int x, int y, int width, int height,
+                               long started, boolean animated, int mx, int my) {
+        int count = state.seats().size();
         var order = new ArrayList<Integer>(count);
         for (int i = 0; i < count; i++) order.add(i);
-        var riichi = view.riichi();
-        boolean ranked = view.standings() && riichi != null && riichi.finalRanks().size() == count;
-        if (ranked && riichi != null) order.sort(Comparator.comparingInt(riichi.finalRanks()::get));
+        order.sort(Comparator.comparingInt(seat -> state.rank(seat, false)));
+        int gap = 4;
+        int base = Math.clamp((int) ((height - gap * (count - 1)) / (count + 0.25f)), 20, 56);
+        int rowY = y;
+        long now = Minecraft.getSystemTime();
         var font = Minecraft.getMinecraft().fontRenderer;
-        var noteLines = new ArrayList<String>();
-        if (!view.standings() && !view.billNotes().isEmpty()) {
-            for (var note : view.billNotes()) {
-                noteLines.addAll(font.listFormattedStringToWidth(formatNote(note), screen.width - 36));
+        for (int i = 0; i < count; i++) {
+            int seat = order.get(i);
+            var player = state.seats().get(seat);
+            int rank = state.rank(seat, false);
+            int rowH = i == 0 ? base + base / 4 : base;
+            float enter = animated ? SettlementPoints.progress(now, started + i * 60L, 220L) : 1f;
+            float tally = animated ? SettlementPoints.easeOut(SettlementPoints.progress(now, started + i * 60L + 220L, 600L)) : 1f;
+            float slide = animated ? (1f - SettlementPoints.easeOut(enter)) * 48f : 0f;
+            int by = rowY;
+            rowY += rowH + gap;
+            if (enter <= 0.03f) continue;
+            GlStateManager.pushMatrix();
+            GlStateManager.translate(slide, 0, 0);
+            plaque(x, by, width, rowH - 2, seat == state.viewerSeat());
+            int scale = rowH >= 44 ? 4 : rowH >= 30 ? 3 : 2;
+            big(Integer.toString(rank), x + 16, by + (rowH - 8 * scale) / 2, 24, rankColor(rank), scale);
+            int face = Math.clamp(rowH - 14, 10, 36), faceX = x + 40;
+            if (player.occupied()) {
+                RoomLobby.portrait(player.id(), player.bot(), player.maid(), player.name(),
+                    faceX, by + (rowH - face) / 2, face);
             }
-        }
-        int noteHeight = noteLines.isEmpty() ? 0 : Math.min(44, noteLines.size() * 10 + 6);
-        int row = (screen.height - top - (screen.renderer.live() ? 42 : 33) - noteHeight) / count;
-        for (int index = 0; index < count; index++) {
-            int i = order.get(index), y = top + index * row;
-            var seat = game.seats().get(i);
-            var member = view.members().get(i);
-            plaque(12, y, screen.width - 24, row - 3, i == view.viewer());
-            boolean won = game.winners().contains(i);
-            int mid = y + (row - 3) / 2;
-            RoomLobby.portrait(member, 18, mid - 11, 11);
-            String name = member.seated() ? screen.name(i) : "(" + screen.name(i) + ")";
-            centered(name, 62, mid - 10, 60, won ? GOLD : IVORY);
-            if (ranked && riichi != null) {
-                int rank = riichi.finalRanks().get(i);
-                centered(format("ui.mchjong.rank", rank), 114, mid - 10, 36, rankColor(rank));
-            } else if (i == game.dealer()) TableScreen.tile(Tile.id(Tile.EAST, 0, false), 101, mid - 12, 8, variant);
-            centered(Long.toString(seat.points()), 43, mid + 2, 49, IVORY);
-            if (!view.standings() && i < game.deltas().size()) {
-                long delta = game.deltas().get(i);
-                centered((delta > 0 ? "+" : "") + delta, 88, mid + 2, 39, deltaColor(delta));
+            int right = x + width - 12;
+            if (seat < state.finalScores().size()) {
+                double finalScore = state.finalScores().get(seat);
+                String text = String.format(Locale.ROOT, "%+.1f", finalScore * tally);
+                int w = font.getStringWidth(String.format(Locale.ROOT, "%+.1f", finalScore)) * 2;
+                int color = finalScore > 0 ? POSITIVE : finalScore < 0 ? NEGATIVE : MUTED;
+                big(text, right - font.getStringWidth(text) * 2, by + (rowH - 16) / 2, w, color, 2);
+                right -= w + 14;
             }
-            if (ranked && riichi != null && riichi.finalScores().size() == count) {
-                String score = String.format(Locale.ROOT, "%+.1f", riichi.finalScores().get(i));
-                centered(format("ui.mchjong.final_score", score), 102, mid + 2, 60, GOLD);
-            } else if (!view.standings() && riichi != null && riichi.exhaustiveDraw()) {
-                centered(format(seat.exposed() ? "ui.mchjong.tenpai" : "ui.mchjong.noten"), 122, mid + 2, 24,
-                    seat.exposed() ? POSITIVE : MUTED);
-            } else if (!view.standings() && i < view.drawStatuses().size()) {
-                String statusKey = view.drawStatuses().get(i);
-                int statusColor = statusKey.endsWith(".won") ? GOLD
-                    : statusKey.endsWith(".ready") ? POSITIVE
-                    : statusKey.contains("flower_pig") ? NEGATIVE : MUTED;
-                centered(format(statusKey), 116, mid + 2, 42, statusColor);
-            } else if (won) centered(format("action.mchjong.win"), 122, mid + 2, 24, GOLD);
-            int size = Math.min(23, (row - 10) * 2 / 3);
-            int endX = SeatTiles.draw(seat, i, view.viewer(), count, view.variant(),
-                138, mid - size * 3 / 4, screen.width - 156, size, true);
-            if (!view.standings() && riichi != null && riichi.exhaustiveDraw() && seat.exposed()
-                && seat.hand().stream().noneMatch(t -> t < 0)) {
-                var waits = RiichiHandAnalyzer.waits(seat.hand(), seat.melds()).stream()
-                    .filter(k -> !riichi.rules().sanma() || k == 0 || k >= 8)
-                    .map(k -> Tile.id(k, 0, false)).toList();
-                int ws = Math.max(8, Math.min(12, size * 2 / 3));
-                int wx = endX + 6;
-                int wy = mid - Math.round(ws * TileDimensions.LARGE.ratio()) / 2;
-                if (!waits.isEmpty() && wx + waits.size() * ws <= screen.width - 18) {
-                    for (int tile : waits) {
-                        TableHud.riichiTile(screen.renderer.appearance(), tile, wx, wy, ws, 1, true);
-                        wx += ws;
-                    }
-                }
-            } else if (!view.standings() && i < view.drawWaits().size() && !view.drawWaits().get(i).isEmpty()) {
-                var waits = view.drawWaits().get(i);
-                int ws = Math.max(8, Math.min(12, size * 2 / 3));
-                int wx = endX + 6;
-                int wy = mid - Math.round(ws * TileDimensions.LARGE.ratio()) / 2;
-                if (wx + waits.size() * ws <= screen.width - 18) {
-                    for (int tile : waits) {
-                        TableScreen.tile(tile, wx, wy, ws, variant);
-                        outline(wx, wy, ws - 1, Math.round(ws * 1.5f) - 1, GOLD);
-                        wx += ws;
-                    }
-                }
-            }
-        }
-        if (!noteLines.isEmpty()) {
-            int notesTop = top + count * row;
-            int boxHeight = noteHeight - 2;
-            groove(12, notesTop, screen.width - 24, boxHeight, false, false);
-            int ny = notesTop + 3;
-            for (String line : noteLines) {
-                if (ny + 10 > notesTop + boxHeight) break;
-                centered(line, screen.width / 2, ny, screen.width - 36, GOLD);
-                ny += 10;
+            String ptsText = Long.toString(Math.round(player.points() * (double) tally));
+            int ptsW = Math.min(width / 3, font.getStringWidth(Long.toString(player.points())) * scale);
+            big(ptsText, right - font.getStringWidth(ptsText) * Math.min(scale, ptsW / Math.max(1, font.getStringWidth(ptsText))),
+                by + (rowH - 8 * scale) / 2, ptsW, IVORY, scale);
+            int nameX = faceX + face + 10;
+            String trimmed = font.trimStringToWidth(player.name(), Math.max(10, right - ptsW - 10 - nameX));
+            font.drawStringWithShadow(trimmed, nameX, by + (rowH - 8) / 2, IVORY);
+            GlStateManager.popMatrix();
+            if (mx >= x && mx < x + width && my >= by && my < by + rowH) {
+                hoveredTip = player.name() + "  " + TableHud.pointsText(player.variant(), player.points());
             }
         }
     }
 
-    private void hand(TableView view, TableView.Game game, RiichiView state) {
+    private void drawExhaustiveHands(TableResultState state, int x, int y, int width, int height,
+                                     TableAppearance appearance, TileFaces faces) {
+        int count = state.seats().size();
+        int row = Math.max(20, height / count);
+        int cardH = row - Math.clamp(row - 20, 1, 4);
+        int labelW = Math.clamp(width / 4, 76, 126);
+        var font = Minecraft.getMinecraft().fontRenderer;
+        for (int seat = 0; seat < count; seat++) {
+            var player = state.seats().get(seat);
+            int top = y + seat * row;
+            groove(x, top, width, cardH, seat == state.viewerSeat(), false);
+            int textY = top + Math.max(1, (cardH - 18) / 2);
+            font.drawStringWithShadow(font.trimStringToWidth(player.name(), labelW - 12), x + 8, textY, IVORY);
+            font.drawStringWithShadow(font.trimStringToWidth(player.status(), labelW - 12), x + 8, textY + 10, player.statusColor());
+            if (!player.exposed()) continue;
+            var waits = seat < state.drawWaits().size() ? state.drawWaits().get(seat) : List.<Integer>of();
+            int size = Math.min(20, Math.max(6, (cardH - 6) * 2 / 3));
+            var viewSeat = new TableView.Seat(player.points(), player.hand(), player.melds(), player.extras(), List.of());
+            int tx = SeatTiles.draw(viewSeat, seat, state.viewerSeat(), count, player.variant().key(),
+                x + labelW, top + (cardH - Math.round(size * 1.5f)) / 2,
+                width - labelW - (waits.isEmpty() ? 10 : waits.size() * Math.min(12, size) + 22), size, true);
+            if (!waits.isEmpty()) {
+                int ws = Math.max(6, Math.min(12, size));
+                int wy = top + (cardH - Math.round(ws * 1.5f)) / 2;
+                int wx = tx + 8;
+                groove(wx - 2, wy - 2, waits.size() * ws + 4, Math.round(ws * 1.5f) + 4, false, false);
+                for (int tile : waits) {
+                    if (player.variant() == MahjongVariant.RIICHI) {
+                        TableHud.riichiTile(appearance, tile, wx, wy, ws, 1, false, state.holeWall() && state.glassTile().test(tile));
+                    } else {
+                        drawTile(faces, tile, wx, wy, ws);
+                    }
+                    wx += ws;
+                }
+            }
+        }
+    }
+
+    private void drawGenericHands(TableResultState state, int x, int y, int width, int height,
+                                  TableAppearance appearance, TileFaces faces) {
+        int count = state.seats().size();
+        int cols = 2, rows = Math.ceilDiv(count, 2);
+        int cw = width / cols, ch = height / rows;
+        var font = Minecraft.getMinecraft().fontRenderer;
+        for (int seat = 0; seat < count; seat++) {
+            var player = state.seats().get(seat);
+            int cx = x + (seat % cols) * cw, cy = y + (seat / cols) * ch;
+            groove(cx, cy, cw - 6, ch - 6, seat == state.viewerSeat(), false);
+            font.drawStringWithShadow(font.trimStringToWidth(player.name(), cw - 20), cx + 8, cy + 6, IVORY);
+            font.drawStringWithShadow(font.trimStringToWidth(player.status(), cw - 20), cx + 8, cy + 17, player.statusColor());
+            if (player.exposed() && (!player.hand().isEmpty() || !player.melds().isEmpty())) {
+                int size = Math.max(5, Math.min(16, (ch - 38) * 2 / 3));
+                var viewSeat = new TableView.Seat(player.points(), player.hand(), player.melds(), player.extras(), List.of());
+                SeatTiles.draw(viewSeat, seat, state.viewerSeat(), count, player.variant().key(),
+                    cx + 8, cy + 30, cw - 22, size, true);
+            }
+        }
+    }
+
+    private void drawWinningHand(TableResultState state, int x, int y, int width, int height,
+                                 ResultReadout readout, boolean animated, boolean showMarks,
+                                 TableAppearance appearance, TileFaces faces, int mx, int my,
+                                 boolean live, List<Hit> hits, HelpOpener openHelp,
+                                 IntConsumer onWinner, IntConsumer onRowPage) {
         int count = state.wins().size();
-        winner = Math.min(winner, count - 1);
+        winner = Math.clamp(winner, 0, count - 1);
         var win = state.wins().get(winner);
-        var seat = game.seats().get(win.seat());
-        int width = Math.min(540, screen.width - 32), left = (screen.width - width) / 2;
-        int right = left + width, x = left;
-        var rows = rows(state, win);
-        boolean exposed = win.tile() >= 0 && seat.exposed();
-        boolean compact = screen.height < 260;
-        int size = Math.min(width / 19, Math.clamp((screen.height - 155) / 8, 11, 20));
-        int header = compact ? 42 : 46;
+        var player = state.seats().get(win.seat());
+        var font = Minecraft.getMinecraft().fontRenderer;
+        int left = x, right = x + width;
         if (count > 1) {
-            screen.arrow(x, header + 3, 20, Icon.LEFT, () -> { winner = Math.floorMod(winner - 1, count); page = 0; });
-            screen.arrow(right - 20, header + 3, 20, Icon.RIGHT, () -> { winner = (winner + 1) % count; page = 0; });
-            x += 24;
+            int prev = Math.floorMod(winner - 1, count);
+            int next = (winner + 1) % count;
+            if (live) {
+                screen.arrow(left, y + 3, 20, Icon.LEFT, () -> onWinner.accept(prev));
+                screen.arrow(right - 20, y + 3, 20, Icon.RIGHT, () -> onWinner.accept(next));
+            } else {
+                boolean pH = mx >= left && mx < left + 20 && my >= y + 3 && my < y + 22;
+                boolean nH = mx >= right - 20 && mx < right && my >= y + 3 && my < y + 22;
+                iconButton(left, y + 3, 20, 19, Icon.LEFT, Style.TILE, pH);
+                iconButton(right - 20, y + 3, 20, 19, Icon.RIGHT, Style.TILE, nH);
+                hits.add(new Hit(left, y + 3, 20, 19, () -> onWinner.accept(prev), null));
+                hits.add(new Hit(right - 20, y + 3, 20, 19, () -> onWinner.accept(next), null));
+            }
+            left += 24;
             right -= 24;
         }
-        int end = exposed ? indicators(state, right, header + 4, state.seats().get(win.seat()).riichi(), right - x - 94) : right;
-        String source = win.from() < 0 ? format("result.mchjong." + state.result())
-            : format("ui.mchjong.ron_from", screen.name(win.from()));
-        int portrait = compact ? 23 : 26;
-        RoomLobby.portrait(view.members().get(win.seat()), x + 1, header + 1, portrait);
-        String name = screen.name(win.seat()) + (count > 1 ? "   " + (winner + 1) + "/" + count : "");
-        x += portrait + 9;
-        big(name, x, header, end - x - 5, IVORY, 2);
-        big(source, x + 1, header + (compact ? 17 : 19), end - x - 6, MUTED, 1);
-
-        int top = header + (compact ? 33 : 40);
-        if (exposed) {
-            var hand = new ArrayList<>(seat.hand());
-            hand.remove(Integer.valueOf(win.tile()));
-            var appearance = screen.renderer.appearance();
-            boolean washizu = state.rules().holeWall();
-            int start = left + 8;
-            if (seat.melds().isEmpty() && seat.extras().isEmpty()) {
-                for (int tile : hand) {
-                    TableHud.riichiTile(appearance, tile, start, top, size, 2, false, washizu && state.rules().glassTile(tile));
-                    start += size;
-                }
-                start += Math.max(3, size / 4);
-            } else {
-                var display = new TableView.Seat(seat.points(), hand, seat.melds(), seat.extras(), List.of());
-                start = SeatTiles.draw(display, win.seat(), view.viewer(), game.seats().size(), view.variant(),
-                    start, top, width - size - 18, size, true);
-            }
-            TableHud.riichiTile(appearance, win.tile(), start, top, size, 2, true, washizu && state.rules().glassTile(win.tile()));
-            top += Math.round(size * TileDimensions.LARGE.ratio()) + 2 + (compact ? 10 : 15);
+        int indEnd = win.tile() >= 0 && player.exposed() && (!win.indicators().isEmpty() || !win.ura().isEmpty())
+            ? drawIndicators(appearance, win.indicators(), win.ura(), right, y + 3, Math.max(0, right - left - 100))
+            : right;
+        int faceSize = 24;
+        if (player.occupied()) {
+            RoomLobby.portrait(player.id(), player.bot(), player.maid(), player.name(), left + 1, y + 1, faceSize);
         }
-        int height = screen.height - 46 - top, paper = width * 56 / 100;
-        var score = win.score();
-        boolean subtotal = score.yakuman() == 0;
-        int receiptPadding = subtotal ? 30 : 12;
-        int paperHeight = Math.min(height, rows.size() * 10 + receiptPadding);
-        receipt(left, top, paper, paperHeight);
-        lines(rows, left + 9, top + 6, paper - 18, paperHeight - receiptPadding);
-        if (subtotal) subtotal(score, left, top + paperHeight - 22, paper);
-        int paperY = top;
-        withAsciiNumbers(() -> total(state, win, left + paper + 16, paperY, width - paper - 16, height));
+        int tx = left + faceSize + 8;
+        String title = player.name() + (count > 1 ? "   " + (winner + 1) + "/" + count : "");
+        big(title, tx, y, Math.max(20, indEnd - tx - 4), IVORY, 2);
+        big(win.source(), tx, y + 18, Math.max(20, indEnd - tx - 4), MUTED, 1);
+
+        int curY = y + 32;
+        if (win.tile() >= 0 && player.exposed() && !player.hand().isEmpty()) {
+            var hand = new ArrayList<>(player.hand());
+            hand.remove(Integer.valueOf(win.tile()));
+            int size = Math.min(width / 19, Math.clamp((height - 110) / 8, 10, 19));
+            var viewSeat = new TableView.Seat(player.points(), hand, player.melds(), player.extras(), List.of());
+            int endX = SeatTiles.draw(viewSeat, win.seat(), state.viewerSeat(), state.seats().size(),
+                player.variant().key(), x + 6, curY, width - size - 18, size, true);
+            int wx = endX + Math.max(3, size / 4);
+            if (player.variant() == MahjongVariant.RIICHI) {
+                TableHud.riichiTile(appearance, win.tile(), wx, curY, size, 2, true, state.holeWall() && state.glassTile().test(win.tile()));
+            } else {
+                drawTile(faces, win.tile(), wx, curY, size);
+                outline(wx, curY, size - 1, Math.round(size * 1.5f) - 1, GOLD);
+            }
+            curY += Math.round(size * 1.5f) + 8;
+        }
+        int bodyH = Math.max(24, y + height - curY);
+        int paperW = width * 56 / 100;
+        var rows = win.rows();
+        boolean hasSubtotal = !win.score().isEmpty();
+        int padBottom = hasSubtotal ? 26 : 10;
+        int paperH = Math.min(bodyH, rows.size() * 11 + padBottom + 6);
+        receipt(x, curY, paperW, paperH);
+
+        int visible = readout == null ? rows.size() : readout.visibleRows(winner);
+        boolean scored = readout == null || readout.scoredAt(winner) >= 0;
+        boolean limitVisible = readout == null || readout.limitVisible(winner);
+        int maxLines = Math.max(1, (paperH - padBottom - 8) / 11);
+        int pages = Math.max(1, Math.ceilDiv(rows.size(), maxLines));
+        if (pages > 1) {
+            maxLines = Math.max(1, (paperH - padBottom - 26) / 11);
+            pages = Math.max(1, Math.ceilDiv(rows.size(), maxLines));
+        }
+        rowPage = Math.clamp(rowPage, 0, pages - 1);
+        int first = rowPage * maxLines, last = Math.min(rows.size(), first + maxLines);
+        int ry = curY + 6;
+        for (int i = first; i < last; i++) {
+            var row = rows.get(i);
+            if (i < visible) {
+                boolean current = readout != null && !readout.complete() && i == visible - 1;
+                int ink = current ? 0xffb02921 : INK;
+                boolean hasHelp = RuleHelp.award(row.awardKey()) != null;
+                boolean mark = hasHelp && showMarks;
+                int bw = font.getStringWidth(row.badge());
+                int labelSpan = Math.max(10, paperW - 20 - bw - (mark ? 12 : 0));
+                String trimmed = font.trimStringToWidth(row.label(), labelSpan);
+                int tw = font.getStringWidth(trimmed);
+                font.drawString(trimmed, x + 8, ry, ink);
+                int leaderStart = x + 8 + tw + 4;
+                if (mark) {
+                    font.drawString("?", leaderStart, ry, 0xff8a7a62);
+                    leaderStart += 10;
+                }
+                if (!row.badge().isEmpty()) {
+                    for (int dx = leaderStart; dx < x + paperW - 10 - bw; dx += 3) {
+                        drawRect(dx, ry + 6, dx + 1, ry + 7, 0xffab9c7d);
+                    }
+                    font.drawString(row.badge(), x + paperW - 8 - bw, ry, ink);
+                }
+                if (hasHelp) {
+                    var topic = RuleHelp.award(row.awardKey());
+                    String tip = RuleHelp.hover(row.label(), row.awardKey());
+                    Runnable open = () -> openHelp.open(row.label(), topic.description(true), topic);
+                    if (mx >= x + 4 && mx < x + paperW - 4 && my >= ry - 1 && my < ry + 10) hoveredTip = tip;
+                    if (live) screen.target(x + 4, ry - 1, paperW - 8, 11, open);
+                    else hits.add(new Hit(x + 4, ry - 1, paperW - 8, 11, open, tip));
+                }
+            }
+            ry += 11;
+        }
+        if (pages > 1) {
+            int fy = curY + paperH - padBottom - 18;
+            int prevP = Math.floorMod(rowPage - 1, pages);
+            int nextP = (rowPage + 1) % pages;
+            centered((rowPage + 1) + " / " + pages, x + paperW / 2, fy + 5, paperW - 52, INK);
+            if (live) {
+                screen.arrow(x + 8, fy, 20, Icon.LEFT, () -> onRowPage.accept(prevP));
+                screen.arrow(x + paperW - 28, fy, 20, Icon.RIGHT, () -> onRowPage.accept(nextP));
+            } else {
+                boolean pH = mx >= x + 8 && mx < x + 28 && my >= fy && my < fy + 19;
+                boolean nH = mx >= x + paperW - 28 && mx < x + paperW - 8 && my >= fy && my < fy + 19;
+                iconButton(x + 8, fy, 20, 19, Icon.LEFT, Style.TILE, pH);
+                iconButton(x + paperW - 28, fy, 20, 19, Icon.RIGHT, Style.TILE, nH);
+                hits.add(new Hit(x + 8, fy, 20, 19, () -> onRowPage.accept(prevP), null));
+                hits.add(new Hit(x + paperW - 28, fy, 20, 19, () -> onRowPage.accept(nextP), null));
+            }
+        }
+        if (hasSubtotal) {
+            int sy = curY + paperH - 22;
+            drawRect(x + 7, sy, x + paperW - 7, sy + 1, 0xffb4a684);
+            font.drawString(format("ui.mchjong.total"), x + 9, sy + 6, INK);
+            if (scored) {
+                int sw = Math.min(paperW - 56, font.getStringWidth(win.score()));
+                String text = font.trimStringToWidth(win.score(), sw);
+                font.drawString(text, x + paperW - 9 - font.getStringWidth(text), sy + 6, 0xffb02921);
+            }
+        }
+
+        if (scored) {
+            final int totalTop = curY;
+            int rx = x + paperW + 14;
+            int rw = width - paperW - 14;
+            long gain = win.points() != null ? win.points() : state.delta(win.seat());
+            boolean riichi = player.variant() == MahjongVariant.RIICHI;
+            String unit = format((riichi ? "ui.mchjong.points." : "ui.mchjong.score_points.") + (Math.abs(gain) == 1 ? "one" : "other"), "").trim();
+            withAsciiNumbers(() -> {
+                int unitW = Math.min(rw / 3, font.getStringWidth(unit));
+                int size = Math.min(3, Math.max(2, (bodyH - 42) / 8));
+                int numW = big(Long.toString(gain), rx, totalTop, Math.max(10, rw - unitW - 4), GOLD, size);
+                big(unit, rx + numW + 3, totalTop + 8 * (size - 1), unitW, GOLD, 1);
+                int ny = totalTop + size * 8 + 4;
+                for (String note : win.notes()) {
+                    big(note, rx, ny, rw, MUTED, 1);
+                    ny += 11;
+                }
+                if (limitVisible && !win.grade().isEmpty()) {
+                    int stamp = Math.min(52, totalTop + bodyH - ny - 2);
+                    if (stamp > 8) {
+                        float pop = 1f;
+                        if (animated && readout != null && readout.limitShownAt(winner) > 0) {
+                            float p = SettlementPoints.progress(Minecraft.getSystemTime(), readout.limitShownAt(winner), 220L);
+                            pop = 1.6f - 0.6f * SettlementPoints.easeOut(p);
+                        }
+                        int center = Math.clamp(numW + unitW, rw / 2, rw * 2 / 3);
+                        GlStateManager.pushMatrix();
+                        GlStateManager.translate(rx + center, ny + stamp / 2f + 2, 0);
+                        GlStateManager.scale(pop, pop, 1);
+                        seal(win.grade(), 0, 0, 2 * Math.min(center, rw - center), stamp);
+                        GlStateManager.popMatrix();
+                    }
+                }
+            });
+        }
     }
 
-    private void subtotal(top.skyeyefast.mchjong.engine.HandScore score, int left, int y, int paper) {
-        drawRect(left + 7, y, left + paper - 7, y + 1, 0xffb4a684);
-        var font = Minecraft.getMinecraft().fontRenderer;
-        String total = format("ui.mchjong.total");
-        int labelWidth = Math.min(font.getStringWidth(total), paper / 3);
-        centered(total, left + 9 + labelWidth / 2, y + 6, labelWidth, INK);
-        String summary = format("ui.mchjong.han_fu", score.han(), score.fu());
-        withAsciiNumbers(() -> {
-            int span = Math.min(font.getStringWidth(summary), paper - labelWidth - 24);
-            float scale = span / (float) Math.max(1, font.getStringWidth(summary));
-            GlStateManager.pushMatrix();
-            GlStateManager.translate(left + paper - 10 - span, y + 6, 0);
-            GlStateManager.scale(scale, scale, 1);
-            font.drawString(summary, 0, 0, 0xffb02921);
-            GlStateManager.popMatrix();
-        });
-    }
-
-    /** Only show public indicators, never the unturned tiles of the wall. */
-    private int indicators(RiichiView state, int x, int y, boolean riichi, int space) {
-        var dora = TableHud.indicators(state, false);
-        var ura = riichi ? TableHud.indicators(state, true) : List.<Integer>of();
+    private static int drawIndicators(TableAppearance appearance, List<Integer> dora, List<Integer> ura,
+                                      int right, int y, int space) {
+        int total = dora.size() + ura.size();
+        if (total == 0) return right;
         int labels = (dora.isEmpty() ? 0 : 24) + (ura.isEmpty() ? 0 : 38);
-        int size = Math.clamp((space - labels) / Math.max(1, dora.size() + ura.size()), 6, 16);
+        int size = Math.clamp((space - labels) / total, 6, 16);
+        int x = right;
         for (int row = 1; row >= 0; row--) {
             var tiles = row == 0 ? dora : ura;
             if (tiles.isEmpty()) continue;
             x -= tiles.size() * size;
-            for (int i = 0; i < tiles.size(); i++)
-                TableHud.riichiTile(screen.renderer.appearance(), tiles.get(i), x + i * size, y, size, 0, false);
+            for (int i = 0; i < tiles.size(); i++) {
+                TableHud.riichiTile(appearance, tiles.get(i), x + i * size, y, size, 0, false);
+            }
             int label = row == 0 ? 18 : 26;
             centered(format(row == 0 ? "ui.mchjong.dora.short" : "ui.mchjong.ura.short"),
                 x - 6 - label / 2, y + Math.round(size * .65f) - 3, label, MUTED);
@@ -427,8 +841,15 @@ final class TableResults extends Gui {
         return x;
     }
 
+    private static void drawTile(TileFaces faces, int tile, int x, int y, int w) {
+        int h = Math.round(w * 1.5f);
+        drawRect(x, y + 1, x + w - 1, y + h, 0xffa48e67);
+        if (tile < 0) tileBack(x, y, w - 1, h - 2);
+        else faces.draw(tile, x, y, w - 1, h - 2);
+    }
+
     static int big(String text, int x, int y, int available, int color, float size) {
-        if (available <= 0 || text.isEmpty()) return 0;
+        if (available <= 0 || text == null || text.isEmpty()) return 0;
         var font = Minecraft.getMinecraft().fontRenderer;
         int width = Math.max(1, font.getStringWidth(text));
         float scale = Math.min(size, available / (float) width);
@@ -438,180 +859,5 @@ final class TableResults extends Gui {
         font.drawStringWithShadow(text, 0, 0, color);
         GlStateManager.popMatrix();
         return Math.round(width * scale);
-    }
-
-    private record Line(String name, String value) {}
-
-    private void chineseBill(TableView view, TableView.Game game, List<TableView.ScoreBill> bills) {
-        int count = bills.size();
-        winner = Math.min(winner, count - 1);
-        var bill = bills.get(winner);
-        var variant = MahjongVariant.valueOf(view.variant().toUpperCase(Locale.ROOT));
-        int width = Math.min(540, screen.width - 24), left = (screen.width - width) / 2;
-        int headerLeft = left, headerRight = left + width;
-        if (count > 1) {
-            screen.arrow(headerLeft, 56, 20, Icon.LEFT, () -> { winner = Math.floorMod(winner - 1, count); page = 0; });
-            screen.arrow(headerRight - 20, 56, 20, Icon.RIGHT, () -> { winner = (winner + 1) % count; page = 0; });
-            headerLeft += 24;
-            headerRight -= 24;
-        }
-        int span = headerRight - headerLeft;
-        String title = screen.name(bill.winner()) + (count > 1 ? "  " + (winner + 1) + "/" + count : "");
-        String source = bill.fromSeat() >= 0
-            ? format(bill.sourceKey(), screen.name(bill.fromSeat()))
-            : format(bill.sourceKey());
-        centered(title, headerLeft + span / 4, 60, span / 2 - 4, GOLD);
-        centered(source, headerLeft + 3 * span / 4, 60, span / 2 - 4, IVORY);
-        int top = 74;
-        var winnerSeat = game.seats().get(bill.winner());
-        if (bill.winTile() >= 0 && !winnerSeat.hand().isEmpty()) {
-            var hand = new ArrayList<>(winnerSeat.hand());
-            hand.remove(Integer.valueOf(bill.winTile()));
-            var display = new TableView.Seat(winnerSeat.points(), hand, winnerSeat.melds(), winnerSeat.extras(), List.of());
-            int size = Math.min(18, Math.max(10, (width - 24) / Math.max(14, hand.size() + 4)));
-            int endX = SeatTiles.draw(display, bill.winner(), view.viewer(), game.seats().size(), view.variant(),
-                left + 8, top, width - size - 20, size, true);
-            TableScreen.tile(bill.winTile(), endX + 4, top, size, variant);
-            outline(endX + 4, top, size - 1, Math.round(size * 1.5f) - 1, GOLD);
-            top += Math.round(size * 1.5f) + 6;
-        }
-        int height = screen.height - 36 - top, split = left + width * 2 / 3;
-        receipt(left, top, width, height);
-        drawRect(split, top + 7, split + 1, top + height - 7, 0xffb4a684);
-        var rows = bill.rows().stream().map(r -> new Line(
-            format(r.key()) + r.suffix(),
-            r.valueKey() == null ? (r.valueArg() == 0 ? "" : Integer.toString(r.valueArg()))
-                : format(r.valueKey(), r.valueArg()))).toList();
-        lines(rows, left + 8, top + 6, split - left - 16, height - 12);
-        int colW = width / 3 - 10;
-        int cx = split + width / 6, cy = top + (view.billNotes().isEmpty() ? height / 2 : Math.min(height / 3, 28));
-        String totalText = "sichuan.mchjong.fan_value".equals(bill.totalKey())
-            ? format(bill.totalKey(), bill.totalArg(), bill.totalArg2())
-            : format(bill.totalKey(), bill.totalArg());
-        centered(totalText, cx, cy - 11, colW, INK);
-        long gain = bill.winner() < game.deltas().size() ? game.deltas().get(bill.winner()) : 0;
-        centered(TableHud.pointsText(variant, gain), cx, cy + 2, colW, INK);
-        if (!view.billNotes().isEmpty()) {
-            var font = Minecraft.getMinecraft().fontRenderer;
-            int ny = cy + 16;
-            for (var note : view.billNotes()) {
-                String formatted = formatNote(note);
-                for (String wrapped : font.listFormattedStringToWidth(formatted, colW)) {
-                    if (ny + 10 > top + height - 4) break;
-                    centered(wrapped, cx, ny, colW, 0xff5a4a38);
-                    ny += 10;
-                }
-            }
-        }
-    }
-
-    private String formatNote(TableView.BillNote note) {
-        return switch (note.key()) {
-            case "mcr.mchjong.penalty" -> format(note.key(), screen.name(note.seatA()), note.amount());
-            case "hong_kong.mchjong.liability_payment", "hong_kong.mchjong.payment" -> {
-                String pts = format(note.amount() == 1 ? "hong_kong.mchjong.points.one" : "hong_kong.mchjong.points.other", note.amount());
-                yield format(note.key(), screen.name(note.seatA()), screen.name(note.seatB()), pts);
-            }
-            case "zung_jung.mchjong.split_payment" ->
-                format(note.key(), TableHud.pointsText(null, note.amount()));
-            case "zung_jung.mchjong.responsible_payment" ->
-                format(note.key(), screen.name(note.seatA()), TableHud.pointsText(null, note.amount()));
-            default -> format(note.key());
-        };
-    }
-
-    private void taiwan(TableView.Game game, TableView.TaiwanBill bill) {
-        int width = Math.min(540, screen.width - 24), left = (screen.width - width) / 2;
-        String method = bill.supplier() == null ? format("calculator.mchjong.field.method.self_draw")
-            : format("calculator.mchjong.taiwan.field.method.discard") + ": " + screen.name(bill.supplier());
-        centered(screen.name(bill.winner()), left + width / 4, 64, width / 2 - 4, GOLD);
-        centered(method, left + 3 * width / 4, 64, width / 2 - 4, IVORY);
-        int top = 82, height = screen.height - 36 - top, split = left + width * 2 / 3;
-        receipt(left, top, width, height);
-        drawRect(split, top + 7, split + 1, top + height - 7, 0xffb4a684);
-        String language = Minecraft.getMinecraft().gameSettings.language;
-        var rows = bill.awards().stream().map(a -> new Line(a.custom() == null
-            ? format(AwardPanel.nativeKey(a.id())) : a.custom().get(language), format("taiwan.mchjong.tai", a.tai()))).toList();
-        lines(rows, left + 8, top + 6, split - left - 16, height - 12);
-        int cx = split + width / 6, cy = top + height / 2;
-        String total = bill.rawTai() == bill.tai() ? format("taiwan.mchjong.tai", bill.tai())
-            : bill.rawTai() + " → " + format("taiwan.mchjong.tai", bill.tai());
-        centered(total, cx, cy - 11, width / 3 - 10, INK);
-        long gain = game.deltas().get(bill.winner());
-        centered(TableHud.pointsText(MahjongVariant.TAIWAN, gain), cx, cy + 2, width / 3 - 10, INK);
-    }
-
-    private List<Line> rows(RiichiView state, RiichiView.Win win) {
-        var language = Minecraft.getMinecraft().gameSettings.language;
-        return ScoreAnnouncements.rows(state, win).stream().map(row -> {
-            String name = format(row.translationKey());
-            if (row.awardId() != null && row.awardId().contains(":")) {
-                var award = state.rules().yakuSelection().find(row.awardId());
-                name = award == null ? row.awardId() : award.name().get(language);
-            }
-            return new Line(name, row.han() > 0 ? format("ui.mchjong.han", row.han()) : "");
-        }).toList();
-    }
-
-    private void lines(List<Line> rows, int x, int y, int width, int height) {
-        int visible = Math.max(1, height / 10);
-        if (visible < rows.size()) {
-            height -= 21;
-            visible = Math.max(1, height / 10);
-            int pages = Math.ceilDiv(rows.size(), visible);
-            page = Math.min(page, pages - 1);
-            screen.arrow(x, y + height + 2, 22, Icon.LEFT, () -> page = Math.floorMod(page - 1, pages));
-            screen.arrow(x + width - 22, y + height + 2, 22, Icon.RIGHT, () -> page = (page + 1) % pages);
-            centered((page + 1) + " / " + pages, x + width / 2, y + height + 6, width - 50, INK);
-        } else page = 0;
-        int first = page * visible, count = Math.min(visible, rows.size() - first);
-        int line = Math.min(16, height / Math.max(1, count));
-        int top = y + (height - line * count) / 2;
-        var client = Minecraft.getMinecraft();
-        var font = client.fontRenderer;
-        for (int i = 0; i < count; i++) {
-            var row = rows.get(first + i);
-            String name = row.name(), value = row.value();
-            int right = x + width - font.getStringWidth(value);
-            int textWidth = Math.min(right - x - 6, font.getStringWidth(name));
-            int baseline = top + i * line + (line - 8) / 2;
-            centered(name, x + textWidth / 2, baseline, textWidth, INK);
-            if (value.isEmpty()) continue;
-            for (int dx = x + textWidth + 4; dx < right - 3; dx += 3)
-                drawRect(dx, baseline + 6, dx + 1, baseline + 7, 0xffab9c7d);
-            font.drawString(value, right, baseline, INK);
-        }
-    }
-
-    private void total(RiichiView state, RiichiView.Win win, int x, int y, int width, int height) {
-        var score = win.score();
-        String grade = CalculatorReceipt.riichiGrade(score, win.seat() == state.dealer());
-        long points = score.handPoints(win.seat(), state.dealer(), state.rules().players(), win.from() < 0);
-        boolean bonuses = winner == 0 && !state.result().equals("nagashi");
-        long honba = bonuses ? (long) state.honba() * 100 * (state.rules().players() - 1) : 0;
-        long deposits = bonuses && win.seat() < state.deltas().size()
-            ? Math.max(0, state.deltas().get(win.seat()) - points - honba) : 0;
-        String unit = format("ui.mchjong.points." + (points == 1 ? "one" : "other"), "").trim();
-        var font = Minecraft.getMinecraft().fontRenderer;
-        int notes = (honba > 0 ? 11 : 0) + (deposits > 0 ? 11 : 0);
-        int unitWidth = Math.min(width / 3, font.getStringWidth(unit));
-        int size = Math.min(3, Math.max(2, (height - notes - 42) / 8));
-        int number = big(Long.toString(points), x, y, width - unitWidth - 4, GOLD, size);
-        big(unit, x + number + 3, y + 8 * (size - 1), unitWidth, GOLD, 1);
-        int line = y + size * 8 + 4;
-        if (honba > 0) {
-            big(format("ui.mchjong.result_honba", honba), x, line, width, MUTED, 1);
-            line += 11;
-        }
-        if (deposits > 0) {
-            big(format("ui.mchjong.result_deposits", deposits), x, line, width, MUTED, 1);
-            line += 11;
-        }
-        int stamp = Math.min(52, y + height - line - 2);
-        if (grade != null && stamp > 0) {
-            int center = Math.clamp(number + unitWidth, width / 2, width * 2 / 3);
-            seal(grade, x + center, line + stamp / 2 + 2,
-                2 * Math.min(center, width - center), stamp);
-        }
     }
 }

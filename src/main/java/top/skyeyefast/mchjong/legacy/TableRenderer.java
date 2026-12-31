@@ -65,8 +65,8 @@ public final class TableRenderer {
     void update(TableView next, List<FreePlayView.HandTile> ordered, List<Integer> customHand) {
         view = next;
         world = null;
-        // Riichi keeps projecting the authorized final hand behind the read-only result pages.
-        if (next.lobby() != null || next.settlement() && next.riichi() == null || next.viewer() < 0) {
+        // Keep projecting the authorized table behind the unified settlement frame for every variant.
+        if (next.lobby() != null || next.viewer() < 0) {
             board = null;
             hand = null;
             animator.reset();
@@ -430,6 +430,43 @@ public final class TableRenderer {
             GlStateManager.disableBlend();
             y += 13;
         }
+    }
+
+    RiichiDrawReveal.Rect seatedHandBounds(int seat, int width, int height) {
+        if (board == null || view == null) return null;
+        int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, maxY = Integer.MIN_VALUE;
+        for (var piece : board.pieces) {
+            if (piece.seat() != seat || piece.area() != ChineseTableScene.Area.HAND) continue;
+            var pos = seat == view.viewer() ? SeatedLean.center(piece, controller.lean()) : piece.position();
+            var pt = controller.project(pos, width, height);
+            if (pt == null) continue;
+            int px = Math.round(pt.x()), py = Math.round(pt.y());
+            minX = Math.min(minX, px - 6);
+            maxX = Math.max(maxX, px + 6);
+            minY = Math.min(minY, py - 10);
+            maxY = Math.max(maxY, py + 10);
+        }
+        return minX == Integer.MAX_VALUE ? null : new RiichiDrawReveal.Rect(minX, minY, maxX - minX, maxY - minY);
+    }
+
+    RiichiDrawReveal.Rect immersiveHandBounds(int seat) {
+        if (board == null || view == null) return null;
+        if (seat == view.viewer() && hand != null) {
+            int top = top() + (int) Math.round(hand.top() * scale());
+            return new RiichiDrawReveal.Rect(margin(), top, screen.width - 2 * margin(), screen.height - top);
+        }
+        int side = TableBoard.side(seat, view.viewer(), board.state.players());
+        double s = scale();
+        int m = margin(), t = top();
+        return switch (side) {
+            case 1 -> new RiichiDrawReveal.Rect(m + (int) Math.round(980 * s), t + (int) Math.round(250 * s),
+                (int) Math.round(140 * s), (int) Math.round(220 * s));
+            case 2 -> new RiichiDrawReveal.Rect(m + (int) Math.round(420 * s), t + (int) Math.round(52 * s),
+                (int) Math.round(440 * s), (int) Math.round(64 * s));
+            case 3 -> new RiichiDrawReveal.Rect(m + (int) Math.round(160 * s), t + (int) Math.round(250 * s),
+                (int) Math.round(140 * s), (int) Math.round(220 * s));
+            default -> null;
+        };
     }
 
     void hud(int toolbarLeft) {

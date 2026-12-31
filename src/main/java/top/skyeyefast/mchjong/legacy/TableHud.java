@@ -91,6 +91,11 @@ final class TableHud extends Gui {
             int c = fp.seats().get(seat).handCount();
             return new SeatBadge(I18n.format(c == 1 ? "free_play.mchjong.seat_tiles.one" : "free_play.mchjong.seat_tiles.other", c), MUTED);
         }
+        if (view.riichi() != null && view.settlement() && view.riichi().exhaustiveDraw() && seat >= 0
+            && seat < view.riichi().seats().size()) {
+            boolean ready = view.riichi().seats().get(seat).exposed();
+            return new SeatBadge(I18n.format(ready ? "ui.mchjong.tenpai" : "ui.mchjong.noten"), ready ? POSITIVE : MUTED);
+        }
         if (view.scored() == null || seat >= view.scored().seats().size()) return null;
         var s = view.scored().seats().get(seat);
         return switch (view.variant()) {
@@ -245,7 +250,7 @@ final class TableHud extends Gui {
         outline(x, y, width, h, marked ? 0xffffbd51 : 0xffa99c80);
     }
 
-    private static void stick(int x, int y, boolean riichi, int width) {
+    static void stick(int x, int y, boolean riichi, int width) {
         String name = riichi ? "riichi" : "honba";
         GlStateManager.color(1, 1, 1, 1);
         Minecraft.getMinecraft().getTextureManager().bindTexture(

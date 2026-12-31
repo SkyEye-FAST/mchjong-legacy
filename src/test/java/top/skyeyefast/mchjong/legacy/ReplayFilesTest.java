@@ -126,7 +126,10 @@ final class ReplayFilesTest {
             new RiichiReplay(RiichiPreset.MAHJONG_SOUL_4.config(), 0, RedFives.THREE, List.of(hand)));
         var frames = ReplayFrame.playback(match, 0).frames();
         assertEquals(6, frames.size());
+        // The synthetic finalSeats fixture keeps the 13-tile starting hands with empty rivers.
+        int[] expectedRemaining = {70, 69, 69, 68, 68, 70};
         for (int i = 0; i < frames.size(); i++) {
+            assertEquals(expectedRemaining[i], frames.get(i).remaining());
             var board = frames.get(i).board(match, 0, 2);
             assertEquals(i < 2 ? 2 : 3, board.riichiSticks());
             assertEquals(i >= 2 && i <= 4 ? List.of(new RiichiDeposits.Placement(0, 0)) : List.of(),
