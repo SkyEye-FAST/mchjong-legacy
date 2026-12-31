@@ -11,19 +11,40 @@ import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import org.lwjgl.opengl.GL11;
+import top.skyeyefast.mchjong.engine.PointTransfer;
 import top.skyeyefast.mchjong.engine.RiichiView;
 
-/** Final, non-animated point-change frame. Only explicitly projected seat payments create arrows. */
+/** Point-change frame with staggered plaques, sweeping payment arrows, and rolling point counters. */
 final class SettlementPoints {
+    static final long STAGGER_MS = 60L;
+    static final long SLIDE_MS = 220L;
+    static final long TALLY_MS = 750L;
+
     private record Box(int left, int top, int width, int height) {
         int right() { return left + width; }
         int bottom() { return top + height; }
     }
     private record Run(int x, int y, int end, int color) {}
-    private final List<Run> runs = new ArrayList<>();
+    private final List<Run> cachedRuns = new ArrayList<>();
+    private final List<Run> tempRuns = new ArrayList<>();
     private int lastWidth, lastHeight, lastLanes;
 
-    void draw(TableScreen screen, TableView view, TableView.Game game, RiichiView state) {
+    static float easeOut(float t) {
+        float u = 1f - Math.clamp(t, 0f, 1f);
+        return 1f - u * u * u;
+    }
+
+    static float progress(long now, long start, long duration) {
+        return duration <= 0 ? 1f : Math.clamp((now - start) / (float) duration, 0f, 1f);
+    }
+
+    void draw(TableScreen screen, TableView view, TableView.Game game, RiichiView state, long started, boolean animated) {
+        draw(screen, view, game, state.transfers(), state.finalRanks(), state.rules().sharedRanks(), started, animated);
+    }
+
+    void draw(TableScreen screen, TableView view, TableView.Game game, List<PointTransfer> transfers,
+              List<Integer> finalRanks, boolean sharedRanks, long started, boolean animated) {
+        long now = Minecraft.getSystemTime();
         int width = screen.width - 32, top = 46, height = screen.height - top - 44;
         int cardHeight = Math.min(height / 3 - 3, Math.clamp((height - 44) / 3, 46, 64));
         int cardWidth = Math.min(Math.clamp(width * 34 / 100, 150, 200), width * 2 / 5 - 8);
@@ -35,33 +56,76 @@ final class SettlementPoints {
             new Box(16, middleY - cardHeight / 2, cardWidth, cardHeight)
         };
         int count = game.seats().size();
-        for (int seat = 0; seat < count; seat++) {
-            int side = TableBoard.side(seat, view.viewer(), count);
-            card(screen, view, game, state, seat, boxes[side]);
-        }
         int lanes = 0;
-        if (state.transfers() != null) for (var transfer : state.transfers()) {
-            if (transfer.payer() >= count || transfer.receiver() >= count || transfer.points() <= 0) continue;
-            int from = TableBoard.side(transfer.payer(), view.viewer(), count);
-            int to = TableBoard.side(transfer.receiver(), view.viewer(), count);
-            lanes |= 1 << (4 * from + to);
-        }
-        // Rasterize the upstream tapered payment paths only once per arrangement, then batch every run into one draw.
-        if (width != lastWidth || height != lastHeight || lanes != lastLanes) {
-            runs.clear();
-            lastLanes = lanes;
-            lastWidth = width;
-            lastHeight = height;
-            for (int from = 0; from < 4; from++) for (int to = 0; to < 4; to++) {
-                if ((lanes & (1 << (4 * from + to))) == 0) continue;
-                boolean returned = (lanes & (1 << (4 * to + from))) != 0;
-                rasterize(runs, paymentArrow(boxes, from, to, middleX, middleY, returned));
+        var arrowList = new ArrayList<PaymentArrow>();
+        if (transfers != null) {
+            for (var transfer : transfers) {
+                if (transfer.payer() < 0 || transfer.payer() >= count
+                    || transfer.receiver() < 0 || transfer.receiver() >= count
+                    || transfer.points() <= 0) continue;
+                int from = TableBoard.side(transfer.payer(), view.viewer(), count);
+                int to = TableBoard.side(transfer.receiver(), view.viewer(), count);
+                lanes |= 1 << (4 * from + to);
             }
         }
-        if (!runs.isEmpty()) drawArrows();
+        for (int from = 0; from < 4; from++) {
+            for (int to = 0; to < 4; to++) {
+                if ((lanes & (1 << (4 * from + to))) == 0) continue;
+                boolean returned = (lanes & (1 << (4 * to + from))) != 0;
+                arrowList.add(paymentArrow(boxes, from, to, middleX, middleY, returned));
+            }
+        }
+
+        long arrowsAt = started + (long) Math.max(0, count - 1) * STAGGER_MS + SLIDE_MS;
+        long countAt = arrowList.isEmpty() ? arrowsAt
+            : arrowsAt + (long) (arrowList.size() - 1) * STAGGER_MS + SLIDE_MS;
+        float tally = animated ? easeOut(progress(now, countAt, TALLY_MS)) : 1f;
+
+        for (int seat = 0; seat < count; seat++) {
+            int side = TableBoard.side(seat, view.viewer(), count);
+            float enter = animated ? progress(now, started + (long) seat * STAGGER_MS, SLIDE_MS) : 1f;
+            if (enter <= 0.02f) continue;
+            float offset = animated ? (1f - easeOut(enter)) * 8f : 0f;
+            float dx = side == 1 ? offset : side == 3 ? -offset : 0f;
+            float dy = side == 0 ? offset : side == 2 ? -offset : 0f;
+            GlStateManager.pushMatrix();
+            GlStateManager.translate(dx, dy, 0);
+            card(screen, view, game, finalRanks, sharedRanks, seat, boxes[side], tally);
+            GlStateManager.popMatrix();
+        }
+
+        if (arrowList.isEmpty()) return;
+        boolean allComplete = !animated;
+        if (animated) {
+            allComplete = true;
+            for (int i = 0; i < arrowList.size(); i++) {
+                if (progress(now, arrowsAt + (long) i * STAGGER_MS, SLIDE_MS) < 1f) {
+                    allComplete = false;
+                    break;
+                }
+            }
+        }
+        if (allComplete) {
+            if (width != lastWidth || height != lastHeight || lanes != lastLanes) {
+                cachedRuns.clear();
+                lastLanes = lanes;
+                lastWidth = width;
+                lastHeight = height;
+                for (var arrow : arrowList) rasterize(cachedRuns, arrow, 1f);
+            }
+            if (!cachedRuns.isEmpty()) drawArrows(cachedRuns);
+        } else {
+            tempRuns.clear();
+            for (int i = 0; i < arrowList.size(); i++) {
+                float sweep = easeOut(progress(now, arrowsAt + (long) i * STAGGER_MS, SLIDE_MS));
+                if (sweep > 0.02f) rasterize(tempRuns, arrowList.get(i), sweep);
+            }
+            if (!tempRuns.isEmpty()) drawArrows(tempRuns);
+        }
     }
 
-    private static void card(TableScreen screen, TableView view, TableView.Game game, RiichiView state, int seat, Box box) {
+    private static void card(TableScreen screen, TableView view, TableView.Game game,
+                             List<Integer> finalRanks, boolean sharedRanks, int seat, Box box, float tally) {
         var font = Minecraft.getMinecraft().fontRenderer;
         int x = box.left(), y = box.top(), pad = 6, size = box.height() - 2 * pad, right = box.right() - pad;
         plaque(x, y, box.width(), box.height(), seat == view.viewer());
@@ -71,34 +135,46 @@ final class SettlementPoints {
         int windWidth = font.getStringWidth(wind);
         big(screen.name(seat), start, y + pad, right - start - windWidth - 4, IVORY, 1);
         big(wind, right - windWidth, y + pad, windWidth, MUTED, 1);
-        withAsciiNumbers(() -> numbers(game, state, seat, size, start, right, box.bottom() - pad + 1));
+        withAsciiNumbers(() -> numbers(game, finalRanks, sharedRanks, seat, size, start, right, box.bottom() - pad + 1, tally));
     }
 
-    private static void numbers(TableView.Game game, RiichiView state, int seat, int size, int start, int right, int bottom) {
+    private static int computeRank(TableView.Game game, boolean sharedRanks, int seat, boolean before) {
+        long targetDelta = before && seat < game.deltas().size() ? game.deltas().get(seat) : 0;
+        long points = game.seats().get(seat).points() - targetDelta;
+        int rank = 1;
+        for (int i = 0; i < game.seats().size(); i++) {
+            long otherDelta = before && i < game.deltas().size() ? game.deltas().get(i) : 0;
+            long other = game.seats().get(i).points() - otherDelta;
+            if (other > points || other == points && !sharedRanks && i < seat) rank++;
+        }
+        return rank;
+    }
+
+    private static void numbers(TableView.Game game, List<Integer> finalRanks, boolean sharedRanks,
+                                int seat, int size, int start, int right, int bottom, float tally) {
         var font = Minecraft.getMinecraft().fontRenderer;
         long change = seat < game.deltas().size() ? game.deltas().get(seat) : 0;
         long points = game.seats().get(seat).points();
-        int rank = 1;
-        if (state.finalRanks().size() == game.seats().size()) rank = state.finalRanks().get(seat);
-        else for (int i = 0; i < game.seats().size(); i++) {
-            long other = game.seats().get(i).points();
-            if (other > points || other == points && !state.rules().sharedRanks() && i < seat) rank++;
-        }
+        long before = points - change;
+        long displayed = tally >= 1f ? points : before + Math.round(change * (double) tally);
+        int rank = tally < 1f ? computeRank(game, sharedRanks, seat, true)
+            : (finalRanks != null && finalRanks.size() == game.seats().size())
+                ? finalRanks.get(seat) : computeRank(game, sharedRanks, seat, false);
         int scale = size >= 34 ? 3 : 2;
         int rankWidth = big(Integer.toString(rank), start, bottom - 8 * scale, 22, rankColor(rank), scale);
         int span = right - start - rankWidth - 7;
-        String value = Long.toString(points);
-        int scoreWidth = font.getStringWidth(value);
+        String value = Long.toString(displayed);
+        int maxLen = Math.max(font.getStringWidth(Long.toString(before)), font.getStringWidth(Long.toString(points)));
         int scoreScale = 3;
-        while (scoreScale > 1 && (scoreScale * 8 > size - 20 || scoreScale * scoreWidth > span)) scoreScale--;
-        int actualWidth = Math.min(span, scoreScale * scoreWidth), scoreY = bottom - 8 * scoreScale;
+        while (scoreScale > 1 && (scoreScale * 8 > size - 20 || scoreScale * maxLen > span)) scoreScale--;
+        int actualWidth = Math.min(span, scoreScale * font.getStringWidth(value)), scoreY = bottom - 8 * scoreScale;
         big(value, right - actualWidth, scoreY, actualWidth, IVORY, scoreScale);
         String delta = change > 0 ? "+" + change : Long.toString(change);
         int deltaWidth = Math.min(span, font.getStringWidth(delta));
         big(delta, right - deltaWidth, scoreY - 10, deltaWidth, deltaColor(change), 1);
     }
 
-    private void drawArrows() {
+    private static void drawArrows(List<Run> runs) {
         var tessellator = Tessellator.getInstance();
         var buffer = tessellator.getBuffer();
         GlStateManager.enableBlend();
@@ -127,7 +203,6 @@ final class SettlementPoints {
     private static PaymentArrow paymentArrow(Box[] boxes, int from, int to, int x, int y, boolean returned) {
         if ((from & 1) == (to & 1)) {
             if ((from & 1) == 0) {
-                // Top and bottom: straight through the middle, or one lane each way beside it.
                 boolean down = from == 2;
                 int lane = x + (returned ? down ? -10 : 10 : 0);
                 var top = new Point(lane, boxes[2].bottom() + 3);
@@ -140,8 +215,6 @@ final class SettlementPoints {
             var east = new Point(boxes[1].left() - 3, lane);
             return new PaymentArrow(right ? west : east, null, right ? east : west);
         }
-        // Adjacent seats sweep through the empty corner between their plaques: out of the side plaque's top or bottom
-        // and into the other plaque's side, or the reverse, with a lane for each direction.
         boolean fromSide = (from & 1) == 1;
         int side = fromSide ? from : to, end = fromSide ? to : from;
         var sideBox = boxes[side];
@@ -159,10 +232,10 @@ final class SettlementPoints {
 
     /**
      * An ivory stroke that widens from a faint tail toward a solid head, with a drop shadow, drawn to {@code sweep} of
-     * its length so it sweeps in from the payer. Pixels are collected first so each is drawn once, which keeps the
-     * fading tail and the shadow even, then drawn as horizontal runs of equal shade.
+     * its length so it sweeps in from the payer.
      */
-    private static void rasterize(List<Run> output, PaymentArrow arrow) {
+    private static void rasterize(List<Run> output, PaymentArrow arrow, float sweep) {
+        if (sweep <= 0.02f) return;
         var a = arrow.start(); var b = arrow.tip();
         var c = arrow.control() == null ? new Point((a.x() + b.x()) / 2, (a.y() + b.y()) / 2) : arrow.control();
         int steps = 4 * (Math.abs(b.x() - a.x()) + Math.abs(b.y() - a.y()) + 8);
@@ -173,8 +246,7 @@ final class SettlementPoints {
             ys[i] = u * u * a.y() + 2 * u * t * c.y() + t * t * b.y();
             if (i > 0) length[i] = length[i - 1] + Math.hypot(xs[i] - xs[i - 1], ys[i] - ys[i - 1]);
         }
-        double total = length[steps], reach = total, head = 9, half = 6.5;
-        // Each pixel keeps the brightest of four shades, from the faint tail to the solid head.
+        double total = length[steps], reach = total * sweep, head = 9, half = 6.5;
         var pixels = new java.util.HashMap<Long, Integer>();
         int front = 0;
         for (int i = 0; i <= steps && length[i] <= reach; i++) {
@@ -186,7 +258,6 @@ final class SettlementPoints {
             for (int dx = 0; dx < stroke; dx++) for (int dy = 0; dy < stroke; dy++)
                 pixels.merge(pixel(left + dx, top + dy), shade, Math::max);
         }
-        // The head points along the path where the sweep has reached.
         int back = Math.max(0, front - 4);
         double dirX = xs[front] - xs[back], dirY = ys[front] - ys[back], norm = Math.hypot(dirX, dirY);
         if (norm > 0) {
@@ -207,7 +278,6 @@ final class SettlementPoints {
         runs(output, pixels, shade -> IVORY & 0xffffff | (102 + 51 * shade) << 24);
     }
 
-    /** Fills each row's runs of consecutive pixels that share a shade with that shade's color. */
     private static void runs(List<Run> output, java.util.Map<Long, Integer> pixels, java.util.function.IntUnaryOperator color) {
         var keys = pixels.keySet().stream().sorted(Comparator.comparingInt((Long key) -> (int) (long) key)
             .thenComparingInt(key -> (int) (key >> 32))).toList();

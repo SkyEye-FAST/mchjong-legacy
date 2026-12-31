@@ -15,6 +15,7 @@ import top.skyeyefast.mchjong.engine.MahjongVariant;
 import top.skyeyefast.mchjong.engine.RiichiHandAnalyzer;
 import top.skyeyefast.mchjong.engine.RiichiView;
 import top.skyeyefast.mchjong.engine.ScoreAnnouncements;
+import top.skyeyefast.mchjong.engine.SettlementTiming;
 import top.skyeyefast.mchjong.engine.Tile;
 
 /** A client-side receipt and point-change list built from the same projected result as the table. */
@@ -25,6 +26,9 @@ final class TableResults extends Gui {
     private int page;
     private int tab;
     private boolean table;
+    private long pageStarted;
+    private boolean manualTab;
+    private SettlementTiming.Stage lastStage;
 
     TableResults(TableScreen screen) { this.screen = screen; }
 
@@ -32,6 +36,38 @@ final class TableResults extends Gui {
         tab = 0;
         table = false;
         winner = page = 0;
+        manualTab = false;
+        lastStage = null;
+        pageStarted = Minecraft.getSystemTime();
+    }
+
+    void showPoints() {
+        manualTab = false;
+        if (tab != 1) {
+            tab = 1;
+            pageStarted = Minecraft.getSystemTime();
+        }
+        table = false;
+    }
+
+    private void selectTab(int next) {
+        if (tab != next) {
+            tab = next;
+            pageStarted = Minecraft.getSystemTime();
+        }
+        manualTab = true;
+    }
+
+    void syncTiming(TableView view) {
+        var timing = view.settlementTiming();
+        if (timing == null) return;
+        if (timing.stage() != lastStage) {
+            lastStage = timing.stage();
+            if (lastStage == SettlementTiming.Stage.POINTS && !manualTab && tab == 0) {
+                tab = 1;
+                pageStarted = Minecraft.getSystemTime();
+            }
+        }
     }
 
     boolean closeTable() {
@@ -67,12 +103,12 @@ final class TableResults extends Gui {
                 points = format("ui.mchjong.result_page.1.short");
                 stakesLabel = format("ui.mchjong.result_page.4.short");
             }
-            screen.button(16, 18, tabWidth, detail, tab == 0 ? Style.SELECTED : Style.DOWN, () -> tab = 0);
-            screen.button(20 + tabWidth, 18, tabWidth, points, tab == 1 ? Style.SELECTED : Style.DOWN, () -> tab = 1);
+            screen.button(16, 18, tabWidth, detail, tab == 0 ? Style.SELECTED : Style.DOWN, () -> selectTab(0));
+            screen.button(20 + tabWidth, 18, tabWidth, points, tab == 1 ? Style.SELECTED : Style.DOWN, () -> selectTab(1));
             if (washizu != null) {
-                screen.button(24 + 2 * tabWidth, 18, tabWidth, stakesLabel, tab == 2 ? Style.SELECTED : Style.DOWN, () -> tab = 2);
+                screen.button(24 + 2 * tabWidth, 18, tabWidth, stakesLabel, tab == 2 ? Style.SELECTED : Style.DOWN, () -> selectTab(2));
             } else if (tab == 2) tab = 0;
-            if (tab == 1) pointsPage.draw(screen, view, game, state);
+            if (tab == 1) pointsPage.draw(screen, view, game, state, pageStarted, screen.renderer.controller.settings.animations);
             else if (tab == 2 && washizu != null) stakes(washizu, 16, 46, width - 32, height - 92);
             else if (!state.wins().isEmpty()) hand(view, game, state);
             else {
@@ -162,6 +198,7 @@ final class TableResults extends Gui {
     }
 
     void draw(TableView view, TableView.Game game) {
+        syncTiming(view);
         var riichi = view.riichi();
         if (riichi != null && screen.renderer.live()) {
             riichi(view, game, riichi);
@@ -170,21 +207,32 @@ final class TableResults extends Gui {
         String title = "settings.mchjong.info.results";
         if (view.standings()) title = "ui.mchjong.result_page.2";
         else if (riichi != null && I18n.hasKey("result.mchjong." + riichi.result())) title = "result.mchjong." + riichi.result();
+        else if ("sichuan".equals(view.variant())) {
+            if (game.exhaustiveDraw()) title = "sichuan.mchjong.exhaustive";
+            else if (game.winners().size() >= 3) title = "sichuan.mchjong.three_winners";
+        }
         centered(format(title), screen.width / 2 + 12, 14, screen.width - 208, IVORY);
-        boolean details = !view.standings() && (view.taiwanBill() != null || view.scoreBill() != null);
-        if (details) {
+        var bills = view.scoreBills();
+        boolean hasDetails = view.taiwanBill() != null || !bills.isEmpty();
+        boolean showTabs = !view.standings() && (hasDetails || !view.settlementTransfers().isEmpty());
+        if (showTabs) {
             int half = Math.min(140, screen.width / 2 - 14);
             screen.button(screen.width / 2 - half - 2, 35, half, format("ui.mchjong.result_page.0"),
-                tab == 0 ? Style.SELECTED : Style.DOWN, () -> tab = 0);
+                tab == 0 ? Style.SELECTED : Style.DOWN, () -> selectTab(0));
             screen.button(screen.width / 2 + 2, 35, half, format("ui.mchjong.result_page.1"),
-                tab == 1 ? Style.SELECTED : Style.DOWN, () -> tab = 1);
-            if (tab == 0) {
+                tab == 1 ? Style.SELECTED : Style.DOWN, () -> selectTab(1));
+            if (tab == 0 && hasDetails) {
                 if (view.taiwanBill() != null) taiwan(game, view.taiwanBill());
-                else chineseBill(view, game, view.scoreBill());
+                else chineseBill(view, game, bills);
+                return;
+            }
+            if (tab == 1 && !view.settlementTransfers().isEmpty()) {
+                pointsPage.draw(screen, view, game, view.settlementTransfers(), List.of(), true,
+                    pageStarted, screen.renderer.controller.settings.animations);
                 return;
             }
         }
-        scores(view, game, details ? 58 : 32);
+        scores(view, game, showTabs ? 58 : 32);
     }
 
     private void scores(TableView view, TableView.Game game, int top) {
@@ -221,6 +269,12 @@ final class TableResults extends Gui {
             } else if (!view.standings() && riichi != null && riichi.exhaustiveDraw()) {
                 centered(format(seat.exposed() ? "ui.mchjong.tenpai" : "ui.mchjong.noten"), 122, mid + 2, 24,
                     seat.exposed() ? POSITIVE : MUTED);
+            } else if (!view.standings() && i < view.drawStatuses().size()) {
+                String statusKey = view.drawStatuses().get(i);
+                int statusColor = statusKey.endsWith(".won") ? GOLD
+                    : statusKey.endsWith(".ready") ? POSITIVE
+                    : statusKey.contains("flower_pig") ? NEGATIVE : MUTED;
+                centered(format(statusKey), 116, mid + 2, 42, statusColor);
             } else if (won) centered(format("action.mchjong.win"), 122, mid + 2, 24, GOLD);
             int size = Math.min(23, (row - 10) * 2 / 3);
             int endX = SeatTiles.draw(seat, i, view.viewer(), count, view.variant(),
@@ -236,6 +290,18 @@ final class TableResults extends Gui {
                 if (!waits.isEmpty() && wx + waits.size() * ws <= screen.width - 18) {
                     for (int tile : waits) {
                         TableHud.riichiTile(screen.renderer.appearance(), tile, wx, wy, ws, 1, true);
+                        wx += ws;
+                    }
+                }
+            } else if (!view.standings() && i < view.drawWaits().size() && !view.drawWaits().get(i).isEmpty()) {
+                var waits = view.drawWaits().get(i);
+                int ws = Math.max(8, Math.min(12, size * 2 / 3));
+                int wx = endX + 6;
+                int wy = mid - Math.round(ws * TileDimensions.LARGE.ratio()) / 2;
+                if (wx + waits.size() * ws <= screen.width - 18) {
+                    for (int tile : waits) {
+                        TableScreen.tile(tile, wx, wy, ws, variant);
+                        outline(wx, wy, ws - 1, Math.round(ws * 1.5f) - 1, GOLD);
                         wx += ws;
                     }
                 }
@@ -357,14 +423,26 @@ final class TableResults extends Gui {
 
     private record Line(String name, String value) {}
 
-    private void chineseBill(TableView view, TableView.Game game, TableView.ScoreBill bill) {
+    private void chineseBill(TableView view, TableView.Game game, List<TableView.ScoreBill> bills) {
+        int count = bills.size();
+        winner = Math.min(winner, count - 1);
+        var bill = bills.get(winner);
         var variant = MahjongVariant.valueOf(view.variant().toUpperCase(Locale.ROOT));
         int width = Math.min(540, screen.width - 24), left = (screen.width - width) / 2;
+        int headerLeft = left, headerRight = left + width;
+        if (count > 1) {
+            screen.arrow(headerLeft, 56, 20, Icon.LEFT, () -> { winner = Math.floorMod(winner - 1, count); page = 0; });
+            screen.arrow(headerRight - 20, 56, 20, Icon.RIGHT, () -> { winner = (winner + 1) % count; page = 0; });
+            headerLeft += 24;
+            headerRight -= 24;
+        }
+        int span = headerRight - headerLeft;
+        String title = screen.name(bill.winner()) + (count > 1 ? "  " + (winner + 1) + "/" + count : "");
         String source = bill.fromSeat() >= 0
             ? format(bill.sourceKey(), screen.name(bill.fromSeat()))
             : format(bill.sourceKey());
-        centered(screen.name(bill.winner()), left + width / 4, 60, width / 2 - 4, GOLD);
-        centered(source, left + 3 * width / 4, 60, width / 2 - 4, IVORY);
+        centered(title, headerLeft + span / 4, 60, span / 2 - 4, GOLD);
+        centered(source, headerLeft + 3 * span / 4, 60, span / 2 - 4, IVORY);
         int top = 74;
         var winnerSeat = game.seats().get(bill.winner());
         if (bill.winTile() >= 0 && !winnerSeat.hand().isEmpty()) {
@@ -383,12 +461,44 @@ final class TableResults extends Gui {
         drawRect(split, top + 7, split + 1, top + height - 7, 0xffb4a684);
         var rows = bill.rows().stream().map(r -> new Line(
             format(r.key()) + r.suffix(),
-            r.valueKey() == null ? Integer.toString(r.valueArg()) : format(r.valueKey(), r.valueArg()))).toList();
+            r.valueKey() == null ? (r.valueArg() == 0 ? "" : Integer.toString(r.valueArg()))
+                : format(r.valueKey(), r.valueArg()))).toList();
         lines(rows, left + 8, top + 6, split - left - 16, height - 12);
-        int cx = split + width / 6, cy = top + height / 2;
-        centered(format(bill.totalKey(), bill.totalArg()), cx, cy - 11, width / 3 - 10, INK);
+        int colW = width / 3 - 10;
+        int cx = split + width / 6, cy = top + (view.billNotes().isEmpty() ? height / 2 : Math.min(height / 3, 28));
+        String totalText = "sichuan.mchjong.fan_value".equals(bill.totalKey())
+            ? format(bill.totalKey(), bill.totalArg(), bill.totalArg2())
+            : format(bill.totalKey(), bill.totalArg());
+        centered(totalText, cx, cy - 11, colW, INK);
         long gain = bill.winner() < game.deltas().size() ? game.deltas().get(bill.winner()) : 0;
-        centered(TableHud.pointsText(variant, gain), cx, cy + 2, width / 3 - 10, INK);
+        centered(TableHud.pointsText(variant, gain), cx, cy + 2, colW, INK);
+        if (!view.billNotes().isEmpty()) {
+            var font = Minecraft.getMinecraft().fontRenderer;
+            int ny = cy + 16;
+            for (var note : view.billNotes()) {
+                String formatted = formatNote(note);
+                for (String wrapped : font.listFormattedStringToWidth(formatted, colW)) {
+                    if (ny + 10 > top + height - 4) break;
+                    centered(wrapped, cx, ny, colW, 0xff5a4a38);
+                    ny += 10;
+                }
+            }
+        }
+    }
+
+    private String formatNote(TableView.BillNote note) {
+        return switch (note.key()) {
+            case "mcr.mchjong.penalty" -> format(note.key(), screen.name(note.seatA()), note.amount());
+            case "hong_kong.mchjong.liability_payment", "hong_kong.mchjong.payment" -> {
+                String pts = format(note.amount() == 1 ? "hong_kong.mchjong.points.one" : "hong_kong.mchjong.points.other", note.amount());
+                yield format(note.key(), screen.name(note.seatA()), screen.name(note.seatB()), pts);
+            }
+            case "zung_jung.mchjong.split_payment" ->
+                format(note.key(), TableHud.pointsText(null, note.amount()));
+            case "zung_jung.mchjong.responsible_payment" ->
+                format(note.key(), screen.name(note.seatA()), TableHud.pointsText(null, note.amount()));
+            default -> format(note.key());
+        };
     }
 
     private void taiwan(TableView.Game game, TableView.TaiwanBill bill) {

@@ -14,12 +14,34 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
                  PaymentDrawers.View drawers, boolean allowHints, boolean hints, boolean freeCalculator,
                  int dealTicks, int dealWaitTicks, MatchAutomation automation, BotServiceState botService,
                  LegacyWorldSettings.Policy worldPolicy, boolean canEditWorld, TaiwanBill taiwanBill,
-                 List<Wait> waits, ScoreBill scoreBill) {
+                 List<Wait> waits, ScoreBill scoreBill,
+                 SettlementTiming.View settlementTiming, List<ScoreBill> scoreBills, List<BillNote> billNotes,
+                 List<PointTransfer> settlementTransfers, List<String> drawStatuses, List<List<Integer>> drawWaits) {
     record ClaimBanner(int tile, List<Integer> winners) {}
     record Wait(int kind, int remaining) {}
     record BillRow(String key, String suffix, String valueKey, int valueArg) {}
+    record BillNote(String key, int seatA, int seatB, int amount, String variantUnit) {}
     record ScoreBill(int winner, int fromSeat, int winTile, String sourceKey, String totalKey, int totalArg,
-                     List<BillRow> rows) {}
+                     int totalArg2, List<BillRow> rows) {
+        ScoreBill(int winner, int fromSeat, int winTile, String sourceKey, String totalKey, int totalArg,
+                  List<BillRow> rows) {
+            this(winner, fromSeat, winTile, sourceKey, totalKey, totalArg, 0, rows);
+        }
+    }
+
+    TableView(UUID incarnation, long roomDecision, String variant, int viewer, int host, Lobby lobby,
+              List<Member> members, List<Option> controls, boolean invite, long vote, boolean finished, boolean settlement,
+              boolean standings, Game scored, RiichiView riichi, List<LiveHand> riichiCalculations,
+              String profile, FreePlayView freePlay, boolean paused,
+              PaymentDrawers.View drawers, boolean allowHints, boolean hints, boolean freeCalculator,
+              int dealTicks, int dealWaitTicks, MatchAutomation automation, BotServiceState botService,
+              LegacyWorldSettings.Policy worldPolicy, boolean canEditWorld, TaiwanBill taiwanBill,
+              List<Wait> waits, ScoreBill scoreBill) {
+        this(incarnation, roomDecision, variant, viewer, host, lobby, members, controls, invite, vote, finished, settlement,
+            standings, scored, riichi, riichiCalculations, profile, freePlay, paused, drawers, allowHints, hints, freeCalculator,
+            dealTicks, dealWaitTicks, automation, botService, worldPolicy, canEditWorld, taiwanBill, waits, scoreBill,
+            null, scoreBill == null ? List.of() : List.of(scoreBill), List.of(), List.of(), List.of(), List.of());
+    }
 
     TableView(UUID incarnation, long roomDecision, String variant, int viewer, int host, Lobby lobby,
               List<Member> members, List<Option> controls, boolean invite, long vote, boolean finished, boolean settlement,
@@ -42,6 +64,11 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
             canEditWorld = false;
         }
         if (waits == null) waits = List.of();
+        if (scoreBills == null) scoreBills = scoreBill == null ? List.of() : List.of(scoreBill);
+        if (billNotes == null) billNotes = List.of();
+        if (settlementTransfers == null) settlementTransfers = List.of();
+        if (drawStatuses == null) drawStatuses = List.of();
+        if (drawWaits == null) drawWaits = List.of();
     }
 
     record Lobby(RoomSeating.Stage stage, boolean manual, TimeControl clock, boolean manualTimeout,
@@ -185,6 +212,7 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
         boolean computeWaits = room.convenienceHints() && room.viewerSeat() >= 0 && !room.lobby()
             && !room.paused() && room.exitVote() == null && room.settlement() == null && free == null;
         List<Wait> waits = computeWaits ? computeWaits(session, actor, live) : List.of();
+        SettlementExtras extras = results ? settlementExtras(session, actor) : SettlementExtras.EMPTY;
         return new TableView(room.incarnation(), room.decision(), room.variant().key(), room.viewerSeat(),
             room.host(), lobby, members, controls,
             session.canAddCompanion(actor) && !session.full() && room.seating() == RoomSeating.Stage.GATHERING,
@@ -201,7 +229,142 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
             free == null && room.lifecycle() == TableSession.Lifecycle.PLAYING ? room.automation() : null, botService,
             worldPolicy, canEditWorld,
             results && session instanceof TaiwanSession taiwan ? TaiwanBill.of(taiwan.view(actor).game()) : null,
-            waits, results ? scoreBill(session, actor) : null);
+            waits, extras.bills().isEmpty() ? null : extras.bills().getFirst(),
+            room.settlement(), extras.bills(), extras.notes(), extras.transfers(), extras.drawStatuses(), extras.drawWaits());
+    }
+
+    private record SettlementExtras(List<ScoreBill> bills, List<BillNote> notes, List<PointTransfer> transfers,
+                                    List<String> drawStatuses, List<List<Integer>> drawWaits) {
+        static final SettlementExtras EMPTY = new SettlementExtras(List.of(), List.of(), List.of(), List.of(), List.of());
+    }
+
+    private static SettlementExtras settlementExtras(TableSession session, UUID actor) {
+        return switch (session) {
+            case SichuanSession s -> {
+                var v = s.view(actor).game();
+                var result = v.result();
+                if (result == null) yield SettlementExtras.EMPTY;
+                var rules = v.rules();
+                var bills = new ArrayList<ScoreBill>(result.wins().size());
+                for (var w : result.wins()) {
+                    var score = w.score();
+                    var rows = new ArrayList<BillRow>();
+                    if (score.patterns().isEmpty()) {
+                        rows.add(new BillRow("sichuan.mchjong.fan.basic", "", null, 0));
+                    } else {
+                        for (var f : score.patterns().stream().distinct().toList()) {
+                            long count = score.patterns().stream().filter(o -> o == f).count();
+                            String key = f == SichuanSettlement.Fan.ROOT && !rules.separateKongFan()
+                                ? "root_with_kong" : f.name().toLowerCase(Locale.ROOT);
+                            rows.add(new BillRow("sichuan.mchjong.fan." + key, " ×" + count, null, 0));
+                        }
+                    }
+                    String sourceKey = w.selfDraw() ? "sichuan.mchjong.self_draw"
+                        : w.robbingKong() ? "sichuan.mchjong.robbing_kong" : "sichuan.mchjong.discard_win";
+                    bills.add(new ScoreBill(w.seat(), w.selfDraw() ? -1 : w.supplier(), w.tile(), sourceKey,
+                        "sichuan.mchjong.fan_value", score.fan(), score.value(), rows));
+                }
+                var transfers = result.ledger().stream().filter(e -> e.recipient() >= 0)
+                    .map(e -> new PointTransfer(e.payer(), e.recipient(), e.amount())).toList();
+                var statuses = new ArrayList<String>();
+                var waits = new ArrayList<List<Integer>>();
+                if (result.exhaustive()) {
+                    for (int seat = 0; seat < v.seats().size(); seat++) {
+                        var status = result.drawStatus().get(seat);
+                        statuses.add("sichuan.mchjong.draw." + status.name().toLowerCase(Locale.ROOT));
+                        if (status == SichuanSettlement.DrawStatus.READY) {
+                            var player = v.seats().get(seat);
+                            waits.add(SichuanHandAnalyzer.waits(player.hand(), player.melds(), player.voidSuit(), rules)
+                                .stream().map(kind -> kind * 4).toList());
+                        } else {
+                            waits.add(List.of());
+                        }
+                    }
+                }
+                yield new SettlementExtras(bills, List.of(), transfers, statuses, waits);
+            }
+            case McrSession s -> {
+                var v = s.view(actor).game();
+                var bill = scoreBill(session, actor);
+                var bills = bill == null ? List.<ScoreBill>of() : List.of(bill);
+                var transfers = new ArrayList<PointTransfer>();
+                var notes = new ArrayList<BillNote>();
+                if (v.result() instanceof McrSettlement.Win w) {
+                    for (int seat = 0; seat < w.deltas().size(); seat++) {
+                        int d = w.deltas().get(seat);
+                        if (d < 0) transfers.add(new PointTransfer(seat, w.winner(), -d));
+                    }
+                }
+                for (var p : v.penalties()) {
+                    if (p.handNumber() != v.handNumber()) continue;
+                    notes.add(new BillNote("mcr.mchjong.penalty", p.offender(), -1, p.deltas().get(p.offender()), "mcr"));
+                    for (int seat = 0; seat < p.deltas().size(); seat++) {
+                        int d = p.deltas().get(seat);
+                        if (d > 0) transfers.add(new PointTransfer(p.offender(), seat, d));
+                    }
+                }
+                yield new SettlementExtras(bills, notes, transfers, List.of(), List.of());
+            }
+            case HongKongSession s -> {
+                var v = s.view(actor).game();
+                var bill = scoreBill(session, actor);
+                var bills = bill == null ? List.<ScoreBill>of() : List.of(bill);
+                var transfers = new ArrayList<PointTransfer>();
+                var notes = new ArrayList<BillNote>();
+                var win = v.result() == null ? null : v.result().win();
+                if (win != null) {
+                    var deltas = v.result().deltas();
+                    for (int seat = 0; seat < deltas.size(); seat++) {
+                        int d = deltas.get(seat);
+                        if (d >= 0) continue;
+                        transfers.add(new PointTransfer(seat, win.winner(), -d));
+                        String key = win.context().method() == HongKongWinContext.Method.SELF_DRAW
+                            && seat == win.responsibleSeat()
+                            ? "hong_kong.mchjong.liability_payment" : "hong_kong.mchjong.payment";
+                        notes.add(new BillNote(key, seat, win.winner(), -d, "hong_kong"));
+                    }
+                }
+                yield new SettlementExtras(bills, notes, transfers, List.of(), List.of());
+            }
+            case ZungJungSession s -> {
+                var v = s.view(actor).game();
+                var bill = scoreBill(session, actor);
+                var bills = bill == null ? List.<ScoreBill>of() : List.of(bill);
+                var transfers = new ArrayList<PointTransfer>();
+                var notes = new ArrayList<BillNote>();
+                var win = v.result() == null ? null : v.result().win();
+                if (win != null) {
+                    var deltas = v.result().deltas();
+                    for (int seat = 0; seat < deltas.size(); seat++) {
+                        int d = deltas.get(seat);
+                        if (d < 0) transfers.add(new PointTransfer(seat, win.winner(), -d));
+                    }
+                    if (win.fromSeat() >= 0 && win.score().points() > 25) {
+                        int responsible = win.responsibleSeat();
+                        if (responsible < 0) {
+                            notes.add(new BillNote("zung_jung.mchjong.split_payment", -1, -1, win.score().points(), "zung_jung"));
+                        } else {
+                            notes.add(new BillNote("zung_jung.mchjong.responsible_payment", responsible, -1,
+                                -deltas.get(responsible), "zung_jung"));
+                        }
+                    }
+                }
+                yield new SettlementExtras(bills, notes, transfers, List.of(), List.of());
+            }
+            case TaiwanSession s -> {
+                var v = s.view(actor).game();
+                var result = v.result();
+                var transfers = new ArrayList<PointTransfer>();
+                if (result != null && result.winner() != null) {
+                    for (int seat = 0; seat < result.deltas().size(); seat++) {
+                        long d = result.deltas().get(seat);
+                        if (d < 0) transfers.add(new PointTransfer(seat, result.winner(), (int) -d));
+                    }
+                }
+                yield new SettlementExtras(List.of(), List.of(), transfers, List.of(), List.of());
+            }
+            default -> SettlementExtras.EMPTY;
+        };
     }
 
     private static ScoreBill scoreBill(TableSession session, UUID actor) {

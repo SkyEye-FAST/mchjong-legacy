@@ -194,4 +194,14 @@ final class TableSceneTest {
         assertEquals(MahjongUi.IVORY, TablePointDisplay.color(0, true, MahjongUi.IVORY));
         assertEquals(MahjongUi.IVORY, TablePointDisplay.color(5000, false, MahjongUi.IVORY));
     }
+
+    @Test void settlementTimingHelpersEaseSmoothly() {
+        assertEquals(0f, SettlementPoints.easeOut(0f), 1e-6f);
+        assertEquals(1f, SettlementPoints.easeOut(1f), 1e-6f);
+        assertTrue(SettlementPoints.easeOut(0.5f) > 0.5f);
+        assertEquals(0f, SettlementPoints.progress(100, 200, 500), 1e-6f);
+        assertEquals(0.5f, SettlementPoints.progress(450, 200, 500), 1e-6f);
+        assertEquals(1f, SettlementPoints.progress(900, 200, 500), 1e-6f);
+        assertEquals(1f, SettlementPoints.progress(200, 200, 0), 1e-6f);
+    }
 }

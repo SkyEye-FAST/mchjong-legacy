@@ -368,4 +368,25 @@ final class LobbyTest {
         var ds = decoded.seats().getFirst();
         require(ds.voidSuit() == 2 && ds.ready() && ds.winForbidden(), "seat badge fields");
     }
+
+    @Test void settlementExtrasRoundTripViaGson() {
+        var bill = new TableView.ScoreBill(0, 1, 12, "sichuan.mchjong.discard_win", "sichuan.mchjong.fan_value", 3, 8,
+            List.of(new TableView.BillRow("sichuan.mchjong.fan.basic", "", null, 0)));
+        var note = new TableView.BillNote("hong_kong.mchjong.liability_payment", 1, 0, 16, "hong_kong");
+        var transfer = new PointTransfer(1, 0, 16);
+        var timing = new SettlementTiming.View(SettlementTiming.Stage.POINTS, 120, 1);
+        var view = new TableView(UUID.randomUUID(), 1, "sichuan", 0, 0, null, List.of(), List.of(), false, 0, false,
+            true, false, null, null, List.of(), null, null, false, null, false, false, false, 0, 0, null, null,
+            LegacyWorldSettings.Policy.DEFAULT, false, null, List.of(), bill,
+            timing, List.of(bill), List.of(note), List.of(transfer),
+            List.of("sichuan.mchjong.draw.ready"), List.of(List.of(0, 4)));
+        var decoded = JSON.fromJson(JSON.toJson(view), TableView.class);
+        require(decoded.settlementTiming().stage() == SettlementTiming.Stage.POINTS
+            && decoded.settlementTiming().ticks() == 120 && decoded.settlementTiming().skipped() == 1, "timing");
+        require(decoded.scoreBills().size() == 1 && decoded.scoreBills().getFirst().totalArg2() == 8, "scoreBills");
+        require(decoded.billNotes().size() == 1 && decoded.billNotes().getFirst().amount() == 16, "billNotes");
+        require(decoded.settlementTransfers().size() == 1 && decoded.settlementTransfers().getFirst().points() == 16, "transfers");
+        require(decoded.drawStatuses().equals(List.of("sichuan.mchjong.draw.ready")), "drawStatuses");
+        require(decoded.drawWaits().equals(List.of(List.of(0, 4))), "drawWaits");
+    }
 }

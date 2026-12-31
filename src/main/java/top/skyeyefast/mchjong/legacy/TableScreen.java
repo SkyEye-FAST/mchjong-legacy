@@ -83,9 +83,13 @@ public final class TableScreen extends GuiContainer {
                     screen.choosingAction = null;
                 }
                 if (screen.calculator != null && !screen.canKeepCalculator(update)) screen.closeCalculator();
-                if (!update.settlement() || screen.view == null || screen.view.riichi() == null || update.riichi() == null
+                if (!update.settlement() || screen.view == null
                         || !screen.view.incarnation().equals(update.incarnation())
-                        || screen.view.riichi().handNumber() != update.riichi().handNumber()) screen.results.reset();
+                        || (screen.view.riichi() != null && update.riichi() != null
+                            && screen.view.riichi().handNumber() != update.riichi().handNumber())
+                        || (screen.view.scored() != null && update.scored() != null
+                            && screen.view.scored().handNumber() != update.scored().handNumber())
+                        || !screen.view.settlement()) screen.results.reset();
                 if (screen.preferencesOpen()) {
                     if (screen.view == null || !screen.view.incarnation().equals(update.incarnation())
                             || (screen.view.lobby() == null) != (update.lobby() == null)
@@ -350,11 +354,28 @@ public final class TableScreen extends GuiContainer {
             }
         }
         if (view.settlement()) {
-            if (view.standings() && !view.variant().equals("riichi")) return;
+            var timing = view.settlementTiming();
+            if (view.standings() && !view.variant().equals("riichi") && timing == null) return;
             int span = renderer.live() ? results.actionWidth() : 100;
-            button(renderer.live() ? width - 16 - span : width / 2 - 50, y, span,
-                I18n.format(renderer.live() && !view.standings() ? "action.mchjong.skip_settlement" : "action.mchjong.next"),
-                Style.PRIMARY, () -> choose(NEXT, view.matchDecision(), 0));
+            int bx = renderer.live() ? width - 16 - span : width / 2 - 50;
+            boolean skipped = timing != null && view.viewer() >= 0 && (timing.skipped() & (1 << view.viewer())) != 0;
+            if (skipped) {
+                button(bx, y, span, I18n.format("ui.mchjong.confirmed"), Style.DISABLED, () -> {});
+            } else if (timing != null && timing.stage() == top.skyeyefast.mchjong.engine.SettlementTiming.Stage.PRESENTATION) {
+                button(bx, y, span, I18n.format("action.mchjong.skip_settlement"), Style.PRIMARY, () -> {
+                    results.showPoints();
+                    choose(NEXT, view.matchDecision(), 1);
+                });
+            } else if (timing != null) {
+                String key = timing.standings() ? "ui.mchjong.lobby"
+                    : view.finished() ? "ui.mchjong.final_scores" : "ui.mchjong.next_hand";
+                button(bx, y, span, I18n.format(key, (timing.ticks() + 19) / 20),
+                    Style.PRIMARY, () -> choose(NEXT, view.matchDecision(), 0));
+            } else {
+                button(bx, y, span,
+                    I18n.format(renderer.live() && !view.standings() ? "action.mchjong.skip_settlement" : "action.mchjong.next"),
+                    Style.PRIMARY, () -> choose(NEXT, view.matchDecision(), 0));
+            }
             return;
         }
         var paged = new ArrayList<Integer>();
