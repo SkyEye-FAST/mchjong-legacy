@@ -44,12 +44,17 @@ public final class MatchMonitor extends Block {
     enum ComparatorMode { WALL, SEATED }
     enum Status { BELOW, LINKED, MISSING, UNLINKED }
 
+    private static final Material MONITOR_MATERIAL = new Material(net.minecraft.block.material.MapColor.ADOBE) {
+        { setImmovableMobility(); }
+    };
+
     private MatchMonitor() {
-        super(Material.IRON);
+        super(MONITOR_MATERIAL);
         setRegistryName(MchjongLegacy.ID, "match_monitor");
         setTranslationKey("mchjong.match_monitor");
         setCreativeTab(CreativeTabs.REDSTONE);
-        setHardness(2);
+        setHardness(2.5F);
+        setHarvestLevel("pickaxe", 0);
         setSoundType(SoundType.METAL);
         setDefaultState(blockState.getBaseState().withProperty(FACING, EnumFacing.NORTH).withProperty(POWERED, false));
     }

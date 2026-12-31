@@ -57,6 +57,8 @@ def unpack = tasks.register('unpackEngine', Sync) {
         include '*/common/src/main/java/top/skyeyefast/mchjong/replay/ReplayStore.java'
         include '*/common/src/main/java/top/skyeyefast/mchjong/stats/StatisticsStore.java'
         include '*/common/src/main/java/top/skyeyefast/mchjong/stats/StatisticsIndex.java'
+        include '*/common/src/main/java/top/skyeyefast/mchjong/stats/StatisticsPersistence.java'
+        include '*/common/src/main/java/top/skyeyefast/mchjong/stats/StatisticsImport.java'
         include '*/common/src/main/java/top/skyeyefast/mchjong/config/VorbisClip.java'
         include '*/common/src/main/java/top/skyeyefast/mchjong/config/TomlFiles.java'
         include '*/common/src/main/resources/assets/mchjong/sounds.json'

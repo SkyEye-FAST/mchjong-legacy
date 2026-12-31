@@ -145,6 +145,29 @@ final class RulesEditor {
             || model instanceof RiichiRules r && option >= 0 && r.preset().adjustable(RiichiRuleOption.values()[option]));
     }
 
+    private boolean canSupplyReds(boolean sanma, RedFives reds) {
+        return (view.lobby().redOptions() & 1 << ((sanma ? 3 : 0) + reds.ordinal())) != 0;
+    }
+
+    private boolean canSupplyRules(RiichiRules rules) {
+        return rules.preset() == RiichiPreset.WASHIZU || canSupplyReds(rules.sanma(), rules.redFives());
+    }
+
+    private RiichiRules suppliable(RiichiRules rules) {
+        if (canSupplyRules(rules)) return rules;
+        var preset = rules.preset();
+        for (var reds : new RedFives[]{preset.defaultRedFives(), RedFives.THREE, RedFives.FOUR, RedFives.NONE}) {
+            if (preset.allows(reds) && canSupplyReds(rules.sanma(), reds)) {
+                return rules.with(RiichiRuleOption.RED_FIVES, reds.ordinal());
+            }
+        }
+        return rules;
+    }
+
+    private RiichiRules proposal(RiichiRules current, RiichiPreset preset) {
+        return preset == current.preset() ? current : suppliable(current.withPreset(preset));
+    }
+
     static String policyError(LegacyWorldSettings.Policy policy, TableRules rules) {
         if (rules instanceof RiichiRules riichi) {
             if (policy.forcedPreset() != null && policy.forcedPreset() != riichi.preset()) return "forced_preset";
@@ -247,6 +270,7 @@ final class RulesEditor {
             ui.arrow(x + width - 30, paging, 30, Icon.RIGHT, page + 1 < pages ? () -> page++ : null);
         }
         String lock = policyError(view.worldPolicy(), model);
+        if (lock == null && model instanceof RiichiRules r && !canSupplyRules(r)) lock = "insufficient_reds";
         if (lock == null && !AwardPanel.available(draft.selection())) lock = "yaku_set.unavailable";
         String status = pending ? "pending" : stale() ? "stale" : rejected ? "rejected"
             : !editable() ? "host_only" : lock != null ? lock : !invalid.isEmpty() ? "invalid" : null;
@@ -273,7 +297,11 @@ final class RulesEditor {
                 for (var option : RiichiRuleOption.values()) {
                     if (Category.of(option) == active && option.visible(r)) rows.add(y -> riichiOption(r, option, y));
                 }
-                if (active == Category.BASIC) rows.add(y -> defaults(y, () -> reset(MatchRules.of(draft.variant(), r.preset().config()))));
+                if (active == Category.BASIC) rows.add(y -> {
+                    var target = suppliable(r.preset().config());
+                    ui.control(x, y, width, 20, format("rules.mchjong.restore_defaults"), Style.TILE,
+                        editable() && canSupplyRules(target) ? () -> reset(MatchRules.of(draft.variant(), target)) : null);
+                });
             }
             case SichuanRules s -> {
                 if (category == 0) rows.add(y -> {
@@ -329,6 +357,8 @@ final class RulesEditor {
         if (!AwardPanel.available(rules.selection())) return format("rules.mchjong.yaku_set.unavailable");
         String lock = policyError(view.worldPolicy(), rules.restore());
         if (lock != null) return format("rules.mchjong." + lock);
+        if (rules.restore() instanceof RiichiRules r && !canSupplyRules(r))
+            return format("rules.mchjong.insufficient_reds");
         if (rules.variant() == MahjongVariant.RIICHI) {
             int count = RiichiPreset.values()[rules.preset()].players();
             if (count != view.members().size()) {
@@ -348,24 +378,38 @@ final class RulesEditor {
             boolean locked = view.lobby().stage() != RoomSeating.Stage.GATHERING;
             var forced = view.worldPolicy().forcedPreset();
             boolean prohibited = forced != null && forced.players() != count;
+            RiichiRules matching = null;
+            boolean anySuppliable = false;
+            if (!prohibited && count != r.players()) {
+                for (var p : RiichiPreset.values()) {
+                    if (p.players() != count) continue;
+                    var candidate = proposal(r, p);
+                    if (canSupplyRules(candidate)) {
+                        anySuppliable = true;
+                        if (p.presetKey().equals(r.preset().presetKey())) matching = candidate;
+                    }
+                }
+            }
+            boolean stockLocked = !prohibited && count != r.players() && !anySuppliable;
+            final var chosen = matching;
             ui.control(left, y, cell, 20, format("ui.mchjong.players." + count), r.players() == count ? Style.SELECTED : Style.DOWN,
-                !editable() || occupied || locked || prohibited ? null : () -> {
+                !editable() || occupied || locked || prohibited || stockLocked ? null : () -> {
                     if (r.players() == count) return;
                     if (forced != null) {
-                        reset(MatchRules.of(draft.variant(), r.withPreset(forced)));
+                        reset(MatchRules.of(draft.variant(), proposal(r, forced)));
                         return;
                     }
-                    for (var p : RiichiPreset.values()) {
-                        if (p.players() == count && p.presetKey().equals(r.preset().presetKey())) {
-                            reset(MatchRules.of(draft.variant(), r.withPreset(p)));
-                            return;
-                        }
+                    if (chosen != null) {
+                        reset(MatchRules.of(draft.variant(), chosen));
+                        return;
                     }
                     ui.openMenu(x, y, width, 20, riichiChoices(r, count));
                 });
             if (prohibited && ui.over(left, y, cell, 20)) ui.hint(format("rules.mchjong.forced_preset"));
             else if ((locked || occupied) && ui.over(left, y, cell, 20))
                 ui.hint(format(locked ? "rules.mchjong.count_stage_locked" : "rules.mchjong.count_occupied"));
+            else if (stockLocked && ui.over(left, y, cell, 20))
+                ui.hint(format("rules.mchjong.insufficient_reds"));
         }
     }
 
@@ -374,9 +418,11 @@ final class RulesEditor {
         for (var p : RiichiPreset.values()) {
             if (p.players() != count) continue;
             if (view.worldPolicy().forcedPreset() != null && view.worldPolicy().forcedPreset() != p) continue;
-            choices.add(new Choice(format(p.presetKey()), () -> {
-                if (p != r.preset()) reset(MatchRules.of(draft.variant(), r.withPreset(p)));
-            }, p == r.preset()));
+            var next = proposal(r, p);
+            boolean available = canSupplyRules(next);
+            choices.add(new Choice(format(p.presetKey()), available ? () -> {
+                if (p != r.preset()) reset(MatchRules.of(draft.variant(), next));
+            } : null, p == r.preset()));
         }
         return choices;
     }
@@ -405,11 +451,16 @@ final class RulesEditor {
             int value = red ? i : o.choices().get(i);
             int left = x + title + i * (cell + 4);
             String name = format(red ? RedFives.values()[i].translationKey() : o.translationKey() + "." + value);
+            boolean redUnavailable = red && r.preset() != RiichiPreset.WASHIZU && !canSupplyReds(r.sanma(), RedFives.values()[i]);
             ui.control(left, y, cell, 20, name, r.get(o) == value ? Style.SELECTED : Style.DOWN,
-                canCustomize(o.ordinal()) ? () -> set(o.ordinal(), value) : null);
+                canCustomize(o.ordinal()) && !redUnavailable ? () -> set(o.ordinal(), value) : null);
             if (red && ui.over(left, y, cell, 20)) {
-                var reds = RedFives.values()[i];
-                ui.hint(format("rules.mchjong.red_composition", r.sanma() ? 0 : reds.count(0), reds.count(1), reds.count(2)));
+                if (redUnavailable) {
+                    ui.hint(format("rules.mchjong.insufficient_reds"));
+                } else {
+                    var reds = RedFives.values()[i];
+                    ui.hint(format("rules.mchjong.red_composition", r.sanma() ? 0 : reds.count(0), reds.count(1), reds.count(2)));
+                }
             }
         }
     }

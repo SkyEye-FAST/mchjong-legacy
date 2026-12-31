@@ -33,7 +33,7 @@ public final class TableScreen extends GuiContainer {
     private final TableAutomation automation = new TableAutomation(this);
     private final WaitHintsPanel waitHints = new WaitHintsPanel(this);
     final ChineseHandOrder chineseOrder = new ChineseHandOrder();
-    private String choosingAction;
+    private boolean choosingRiichi;
     private record HandDrag(int tile, int x, int y, int previous, long decision) {}
     private HandDrag drag;
     private boolean moved;
@@ -80,7 +80,7 @@ public final class TableScreen extends GuiContainer {
                     screen.lastClick = Tile.ABSENT;
                     screen.preview = List.of();
                     screen.drag = null;
-                    screen.choosingAction = null;
+                    screen.choosingRiichi = false;
                 }
                 if (screen.calculator != null && !screen.canKeepCalculator(update)) screen.closeCalculator();
                 if (!update.settlement() || screen.view == null
@@ -233,7 +233,9 @@ public final class TableScreen extends GuiContainer {
             return;
         }
         if (renderer.live()) {
-            renderer.draw(x, y, view.freePlay() == null ? id -> selectedTile == id || preview.contains(id) : freePlay::selected);
+            renderer.draw(x, y, view.freePlay() == null
+                ? id -> choosingRiichi && selectedTile != Tile.ABSENT ? selectedTile == id : selectedTile == id || preview.contains(id)
+                : freePlay::selected);
             int toolbarLeft = toolbar();
             renderer.hud(toolbarLeft);
             renderer.renderStatuses(width, height);
@@ -380,7 +382,6 @@ public final class TableScreen extends GuiContainer {
         }
         var paged = new ArrayList<Integer>();
         var riichiIndices = new ArrayList<Integer>();
-        var declareReadyIndices = new ArrayList<Integer>();
         int ronIndex = -1, passIndex = -1;
         for (int i = 0; i < game.actions().size(); i++) {
             String actionName = game.actions().get(i).name();
@@ -388,32 +389,28 @@ public final class TableScreen extends GuiContainer {
             if (actionName.equals("ron")) ronIndex = i;
             else if (actionName.equals("pass")) passIndex = i;
             else if (actionName.equals("riichi")) riichiIndices.add(i);
-            else if (actionName.equals("declare_ready")) declareReadyIndices.add(i);
             else paged.add(i);
         }
-        if ("riichi".equals(choosingAction) && riichiIndices.isEmpty()) choosingAction = null;
-        if ("declare_ready".equals(choosingAction) && declareReadyIndices.isEmpty()) choosingAction = null;
-        if (choosingAction != null) {
-            var activeIndices = "riichi".equals(choosingAction) ? riichiIndices : declareReadyIndices;
+        if (choosingRiichi && riichiIndices.isEmpty()) choosingRiichi = false;
+        if (choosingRiichi) {
             var highlightTiles = new ArrayList<Integer>();
-            for (int i : activeIndices) highlightTiles.addAll(game.actions().get(i).tiles());
+            for (int i : riichiIndices) highlightTiles.addAll(game.actions().get(i).tiles());
             if (!preview.equals(highlightTiles)) {
                 preview = highlightTiles;
                 renderer.invalidate();
             }
             button(68, y, 100, I18n.format("gui.cancel"), Style.TILE, () -> {
-                choosingAction = null;
+                choosingRiichi = false;
+                selectedTile = Tile.ABSENT;
                 preview = List.of();
                 renderer.invalidate();
             });
             return;
         }
         boolean collapsedRiichi = riichiIndices.size() > 1;
-        boolean collapsedReady = declareReadyIndices.size() > 1;
         if (!collapsedRiichi) paged.addAll(riichiIndices);
-        if (!collapsedReady) paged.addAll(declareReadyIndices);
         int pinned = (ronIndex >= 0 ? 1 : 0) + (passIndex >= 0 ? 1 : 0)
-            + (collapsedRiichi ? 1 : 0) + (collapsedReady ? 1 : 0);
+            + (collapsedRiichi ? 1 : 0);
         int totalSlots = Math.max(1, (width - 106) / 103);
         int perPage = Math.max(1, totalSlots - pinned);
         int pages = Math.max(1, Math.ceilDiv(paged.size(), perPage));
@@ -427,16 +424,9 @@ public final class TableScreen extends GuiContainer {
         if (collapsedRiichi) {
             boolean advised = riichiIndices.stream().anyMatch(advice::recommends);
             button(x, y, 100, I18n.format("action.mchjong.riichi"), advised ? Style.PRIMARY : Style.TILE, () -> {
-                choosingAction = "riichi";
-                actionPage = 0;
-                renderer.invalidate();
-            });
-            x += 103;
-        }
-        if (collapsedReady) {
-            boolean advised = declareReadyIndices.stream().anyMatch(advice::recommends);
-            button(x, y, 100, I18n.format("taiwan.mchjong.action.declare_ready"), advised ? Style.PRIMARY : Style.TILE, () -> {
-                choosingAction = "declare_ready";
+                choosingRiichi = true;
+                selectedTile = Tile.ABSENT;
+                lastClick = Tile.ABSENT;
                 actionPage = 0;
                 renderer.invalidate();
             });
@@ -527,9 +517,13 @@ public final class TableScreen extends GuiContainer {
     }
 
     private static int discard(TableView.Game game, int id) {
+        return tileAction(game, "discard", id);
+    }
+
+    private static int tileAction(TableView.Game game, String name, int id) {
         for (int index = 0; index < game.actions().size(); index++) {
             var action = game.actions().get(index);
-            if (action.name().equals("discard") && action.tiles().contains(id)) return index;
+            if (action.name().equals(name) && action.tiles().contains(id)) return index;
         }
         return -1;
     }
@@ -664,8 +658,9 @@ public final class TableScreen extends GuiContainer {
             if (key == Keyboard.KEY_ESCAPE) showPayments = false;
             return;
         }
-        if (key == Keyboard.KEY_ESCAPE && choosingAction != null) {
-            choosingAction = null;
+        if (key == Keyboard.KEY_ESCAPE && choosingRiichi) {
+            choosingRiichi = false;
+            selectedTile = Tile.ABSENT;
             preview = List.of();
             renderer.invalidate();
             return;
@@ -705,18 +700,23 @@ public final class TableScreen extends GuiContainer {
             selectedTile = Tile.ABSENT;
             return true;
         }
+        String actionName = choosingRiichi ? "riichi" : "discard";
         if (key == Keyboard.KEY_LEFT || key == Keyboard.KEY_RIGHT) {
-            var legal = game.seats().get(view.viewer()).hand().stream().filter(id -> discard(game, id) >= 0).toList();
+            var legal = game.seats().get(view.viewer()).hand().stream()
+                .filter(id -> id >= 0 && tileAction(game, actionName, id) >= 0).toList();
             if (legal.isEmpty()) return false;
             selectedTile = cycle(legal, selectedTile, key);
+            renderer.invalidate();
             return true;
         }
         int index = -1;
         if ((key == Keyboard.KEY_RETURN || key == Keyboard.KEY_NUMPADENTER) && selectedTile != Tile.ABSENT) {
-            index = discard(game, selectedTile);
+            index = tileAction(game, actionName, selectedTile);
         }
         if (index < 0) return false;
         selectedTile = Tile.ABSENT;
+        choosingRiichi = false;
+        preview = List.of();
         choose(PLAY, game.decision(), index);
         return true;
     }
@@ -748,8 +748,9 @@ public final class TableScreen extends GuiContainer {
             return;
         }
         if (button != 0 && shortcut(button - 100)) return;
-        if (button == 1 && choosingAction != null) {
-            choosingAction = null;
+        if (button == 1 && choosingRiichi) {
+            choosingRiichi = false;
+            selectedTile = Tile.ABSENT;
             preview = List.of();
             renderer.invalidate();
             return;
@@ -836,11 +837,12 @@ public final class TableScreen extends GuiContainer {
             }
             return;
         }
-        if (choosingAction != null && view.game() != null) {
+        if (choosingRiichi && view.game() != null) {
             for (int i = 0; i < view.game().actions().size(); i++) {
                 var action = view.game().actions().get(i);
-                if (action.name().equals(choosingAction) && action.tiles().contains(id)) {
-                    choosingAction = null;
+                if (action.name().equals("riichi") && action.tiles().contains(id)) {
+                    choosingRiichi = false;
+                    selectedTile = Tile.ABSENT;
                     preview = List.of();
                     choose(PLAY, view.game().decision(), i);
                     return;

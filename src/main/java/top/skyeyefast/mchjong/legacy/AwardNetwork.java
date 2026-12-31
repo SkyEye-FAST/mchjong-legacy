@@ -116,12 +116,17 @@ public final class AwardNetwork {
         }
 
         boolean apply(TableSession session, UUID actor, LegacyAwards.Catalog catalog) {
+            return apply(session, actor, catalog, _ -> true);
+        }
+
+        boolean apply(TableSession session, UUID actor, LegacyAwards.Catalog catalog,
+                      java.util.function.Predicate<TableRules> allowed) {
             if (!session.incarnation().equals(incarnation) || session.decision() != decision || !session.lobby()
                     || session.host() < 0 || session.host() != session.viewerSeat(actor)) return false;
             var variant = session.variant();
             if (variant != MahjongVariant.RIICHI && variant != MahjongVariant.TAIWAN) return false;
             var selection = request.resolve(variant, catalog::find);
-            return selection != null && new MatchRules(variant, preset, values, selection).apply(session, actor, decision);
+            return selection != null && new MatchRules(variant, preset, values, selection).apply(session, actor, decision, allowed);
         }
     }
 }

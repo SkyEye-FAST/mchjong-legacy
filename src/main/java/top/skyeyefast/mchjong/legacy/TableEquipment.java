@@ -293,6 +293,26 @@ final class TableEquipment extends ItemStackHandler {
         return check.problems().isEmpty() ? List.of(PreparationProblem.UNIFORM_SET) : check.problems();
     }
 
+    boolean canSupplyReds(boolean sanma, RedFives reds) {
+        var required = BoxInventory.requirementCounts(Tile.set(sanma, reds));
+        int slots = usable();
+        for (int i = 0; i < slots; i++) {
+            if (BoxInventory.inspectBox(getStackInSlot(CASES[i]), required, _ -> true).design() != null) return true;
+        }
+        return false;
+    }
+
+    /** Six public capability bits, not an inventory dump: three compositions per player count. */
+    int redOptions() {
+        int mask = 0;
+        for (boolean sanma : new boolean[]{false, true}) {
+            for (var reds : RedFives.values()) {
+                if (canSupplyReds(sanma, reds)) mask |= 1 << ((sanma ? 3 : 0) + reds.ordinal());
+            }
+        }
+        return mask;
+    }
+
     private boolean hasMatchingBox(List<Integer> required) {
         var counts = BoxInventory.requirementCounts(required);
         int slots = usable();

@@ -389,4 +389,38 @@ final class LobbyTest {
         require(decoded.drawStatuses().equals(List.of("sichuan.mchjong.draw.ready")), "drawStatuses");
         require(decoded.drawWaits().equals(List.of(List.of(0, 4))), "drawWaits");
     }
+
+    @Test void emptyLobbyRetainsVariantRulesAndClock() {
+        var s = room(MahjongVariant.SICHUAN, false);
+        var rules = MatchRules.of(MahjongVariant.SICHUAN, SichuanRuleOption.MATCH_HANDS.with(SichuanPreset.SBR_2025.config(), 12));
+        require(rules.apply(s, HOST, s.decision()), "apply sichuan rules");
+        var clock = new TimeControl(45, 12);
+        require(s.configureClock(HOST, clock), "apply clock");
+        s.unseat(HOST, true);
+        require(s.host() < 0 && s.lobby(), "empty lobby");
+        var restored = TableSessionCodec.restore(TableSessionCodec.save(s));
+        require(restored.variant() == MahjongVariant.SICHUAN, "retained variant");
+        require(MatchRules.current(restored).equals(rules), "retained rules");
+        require(restored.timeControl().equals(clock), "retained clock");
+    }
+
+    @Test void redFiveRuleValidationAndLobbyRedOptionsRoundTrip() {
+        var s = room(MahjongVariant.RIICHI, false);
+        var fourReds = MatchRules.of(MahjongVariant.RIICHI, RiichiPreset.TENHOU_4.config().with(RiichiRuleOption.RED_FIVES, RedFives.FOUR.ordinal()));
+        var washizu = MatchRules.of(MahjongVariant.RIICHI, RiichiPreset.WASHIZU.config());
+        java.util.function.Predicate<TableRules> onlyThree = rules ->
+            !(rules instanceof RiichiRules r) || r.preset() == RiichiPreset.WASHIZU || r.redFives() == RedFives.THREE;
+        require(!fourReds.apply(s, HOST, s.decision(), onlyThree), "unsuppliable red fives rejected");
+        require(washizu.apply(s, HOST, s.decision(), onlyThree), "washizu exempted from single-box red check");
+
+        var lobbyZero = new TableView.Lobby(RoomSeating.Stage.GATHERING, false, new TimeControl(20, 5), false,
+            PlayerHandVisibility.SELF, false, washizu, null, List.of(), List.of(), 0);
+        var decodedZero = JSON.fromJson(JSON.toJson(lobbyZero), TableView.Lobby.class);
+        require(decodedZero.redOptions() == 0, "explicit zero redOptions preserved");
+
+        var legacyJson = JSON.toJsonTree(lobbyZero).getAsJsonObject();
+        legacyJson.remove("redOptions");
+        var decodedLegacy = JSON.fromJson(legacyJson, TableView.Lobby.class);
+        require(decodedLegacy.redOptions() == TableView.Lobby.ALL_RED_OPTIONS, "missing redOptions defaults to all");
+    }
 }

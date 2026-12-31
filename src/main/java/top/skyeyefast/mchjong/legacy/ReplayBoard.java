@@ -90,25 +90,30 @@ final class ReplayBoard {
         var marks = wall.marks(frame);
         int span = Math.min(width - 24, 640), left = (width - span) / 2;
         if (holeWall) {
-            int columns = Math.max(wall.dora().size(), wall.ura().size());
-            int tileW = Math.min(34, Math.max(12, (span - 90) / Math.max(1, columns) - 4));
+            int revealed = marks.revealed();
+            int columns = Math.max(1, Math.max(wall.dora().size(), wall.ura().size()));
+            int labelW = 52;
+            int areaW = Math.max(16, span - labelW - 24);
+            int tileW = Math.min(34, Math.max(12, areaW / columns - 4));
             int tileH = Math.round(tileW * TileDimensions.LARGE.ratio());
             int rowH = tileH + 14;
             int boxH = Math.min(height - 108, rowH * 2 + 24);
             int boxY = 58 + (height - 108 - boxH) / 2;
             groove(left, boxY, span, boxH, false, false);
-            int firstX = left + (span - columns * (tileW + 4)) / 2;
             for (int r = 0; r < 2; r++) {
                 var list = r == 0 ? wall.dora() : wall.ura();
+                int count = Math.min(revealed, list.size());
                 int ry = boxY + 12 + r * rowH;
                 centered(format(r == 0 ? "ui.mchjong.dora.short" : "ui.mchjong.ura.short"),
-                    firstX - 30, ry + tileH / 2 - 4, 52, r == 0 ? GOLD : MUTED);
-                for (int i = 0; i < list.size(); i++) {
+                    left + 8 + labelW / 2, ry + tileH / 2 - 4, labelW, r == 0 ? GOLD : MUTED);
+                int rowSpan = count * tileW + Math.max(0, count - 1) * 4;
+                int firstX = left + labelW + 16 + Math.max(0, (areaW - rowSpan) / 2);
+                for (int i = 0; i < count; i++) {
                     int slot = list.get(i), id = wall.tiles().get(slot);
                     int tx = firstX + i * (tileW + 4);
-                    boolean revealed = r == 0 && i < marks.revealed();
-                    TableHud.riichiTile(TableAppearance.EMPTY, id, tx, ry, tileW, 2, revealed,
+                    TableHud.riichiTile(TableAppearance.EMPTY, id, tx, ry, tileW, 2, false,
                         id >= 0 && glassTile.test(id));
+                    outline(tx, ry, tileW, tileH, r == 0 ? BRASS : MUTED);
                 }
             }
             return;

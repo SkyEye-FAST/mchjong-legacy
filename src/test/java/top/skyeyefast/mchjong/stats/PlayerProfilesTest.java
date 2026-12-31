@@ -3,6 +3,8 @@ package top.skyeyefast.mchjong.stats;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.gson.Gson;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -10,6 +12,9 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import top.skyeyefast.mchjong.engine.MahjongVariant;
+import top.skyeyefast.mchjong.engine.ReplayCodec;
+import top.skyeyefast.mchjong.engine.VariantDefinitions;
+import top.skyeyefast.mchjong.engine.WorldPolicy;
 import top.skyeyefast.mchjong.engine.stats.LeaderboardView.Category;
 import top.skyeyefast.mchjong.engine.stats.MatchSummary;
 import top.skyeyefast.mchjong.replay.ReplayStore;
@@ -34,6 +39,88 @@ class PlayerProfilesTest {
         assertNull(placements.own());
         assertEquals(List.of(newer), placements.entries().stream().map(row -> row.uuid()).toList());
         assertEquals(1, profiles.load(older, "Player", new ReplayStore(root.resolve("empty-replays"))).totalMatches());
+    }
+
+    @Test void legacyStatisticsJournalsWithoutReplaysAndAcknowledgesAfterPersist(@TempDir Path data) throws Exception {
+        var host = UUID.randomUUID();
+        var session = playOneHand(host, MahjongVariant.MCR);
+        assertFalse(session.pendingReplays().isEmpty());
+        var replays = new ReplayStore(data.resolve("replays"));
+        var stats = new LegacyStatistics(data, Runnable::run, Runnable::run, replays);
+
+        // First flush journals to statistics-pending without acknowledging before the worker applies it.
+        assertFalse(stats.flush(session, false));
+        assertFalse(session.pendingReplays().isEmpty());
+        assertTrue(Files.isDirectory(data.resolve("statistics-pending")));
+        assertFalse(Files.exists(data.resolve("replays")));
+
+        // After the worker drains, the archive exists and the second flush acknowledges the hand.
+        stats.tick();
+        assertTrue(stats.ready());
+        assertNotNull(stats.loadProfile(host));
+        assertEquals(1, stats.loadProfile(host).totalMatches());
+        assertTrue(stats.flush(session, false));
+        assertTrue(session.pendingReplays().isEmpty());
+        assertFalse(Files.exists(data.resolve("replays")));
+    }
+
+    @Test void legacyStatisticsRetainsOnRemovalWithReplaysDisabled(@TempDir Path data) throws Exception {
+        var host = UUID.randomUUID();
+        var session = playOneHand(host, MahjongVariant.MCR);
+        var replays = new ReplayStore(data.resolve("replays"));
+        var first = new LegacyStatistics(data, Runnable::run, Runnable::run, replays);
+        first.retainOnRemoval(session, false);
+        assertFalse(Files.exists(data.resolve("replays")));
+
+        var restarted = new LegacyStatistics(data, Runnable::run, Runnable::run, replays);
+        restarted.tick();
+        assertEquals(1, restarted.loadProfile(host).totalMatches());
+    }
+
+    @Test void legacyStatisticsBackfillsReplaysAndMigratesLegacyPendingJournal(@TempDir Path data) throws Exception {
+        var hostA = UUID.randomUUID();
+        var matchA = playOneHand(hostA, MahjongVariant.MCR).pendingReplays().getFirst();
+        var replays = new ReplayStore(data.resolve("replays"));
+        replays.save(matchA);
+
+        var hostB = UUID.randomUUID();
+        var matchB = playOneHand(hostB, MahjongVariant.MCR).pendingReplays().getFirst();
+        Path legacyQueue = data.resolve("replays-pending");
+        Files.createDirectories(legacyQueue);
+        Path legacyFile = legacyQueue.resolve(matchB.id() + "-" + matchB.handCount() + "-" + matchB.updatedAt() + "-ongoing.json");
+        Files.writeString(legacyFile, ReplayCodec.encode(matchB), StandardCharsets.UTF_8);
+
+        var stats = new LegacyStatistics(data, Runnable::run, Runnable::run, replays);
+        stats.migrateLegacyReplayJournal(true);
+        assertFalse(Files.exists(legacyFile));
+        stats.tick();
+
+        assertEquals(1, stats.loadProfile(hostA).totalMatches());
+        assertEquals(1, stats.loadProfile(hostB).totalMatches());
+        assertNotNull(replays.load(hostB, matchB.id()));
+    }
+
+    private static top.skyeyefast.mchjong.engine.TableSession playOneHand(UUID host, MahjongVariant variant) {
+        var session = VariantDefinitions.createDefaultSession(UUID.randomUUID(), 42);
+        session.configureWorld(WorldPolicy.DEFAULT);
+        assertTrue(session.join(host, "Host", 0));
+        if (session.variant() != variant) {
+            session = session.selectVariant(host, session.incarnation(), session.decision(), variant);
+        }
+        session.synchronizeSeats(Map.of(host, 0));
+        assertTrue(session.configureEquipment(false, session.requiredTiles()));
+        for (String action : new String[] {"fill_bots", "begin_seating", "ready"}) {
+            if (action.equals("ready")) session.synchronizeSeats(Map.of(host, session.seatOf(host)));
+            var actions = session.roomActions(host);
+            int idx = -1;
+            for (int i = 0; i < actions.size(); i++) {
+                if (actions.get(i).type().name().equalsIgnoreCase(action)) idx = i;
+            }
+            assertTrue(idx >= 0, action);
+            assertTrue(session.actRoom(host, session.tableId(), session.incarnation(), session.decision(), idx));
+        }
+        for (int i = 0; i < 24_000 && session.pendingReplays().isEmpty(); i++) session.tick();
+        return session;
     }
 
     private static MatchSummary summary(long time) {

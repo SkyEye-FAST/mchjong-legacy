@@ -84,6 +84,10 @@ record MatchRules(MahjongVariant variant, int preset, List<Integer> values, Yaku
     }
 
     boolean apply(TableSession session, UUID actor, long token) {
+        return apply(session, actor, token, _ -> true);
+    }
+
+    boolean apply(TableSession session, UUID actor, long token, java.util.function.Predicate<TableRules> allowed) {
         if (session.variant() != variant || !session.lobby() || session.decision() != token
                 || session.host() < 0 || session.host() != session.viewerSeat(actor)) return false;
         TableRules proposal;
@@ -91,6 +95,7 @@ record MatchRules(MahjongVariant variant, int preset, List<Integer> values, Yaku
         catch (IllegalArgumentException invalid) { return false; }
         if (proposal instanceof RiichiRules r && r.players() != session.capacity()
                 && session.seatingStage() != RoomSeating.Stage.GATHERING) return false;
+        if (!allowed.test(proposal)) return false;
         if (!session.configureRules(actor, token, proposal)) return false;
         session.configureEquipment(session.manual(), session.requiredTiles());
         return true;

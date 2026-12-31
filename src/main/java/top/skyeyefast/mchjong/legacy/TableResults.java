@@ -243,7 +243,15 @@ final class TableResults extends Gui {
         var riichi = view.riichi();
         boolean ranked = view.standings() && riichi != null && riichi.finalRanks().size() == count;
         if (ranked && riichi != null) order.sort(Comparator.comparingInt(riichi.finalRanks()::get));
-        int row = (screen.height - top - (screen.renderer.live() ? 42 : 33)) / count;
+        var font = Minecraft.getMinecraft().fontRenderer;
+        var noteLines = new ArrayList<String>();
+        if (!view.standings() && !view.billNotes().isEmpty()) {
+            for (var note : view.billNotes()) {
+                noteLines.addAll(font.listFormattedStringToWidth(formatNote(note), screen.width - 36));
+            }
+        }
+        int noteHeight = noteLines.isEmpty() ? 0 : Math.min(44, noteLines.size() * 10 + 6);
+        int row = (screen.height - top - (screen.renderer.live() ? 42 : 33) - noteHeight) / count;
         for (int index = 0; index < count; index++) {
             int i = order.get(index), y = top + index * row;
             var seat = game.seats().get(i);
@@ -305,6 +313,17 @@ final class TableResults extends Gui {
                         wx += ws;
                     }
                 }
+            }
+        }
+        if (!noteLines.isEmpty()) {
+            int notesTop = top + count * row;
+            int boxHeight = noteHeight - 2;
+            groove(12, notesTop, screen.width - 24, boxHeight, false, false);
+            int ny = notesTop + 3;
+            for (String line : noteLines) {
+                if (ny + 10 > notesTop + boxHeight) break;
+                centered(line, screen.width / 2, ny, screen.width - 36, GOLD);
+                ny += 10;
             }
         }
     }

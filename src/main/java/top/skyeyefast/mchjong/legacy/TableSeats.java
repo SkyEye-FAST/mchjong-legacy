@@ -90,6 +90,10 @@ public final class TableSeats {
     }
 
     private static void open(EntityPlayer player, TableEntity table, int guiId) {
+        if (table.corrupt()) {
+            player.sendMessage(new TextComponentTranslation("message.mchjong.corrupt"));
+            return;
+        }
         if (!physical(table)) {
             sit(player, table, -1, guiId);
             return;
@@ -120,6 +124,10 @@ public final class TableSeats {
         if (world.isRemote || player.world != world || !player.isEntityAlive() || player.isSpectator()
                 || table.isInvalid() || !world.isBlockLoaded(pos) || world.getTileEntity(pos) != table
                 || player.getDistanceSqToCenter(pos) > 64) return false;
+        if (table.corrupt()) {
+            player.sendMessage(new TextComponentTranslation("message.mchjong.corrupt"));
+            return false;
+        }
         var room = table.session();
         if (player.isRiding() && !mounted(player, table)) return false;
         if (seat >= (room == null ? 4 : room.capacity()) || seat < -1) return fail(player, "inactive_seat");

@@ -20,6 +20,7 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.RayTraceResult;
 import net.minecraft.world.IBlockAccess;
 import net.minecraft.world.World;
+import top.skyeyefast.mchjong.engine.LegacyDebug;
 
 public final class TableBlock extends Block {
     private static final AxisAlignedBB TOP = new AxisAlignedBB(0, 12 / 16.0, 0, 1, 1, 1);
@@ -114,8 +115,8 @@ public final class TableBlock extends Block {
     @Override public void breakBlock(World world, BlockPos pos, IBlockState state) {
         if (!world.isRemote && world.getTileEntity(pos) instanceof TableEntity table) {
             table.flushReplays();
-            if (table.session() != null && MchjongLegacy.replays != null)
-                MchjongLegacy.replays.retainOnRemoval(table.session().pendingReplays());
+            if (table.session() != null && !LegacyDebug.tainted(table.session()) && MchjongLegacy.replays != null)
+                MchjongLegacy.replays.retainOnRemoval(table.session());
             for (int slot = 0; slot < table.equipment.getSlots(); slot++) {
                 var stack = table.equipment.extractItem(slot, 1, false);
                 if (!stack.isEmpty()) InventoryHelper.spawnItemStack(world, pos.getX(), pos.getY(), pos.getZ(), stack);

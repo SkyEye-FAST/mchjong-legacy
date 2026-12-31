@@ -1,10 +1,6 @@
 package top.skyeyefast.mchjong.legacy;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.LinkOption;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -12,9 +8,6 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import javax.annotation.Nullable;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
 import net.minecraft.command.CommandBase;
 import net.minecraft.command.CommandException;
 import net.minecraft.command.ICommandSender;
@@ -28,128 +21,96 @@ import org.apache.logging.log4j.Logger;
 import top.skyeyefast.mchjong.engine.MahjongVariant;
 import top.skyeyefast.mchjong.engine.ReplayCodec;
 import top.skyeyefast.mchjong.engine.ReplayMatch;
+import top.skyeyefast.mchjong.engine.TableSession;
 import top.skyeyefast.mchjong.engine.VariantDefinitions;
+import top.skyeyefast.mchjong.engine.stats.ProfileView;
 import top.skyeyefast.mchjong.replay.ReplayStore;
-import top.skyeyefast.mchjong.stats.PlayerProfiles;
+import top.skyeyefast.mchjong.stats.LegacyStatistics;
 
 final class ReplayCommand extends CommandBase {
     private static final Logger LOG = LogManager.getLogger("mchjong");
     private final MinecraftServer server;
     private final ReplayStore store;
-    private final Path recovery;
-    private volatile boolean replayAllowed;
-    private final Set<Path> unreadableRecovery = new HashSet<>();
-    private final PlayerProfiles profiles;
-    private final ScheduledExecutorService reader = Executors.newSingleThreadScheduledExecutor(
-        task -> new Thread(task, "mchjong-archive"));
+    private final LegacyStatistics statistics;
     private final Set<UUID> pending = new HashSet<>();
     private final TableInvitations invitations = new TableInvitations();
 
     ReplayCommand(MinecraftServer server) {
         this.server = server;
-        var root = server.getWorld(0).getSaveHandler().getWorldDirectory().toPath();
-        store = new ReplayStore(root.resolve("data/mchjong/replays"));
-        profiles = new PlayerProfiles(root.resolve("data/mchjong/statistics"));
-        recovery = root.resolve("data/mchjong/replays-pending");
-        replaysEnabled();
-        reader.scheduleWithFixedDelay(this::drainRecovery, 0, 60, TimeUnit.SECONDS);
+        var data = server.getWorld(0).getSaveHandler().getWorldDirectory().toPath().resolve("data/mchjong");
+        store = new ReplayStore(data.resolve("replays"));
+        statistics = new LegacyStatistics(data, server::addScheduledTask, store);
+        statistics.start(replaysEnabled());
     }
 
-    void close() { reader.shutdown(); }
+    void close() { statistics.stop(); }
 
-    boolean archive(ReplayMatch match) {
-        try {
-            if (replaysEnabled()) synchronized (store) { store.save(match); }
-        } catch (ReplayStore.Oversized oversized) {
-            LOG.warn("Skipping oversized replay {}", match.id());
-        } catch (IOException | RuntimeException failure) {
-            LOG.error("Cannot archive replay {}", match.id(), failure);
-            return false;
-        }
-        reader.execute(() -> {
-            try { profiles.record(match); }
-            catch (IOException | RuntimeException failure) {
-                LOG.error("Cannot update statistics for {}", match.id(), failure);
-            }
-        });
-        return true;
+    boolean flush(TableSession session) throws IOException {
+        return statistics.flush(session, replaysEnabled());
     }
 
     /** A removed table has no tile save in which to keep failed completed-hand writes. */
-    void retainOnRemoval(List<ReplayMatch> pending) {
-        if (!replaysEnabled()) return; // Don't write concealed hands when the world disables replays.
-        for (var match : pending) {
-            try {
-                byte[] bytes = ReplayCodec.encode(match).getBytes(StandardCharsets.UTF_8);
-                if (bytes.length > ReplayStore.MAX_BYTES) continue;
-                String name = match.id() + "-" + match.handCount() + "-" + match.updatedAt()
-                    + "-" + (match.complete() ? "complete" : "ongoing") + ".json";
-                ReplayStore.atomicWrite(recovery.resolve(name), bytes);
-            } catch (RuntimeException | IOException failure) {
-                LOG.error("Could not journal completed hands from removed table {}", match.tableId(), failure);
-            }
-        }
-    }
-
-    private void drainRecovery() {
-        if (!replayAllowed || !Files.isDirectory(recovery)) return;
-        try (var files = Files.list(recovery)) {
-            for (Path file : files.filter(p -> p.getFileName().toString().endsWith(".json"))
-                    .filter(p -> Files.isRegularFile(p, LinkOption.NOFOLLOW_LINKS)).sorted().toList()) {
-                ReplayMatch match;
-                try (var input = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
-                    byte[] bytes = input.readNBytes(ReplayStore.MAX_BYTES + 1);
-                    if (bytes.length > ReplayStore.MAX_BYTES) throw new IOException("Replay journal entry exceeds limit");
-                    match = ReplayCodec.decode(new String(bytes, StandardCharsets.UTF_8), ReplayMatch.class);
-                    if (!file.getFileName().toString().startsWith(match.id().toString() + "-"))
-                        throw new IOException("Replay journal identity mismatch");
-                    ReplayCodec.validate(match);
-                } catch (IOException | RuntimeException failure) {
-                    if (unreadableRecovery.add(file)) LOG.warn("Cannot read replay journal entry {}", file.getFileName(), failure);
-                    continue;
-                }
-                try {
-                    synchronized (store) {
-                        if (!replayAllowed) return;
-                        store.save(match);
-                    }
-                    profiles.record(match);
-                    Files.deleteIfExists(file);
-                    unreadableRecovery.remove(file);
-                } catch (IOException | RuntimeException failure) {
-                    LOG.warn("Will retry replay journal entry {}", file.getFileName(), failure);
-                }
-            }
-        } catch (IOException | RuntimeException failure) {
-            LOG.warn("Cannot scan the replay recovery queue", failure);
-        }
+    void retainOnRemoval(TableSession session) {
+        statistics.retainOnRemoval(session, replaysEnabled());
     }
 
     private boolean replaysEnabled() {
-        replayAllowed = LegacyWorldSettings.of(server).policy().replaysEnabled();
-        return replayAllowed;
+        return LegacyWorldSettings.of(server).policy().replaysEnabled();
     }
 
     @Override public String getName() { return "mchjong"; }
+
+    /** Replays stay closed while the player is seated in a match in progress, including a paused one. */
+    private static boolean seatedInMatch(EntityPlayerMP player) {
+        if (player.getRidingEntity() instanceof SeatEntity seat
+                && player.world.isBlockLoaded(seat.tablePos())
+                && player.world.getTileEntity(seat.tablePos()) instanceof TableEntity table
+                && !table.isInvalid() && table.session() != null && TableSeats.mounted(player, table)
+                && table.session().lifecycle() == TableSession.Lifecycle.PLAYING
+                && table.session().seatOf(player.getUniqueID()) >= 0) {
+            return true;
+        }
+        return player.openContainer instanceof TableContainer container
+            && container.table().session() != null
+            && container.table().session().lifecycle() == TableSession.Lifecycle.PLAYING
+            && container.table().session().seatOf(player.getUniqueID()) >= 0;
+    }
 
     void profile(EntityPlayerMP player, TableContainer table) {
         UUID id = player.getUniqueID();
         var server = player.getServerWorld().getMinecraftServer();
         String name = player.getName();
-        if (server == null || !table.inLobby() || !pending.add(id)) return;
-        reader.execute(() -> {
-            TableNetwork.Profile result = null;
-            try { result = new TableNetwork.Profile(table.windowId, profiles.load(id, name, store)); }
-            catch (IOException | RuntimeException failure) { LOG.error("Cannot load statistics for {}", id, failure); }
-            var response = result;
+        if (server == null || !table.inLobby()) return;
+        ProfileView cached = statistics.cachedProfile(id);
+        if (cached != null) {
+            TableNetwork.sendProfile(player, new TableNetwork.Profile(table.windowId, cached));
+            return;
+        }
+        if (!pending.add(id)) return;
+        if (!statistics.execute(() -> {
+            ProfileView loaded = null;
+            boolean failed = false;
+            try { loaded = statistics.loadProfile(id); }
+            catch (IOException | RuntimeException failure) {
+                failed = true;
+                LOG.error("Cannot load statistics for {}", id, failure);
+            }
+            ProfileView view = loaded;
+            boolean error = failed;
             server.addScheduledTask(() -> {
                 pending.remove(id);
+                if (view != null) statistics.cacheProfile(id, view);
                 if (player.openContainer != table || !table.inLobby() || server.getPlayerList().getPlayerByUUID(id) != player) return;
-                if (response != null) TableNetwork.sendProfile(player, response);
-                else player.sendMessage(new TextComponentTranslation("message.mchjong.replay_unavailable"));
+                if (error) player.sendMessage(new TextComponentTranslation("message.mchjong.replay_unavailable"));
+                else TableNetwork.sendProfile(player, new TableNetwork.Profile(table.windowId,
+                    view != null ? view : new ProfileView(id, name, 0, 0, 0, List.of())));
             });
-        });
+        })) {
+            pending.remove(id);
+            player.sendMessage(new TextComponentTranslation("message.mchjong.statistics_unavailable"));
+        }
     }
+
     @Override public String getUsage(ICommandSender sender) {
         return "/mchjong <replays|profile [player]|leaderboard [variant] [players]|invite|accept|decline|world|table|host|clock>";
     }
@@ -205,7 +166,7 @@ final class ReplayCommand extends CommandBase {
             var counts = VariantDefinitions.seatCounts(variant);
             int players = args.length == 3 ? parseInt(args[2], counts.getFirst(), counts.getLast()) : counts.getLast();
             if (!counts.contains(players)) throw new WrongUsageException(getUsage(sender));
-            requestLeaderboard(server, player, variant, players);
+            requestLeaderboard(player, variant, players);
             return;
         }
         if (args.length >= 2 && args[0].equals("replay") && (args.length == 2 || remove)) {
@@ -221,14 +182,15 @@ final class ReplayCommand extends CommandBase {
 
         if (!replaysEnabled()) throw new CommandException("message.mchjong.replay_unavailable");
         var origin = player.openContainer;
-        if (origin instanceof TableContainer table && !table.inLobby())
+        if (seatedInMatch(player) || origin instanceof TableContainer table && !table.inLobby())
             throw new CommandException("message.mchjong.replays_in_match");
         if (!pending.add(owner)) throw new CommandException("message.mchjong.replay_busy");
-        reader.execute(() -> {
+        if (!statistics.execute(() -> {
             var response = read(owner, match, query, remove);
             server.addScheduledTask(() -> {
                 pending.remove(owner);
-                if (!replaysEnabled() || server.getPlayerList().getPlayerByUUID(owner) != player || player.openContainer != origin) return;
+                if (!replaysEnabled() || server.getPlayerList().getPlayerByUUID(owner) != player
+                        || player.openContainer != origin || seatedInMatch(player)) return;
                 if (origin instanceof TableContainer table) {
                     if (!table.inLobby()) return;
                     if (response != null) response.window = table.windowId;
@@ -239,7 +201,10 @@ final class ReplayCommand extends CommandBase {
                     if (!response.index) MahjongAdvancements.supply(player, "basics/review_replay");
                 }
             });
-        });
+        })) {
+            pending.remove(owner);
+            throw new CommandException("message.mchjong.replay_unavailable");
+        }
     }
 
     private static MahjongVariant recordedVariant(String key) {
@@ -266,43 +231,54 @@ final class ReplayCommand extends CommandBase {
         UUID requester = viewer.getUniqueID();
         if (viewer.openContainer != viewer.inventoryContainer)
             throw new CommandException("message.mchjong.replays_in_match");
-        if (!pending.add(requester)) throw new CommandException("message.mchjong.statistics_busy");
         EntityPlayerMP online = target == null ? viewer : server.getPlayerList().getPlayerByUsername(target);
         String name = online == null ? target : online.getName();
-        UUID onlineId = online == null ? null : online.getUniqueID();
-        reader.execute(() -> {
+        UUID uuid = online == null ? statistics.find(target) : online.getUniqueID();
+        if (uuid == null && !statistics.ready())
+            throw new CommandException("message.mchjong.statistics_loading");
+        if (uuid == null)
+            throw new CommandException("message.mchjong.statistics_unknown_player", name);
+        ProfileView cached = statistics.cachedProfile(uuid);
+        if (cached != null) {
+            TableNetwork.sendProfile(viewer, new TableNetwork.Profile(0, cached));
+            return;
+        }
+        if (!pending.add(requester)) throw new CommandException("message.mchjong.statistics_busy");
+        UUID targetId = uuid;
+        boolean targetOnline = online != null;
+        if (!statistics.execute(() -> {
             try {
-                UUID id = onlineId == null ? profiles.find(name) : onlineId;
-                if (id == null) finishStatistics(server, viewer,
-                    () -> viewer.sendMessage(new TextComponentTranslation("message.mchjong.statistics_unknown_player", name)));
-                else {
-                    var profile = profiles.load(id, name, store);
-                    finishStatistics(server, viewer, () -> TableNetwork.sendProfile(viewer, new TableNetwork.Profile(0, profile)));
-                }
+                var loaded = statistics.loadProfile(targetId);
+                finishStatistics(server, viewer, () -> {
+                    if (loaded != null) statistics.cacheProfile(targetId, loaded);
+                    if (loaded != null) TableNetwork.sendProfile(viewer, new TableNetwork.Profile(0, loaded));
+                    else if (targetOnline) TableNetwork.sendProfile(viewer,
+                        new TableNetwork.Profile(0, new ProfileView(targetId, name, 0, 0, 0, List.of())));
+                    else viewer.sendMessage(new TextComponentTranslation("message.mchjong.statistics_unknown_player", name));
+                });
             } catch (IOException | RuntimeException failure) {
                 LOG.warn("Cannot read statistics for {}", name, failure);
                 finishStatistics(server, viewer,
                     () -> viewer.sendMessage(new TextComponentTranslation("message.mchjong.statistics_unavailable")));
             }
-        });
+        })) {
+            pending.remove(requester);
+            throw new CommandException("message.mchjong.statistics_unavailable");
+        }
     }
 
-    private void requestLeaderboard(MinecraftServer server, EntityPlayerMP viewer, MahjongVariant variant, int players)
+    private void requestLeaderboard(EntityPlayerMP viewer, MahjongVariant variant, int players)
             throws CommandException {
         UUID requester = viewer.getUniqueID();
         if (viewer.openContainer != viewer.inventoryContainer)
             throw new CommandException("message.mchjong.replays_in_match");
-        if (!pending.add(requester)) throw new CommandException("message.mchjong.statistics_busy");
-        reader.execute(() -> {
-            try {
-                var leaderboard = profiles.leaderboard(variant, players, requester);
-                finishStatistics(server, viewer, () -> TableNetwork.sendLeaderboard(viewer, leaderboard));
-            } catch (IOException | RuntimeException failure) {
-                LOG.warn("Cannot read leaderboard for {}", variant, failure);
-                finishStatistics(server, viewer,
-                    () -> viewer.sendMessage(new TextComponentTranslation("message.mchjong.statistics_unavailable")));
-            }
-        });
+        if (!statistics.ready()) throw new CommandException("message.mchjong.statistics_loading");
+        try {
+            TableNetwork.sendLeaderboard(viewer, statistics.leaderboard(variant, players, requester));
+        } catch (RuntimeException failure) {
+            LOG.warn("Cannot build leaderboard for {}", variant, failure);
+            throw new CommandException("message.mchjong.statistics_unavailable");
+        }
     }
 
     private void finishStatistics(MinecraftServer server, EntityPlayerMP viewer, Runnable reply) {

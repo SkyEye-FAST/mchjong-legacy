@@ -49,6 +49,8 @@ public final class TableEntity extends TileEntity implements ITickable {
 
     private long equipmentRevision;
 
+    boolean corrupt() { return unreadableSession != null; }
+
     public boolean canEquip() { return unreadableSession == null && (session == null || session.lobby()); }
 
     boolean canEquip(EntityPlayer player) {
@@ -82,6 +84,10 @@ public final class TableEntity extends TileEntity implements ITickable {
 
     void openStorage(EntityPlayer player) {
         if (world.isRemote || player.isSpectator()) return;
+        if (unreadableSession != null) {
+            player.sendMessage(new TextComponentTranslation("message.mchjong.corrupt"));
+            return;
+        }
         if (!canEquip()) {
             player.sendStatusMessage(new TextComponentTranslation("message.mchjong.equipment_locked"), true);
             return;
@@ -99,6 +105,10 @@ public final class TableEntity extends TileEntity implements ITickable {
     boolean useCloth(EntityPlayer player, net.minecraft.item.ItemStack stack) {
         if (stack.getItem() != Equipment.CLOTH) return false;
         if (world.isRemote || player.isSpectator()) return true;
+        if (unreadableSession != null) {
+            player.sendMessage(new TextComponentTranslation("message.mchjong.corrupt"));
+            return true;
+        }
         if (!canEquip()) {
             player.sendStatusMessage(new TextComponentTranslation("message.mchjong.equipment_locked"), true);
             return true;
@@ -276,7 +286,7 @@ public final class TableEntity extends TileEntity implements ITickable {
 
     TableView snapshot(UUID actor, boolean calculator, LegacyWorldSettings.Policy policy, boolean canEditWorld) {
         return TableView.ofProblems(session, actor, drawers == null ? null : drawers.view(session.viewerSeat(actor)), calculator,
-            equipmentProblems, bots.state(session), policy, canEditWorld);
+            equipmentProblems, bots.state(session), policy, canEditWorld, equipment.redOptions());
     }
 
     private void syncDrawers() {
@@ -321,7 +331,7 @@ public final class TableEntity extends TileEntity implements ITickable {
         }
         if (session == null) {
             if (unreadableSession != null) {
-                player.sendStatusMessage(new TextComponentTranslation("message.mchjong.table_unavailable"), true);
+                player.sendMessage(new TextComponentTranslation("message.mchjong.corrupt"));
                 return false;
             }
             session = VariantDefinitions.createDefaultSession(UUID.randomUUID(), RANDOM.nextLong());
@@ -373,17 +383,10 @@ public final class TableEntity extends TileEntity implements ITickable {
         boolean restored = preparedSession != session;
         applyWorldPolicy();
         flushExperience();
-        if (world.getTotalWorldTime() >= retryArchive) flushReplays();
-        if (session.lobby() && session.host() < 0 && !session.hasPendingSideEffects()) {
-            publicTables.clear(this);
-            session = null;
-            bots.prepare(null);
-            preparedSession = null;
-            markDirty();
-            return;
-        }
+        flushReplays();
+        boolean emptyLobby = session.lobby() && session.host() < 0;
         long previous = session.revision();
-        if (restored || world.getTotalWorldTime() % 20 == 0) {
+        if (restored || (!emptyLobby && world.getTotalWorldTime() % 20 == 0)) {
             for (var member : session.participants()) {
                 if (!member.entityBot()) continue;
                 var maid = ((WorldServer) world).getEntityFromUuid(member.id());
@@ -474,14 +477,19 @@ public final class TableEntity extends TileEntity implements ITickable {
     }
 
     void flushReplays() {
-        if (session == null) return;
-        for (var match : session.pendingReplays()) {
-            if (!LegacyDebug.tainted(session) && !MchjongLegacy.replays.archive(match)) {
-                retryArchive = world.getTotalWorldTime() + 1200;
-                markDirty();
-                return;
-            }
-            session.acknowledgeReplay(match.id());
+        if (session == null || session.pendingReplays().isEmpty()) return;
+        if (LegacyDebug.tainted(session)) {
+            for (var match : session.pendingReplays()) session.acknowledgeReplay(match.id());
+            markDirty();
+            return;
+        }
+        if (world.getTotalWorldTime() < retryArchive || MchjongLegacy.replays == null) return;
+        try {
+            if (MchjongLegacy.replays.flush(session)) markDirty();
+        } catch (java.io.IOException | RuntimeException failure) {
+            retryArchive = world.getTotalWorldTime() + 1200;
+            org.apache.logging.log4j.LogManager.getLogger("mchjong")
+                .error("Cannot archive completed mahjong hands at {}; they remain in the table save", pos, failure);
             markDirty();
         }
     }
@@ -510,11 +518,18 @@ public final class TableEntity extends TileEntity implements ITickable {
         session.synchronizeSeats(seats, connected);
     }
 
+    private boolean canSupplyRules(TableRules rules) {
+        // A Washizu mahjong set never fits in one box; lobby preparation pairs its glass and opaque boxes.
+        return !(rules instanceof RiichiRules riichi)
+            || riichi.preset() == RiichiPreset.WASHIZU
+            || equipment.canSupplyReds(riichi.sanma(), riichi.redFives());
+    }
+
     void proposeRules(UUID actor, AwardNetwork.Proposal request) {
         if (session == null || !session.lobby() || !session.incarnation().equals(request.incarnation)
                 || session.viewerSeat(actor) < 0) return;
         applyWorldPolicy();
-        if (!request.apply(session, actor, LegacyAwards.current())) return;
+        if (!request.apply(session, actor, LegacyAwards.current(), this::canSupplyRules)) return;
         configureEquipment(session);
         markDirty();
     }
@@ -572,7 +587,7 @@ public final class TableEntity extends TileEntity implements ITickable {
                 if (index < 0 || index > 1 || !session.configureConvenienceHints(actor, token, index == 1)) return;
             }
             case RULES -> {
-                if (!new MatchRules(session.variant(), index, request.arguments).apply(session, actor, token)) return;
+                if (!new MatchRules(session.variant(), index, request.arguments).apply(session, actor, token, this::canSupplyRules)) return;
                 configureEquipment(session);
             }
             case PROFILE -> {
@@ -646,7 +661,11 @@ public final class TableEntity extends TileEntity implements ITickable {
                 if (index == 0) session.confirmNextHand(actor, id, request.incarnation, token);
             }
             case EXIT -> {
-                if (session.decision() == token) session.requestExit(actor);
+                if (session.decision() != token || !session.requestExit(actor)) {
+                    var player = world.getPlayerEntityByUUID(actor);
+                    if (player != null) player.sendMessage(new TextComponentTranslation("message.mchjong.exit_unavailable"));
+                    return;
+                }
             }
             case AGREE, DECLINE -> session.answerExit(actor, token, request.kind == TableNetwork.Kind.AGREE);
             case STATISTICS -> { return; }

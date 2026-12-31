@@ -14,8 +14,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Recipient-only golden seat-hint particles over assigned stools during room positioning, and multi-problem equipment readiness reporting in the lobby help dialog.
 - Washizu 3D projected glass faces on the felt for opponents' standing glass tiles, matching-tile hover highlights in both seated and immersive views, Riichi exhaustive draw tenpai wait tiles, and full scoring receipts for MCR, Hong Kong, and Zung Jung matches.
 - Direct side-drawer opening (both from the world and from the 3D seated table view), `Pay Exact` exact-change payments with physical-vs-score balance comparisons and reserve tooltips in `DrawerPanel`, and Free Play 3D dice/wall-open/discard-take clicking.
-- Hold-to-show viewer-relative point differences (`TablePointDisplay`) across seat cards, the immersive console, and the 3D table console when holding left-click on empty table space, plus right-click cancellation for 2-step Riichi and Taiwan Declare Ready selections.
-- Variant-specific HUD round captions and seat badges (Sichuan void suit and won status, MCR forbidden-win badge and flower-replacement banner, Taiwan declared-ready badge), Sichuan multiple-winner banners, Sichuan `VOIDING` hand-tile selection, Taiwan 2-step Declare Ready, Hong Kong robbing-kong action label, and Free Play proposer/agreed counts and Riichi honba labels.
+- Hold-to-show viewer-relative point differences (`TablePointDisplay`) across seat cards, the immersive console, and the 3D table console when holding left-click on empty table space, plus right-click cancellation for 2-step Riichi selection.
+- Variant-specific HUD round captions and seat badges (Sichuan void suit and won status, MCR forbidden-win badge and flower-replacement banner, Taiwan declared-ready badge), Sichuan multiple-winner banners, Sichuan `VOIDING` hand-tile selection, Hong Kong robbing-kong action label, and Free Play proposer/agreed counts and Riichi honba labels.
 - Animated settlement point-change screen (`SettlementPoints`) with staggered plaques, sweeping payment arrows, rolling score counters, and pre/post-hand rank transitions; server-driven settlement countdown and confirmed states with automatic tab transition; full Sichuan multi-winner/exhaustive-draw/wait-tile receipts, MCR invalid-win penalties, Hong Kong liability/payment notes, and Zung Jung split/responsible payment notes.
 - Per-box physical tile back preset support (`MchjongBackPreset`) in `BoxScreen`, `BoxInventory`, `TableAppearance`, and table/hand rendering, alongside rich mahjong box item tooltips (tile count, red-five preset, and playable-set status).
 
@@ -31,6 +31,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - Restricted `mahjong_stool` creative tab and JEI/HEI entries to one default wood variant (oak) per dye color instead of listing all wood × color combinations, and limited JEI wood recipe examples to the six craftable 1.12 woods.
+- Included MCR hand penalties in projected score deltas and displayed penalty notes on draw result screens.
+- Kept empty table sessions persisted so variant, rule, and time control settings remain after all players leave.
+- Blocked `/mchjong replays` and `/mchjong replay` while seated in an active match even when the table screen is closed, re-checking before sending async results.
+- Made `match_monitor` mineable bare-handed with hardness 2.5 (still faster with pickaxes) and set `table_space` push reaction to `BLOCK`.
+- Reused main-mod `StatisticsPersistence` and `StatisticsImport` (`LegacyStatistics`) so statistics are journaled, retried, acknowledged only after persistence, retained on table removal even when replays are disabled, and backfilled on startup including legacy `replays-pending` entries.
+- Rendered Taiwan `ready_discard` actions as individual action buttons with tile icons instead of the unused `declare_ready` branch, and restricted Left/Right/Enter keyboard selection to legal Riichi tiles during 2-step Riichi declaration.
+- Sent `message.mchjong.exit_unavailable` when ending a match is rejected, and `message.mchjong.corrupt` when interacting with a table whose saved session cannot be loaded.
+- Validated Riichi Red Fives settings against usable box stock on both server and client rules editor (exempting Washizu mahjong).
+- Masked unrevealed dora and ura dora indicators in Washizu replay wall panels.
+- Removed uncraftable calcite and amethyst from `basics/material_collector` and updated `material_collector` and `crystal_set` descriptions across all four locales.
 
 ## [0.2.1] - 2026-12-27
 

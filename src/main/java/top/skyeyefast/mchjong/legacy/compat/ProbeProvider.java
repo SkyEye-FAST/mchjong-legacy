@@ -29,5 +29,7 @@ public final class ProbeProvider implements Function<ITheOneProbe, Void>, IProbe
         info.text(IProbeInfo.STARTLOC + "variant.mchjong." + session.variant().key() + IProbeInfo.ENDLOC);
         info.text(IProbeInfo.STARTLOC + "legacy.mchjong.seats" + IProbeInfo.ENDLOC
             + " " + Integer.bitCount(session.seated()) + "/" + session.capacity());
+        if (session.host() < 0 && table.canEquip() && !table.equipmentReady())
+            info.text(IProbeInfo.STARTLOC + "legacy.mchjong.missing_equipment" + IProbeInfo.ENDLOC);
     }
 }

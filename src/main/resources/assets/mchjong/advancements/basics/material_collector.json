@@ -1,20 +1,8 @@
 {
   "criteria": {
-    "amethyst": {
-      "conditions": {
-        "event": "basics/material_collector/amethyst"
-      },
-      "trigger": "mchjong:supply_action"
-    },
     "bone": {
       "conditions": {
         "event": "basics/material_collector/bone"
-      },
-      "trigger": "mchjong:supply_action"
-    },
-    "calcite": {
-      "conditions": {
-        "event": "basics/material_collector/calcite"
       },
       "trigger": "mchjong:supply_action"
     },
@@ -55,13 +43,7 @@
   "parent": "mchjong:basics/print_deck",
   "requirements": [
     [
-      "amethyst"
-    ],
-    [
       "bone"
-    ],
-    [
-      "calcite"
     ],
     [
       "glass"

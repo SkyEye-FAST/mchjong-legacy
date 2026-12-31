@@ -73,18 +73,28 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
 
     record Lobby(RoomSeating.Stage stage, boolean manual, TimeControl clock, boolean manualTimeout,
                  PlayerHandVisibility visibility, boolean openHands, MatchRules rules, PreparationProblem equipmentProblem,
-                 List<PreparationProblem> equipmentProblems, List<ExternalBot> externalBots) {
+                 List<PreparationProblem> equipmentProblems, List<ExternalBot> externalBots, Integer redOptions) {
+        static final int ALL_RED_OPTIONS = 0x3F;
+
+        Lobby(RoomSeating.Stage stage, boolean manual, TimeControl clock, boolean manualTimeout,
+              PlayerHandVisibility visibility, boolean openHands, MatchRules rules, PreparationProblem equipmentProblem,
+              List<PreparationProblem> equipmentProblems, List<ExternalBot> externalBots) {
+            this(stage, manual, clock, manualTimeout, visibility, openHands, rules, equipmentProblem,
+                equipmentProblems, externalBots, ALL_RED_OPTIONS);
+        }
+
         Lobby(RoomSeating.Stage stage, boolean manual, TimeControl clock, boolean manualTimeout,
               PlayerHandVisibility visibility, boolean openHands, MatchRules rules, PreparationProblem equipmentProblem,
               List<ExternalBot> externalBots) {
             this(stage, manual, clock, manualTimeout, visibility, openHands, rules, equipmentProblem,
-                equipmentProblem == null ? List.of() : List.of(equipmentProblem), externalBots);
+                equipmentProblem == null ? List.of() : List.of(equipmentProblem), externalBots, ALL_RED_OPTIONS);
         }
         Lobby {
             equipmentProblems = equipmentProblems == null
                 ? (equipmentProblem == null ? List.of() : List.of(equipmentProblem)) : List.copyOf(equipmentProblems);
             if (equipmentProblem == null && !equipmentProblems.isEmpty()) equipmentProblem = equipmentProblems.getFirst();
             externalBots = externalBots == null ? List.of() : List.copyOf(externalBots);
+            if (redOptions == null) redOptions = ALL_RED_OPTIONS;
         }
     }
     record Member(String name, boolean bot, boolean ready, PlayerPresence presence, int wind, String difficulty,
@@ -186,6 +196,13 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
     static TableView ofProblems(TableSession session, UUID actor, PaymentDrawers.View drawers, boolean calculator,
                                 List<PreparationProblem> equipmentProblems, BotServiceState botService,
                                 LegacyWorldSettings.Policy worldPolicy, boolean canEditWorld) {
+        return ofProblems(session, actor, drawers, calculator, equipmentProblems, botService, worldPolicy, canEditWorld,
+            Lobby.ALL_RED_OPTIONS);
+    }
+
+    static TableView ofProblems(TableSession session, UUID actor, PaymentDrawers.View drawers, boolean calculator,
+                                List<PreparationProblem> equipmentProblems, BotServiceState botService,
+                                LegacyWorldSettings.Policy worldPolicy, boolean canEditWorld, int redOptions) {
         var room = session.roomView(actor);
         var members = new ArrayList<Member>();
         var controls = new ArrayList<Option>();
@@ -207,7 +224,7 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
         var lobby = room.lobby() ? new Lobby(room.seating(), room.manual(), session.timeControl(), room.manualTimeout(),
             riichi == null ? null : riichi.playerHandVisibility(), riichi != null && riichi.openHands(),
             MatchRules.current(session), equipmentProblems.isEmpty() ? null : equipmentProblems.getFirst(),
-            equipmentProblems, riichi == null ? List.of() : riichi.externalBots()) : null;
+            equipmentProblems, riichi == null ? List.of() : riichi.externalBots(), redOptions) : null;
         var live = room.lobby() || riichi == null ? null : riichi.view(actor);
         boolean computeWaits = room.convenienceHints() && room.viewerSeat() >= 0 && !room.lobby()
             && !room.paused() && room.exitVote() == null && room.settlement() == null && free == null;
@@ -515,10 +532,20 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
             case McrSession s -> {
                 var match = s.view(actor);
                 var v = match.game();
+                List<Long> combinedDeltas = List.of();
+                if (v.result() != null) {
+                    combinedDeltas = new ArrayList<>(deltas(v.result().deltas()));
+                    for (var penalty : v.penalties()) {
+                        if (penalty.handNumber() != v.handNumber()) continue;
+                        for (int seat = 0; seat < combinedDeltas.size(); seat++) {
+                            combinedDeltas.set(seat, combinedDeltas.get(seat) + penalty.deltas().get(seat));
+                        }
+                    }
+                }
                 yield new Game(v.decision(), v.handNumber(), v.turn(), v.remaining(),
                     v.focus() == null ? -1 : v.focus().tile(), viewer < 0 ? -1 : seconds(match.clocks().get(viewer)), v.handling(), v.dealer(),
                     v.result() instanceof McrSettlement.Win win ? List.of(win.winner()) : List.of(),
-                    v.result() == null ? List.of() : deltas(v.result().deltas()), v.wall(), v.phase().name(), false, false,
+                    combinedDeltas, v.wall(), v.phase().name(), false, false,
                     v.seats().stream().map(TableView::seat).toList(),
                     v.actions().stream().map(a -> new Action(a.type(), a.tiles())).toList(),
                     results ? LiveHand.positions(CalculatorImports.fromLive(v))
