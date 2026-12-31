@@ -51,7 +51,8 @@ final class RoomLobby extends LobbyUi {
         view = next;
     }
 
-    private boolean host() { return view.viewer() == view.host() && view.exitVote() == null; }
+    private boolean member() { return view.viewer() >= 0 && view.viewer() < view.members().size(); }
+    private boolean host() { return member() && view.viewer() == view.host() && view.exitVote() == null; }
     private boolean gathering() { return view.lobby().stage() == RoomSeating.Stage.GATHERING; }
 
     private Runnable action(String name, Integer... args) {
@@ -153,16 +154,16 @@ final class RoomLobby extends LobbyUi {
         for (int i = 1; i < 4; i++) drawRect(21, links + 22 * i, 11 + sidebar, links + 22 * i + 1, 0x55000000);
         link(16, links + 1, sidebar, format(settings ? "room.mchjong.participants" : "lobby.mchjong.match_settings"),
             () -> settings = !settings);
-        link(16, links + 23, sidebar, format("ui.mchjong.invite"), view.worldPolicy().invitationsEnabled() || view.invite()
+        link(16, links + 23, sidebar, format("ui.mchjong.invite"), member() && (view.worldPolicy().invitationsEnabled() || view.invite())
             ? () -> { inviting = true; invitePage = 0; } : null);
-        link(16, links + 45, sidebar, format("replay.mchjong.title"), view.worldPolicy().replaysEnabled()
+        link(16, links + 45, sidebar, format("replay.mchjong.title"), member() && view.worldPolicy().replaysEnabled()
             ? () -> mc.player.sendChatMessage("/mchjong replays") : null);
-        link(16, links + 67, sidebar, format("profile.mchjong.title"),
-            () -> screen.choose(STATISTICS, view.roomDecision(), 0));
+        link(16, links + 67, sidebar, format("profile.mchjong.title"), member()
+            ? () -> screen.choose(STATISTICS, view.roomDecision(), 0) : null);
     }
 
     void profile(top.skyeyefast.mchjong.engine.stats.ProfileView data) {
-        if (editor != null || inviting || reserve != null || menuOpen()) return;
+        if (!member() || editor != null || inviting || reserve != null || menuOpen()) return;
         screen.clearTargets();
         profile = new LobbyProfile(this, data, view.members().get(view.viewer()), () -> profile = null);
     }
@@ -403,7 +404,7 @@ final class RoomLobby extends LobbyUi {
         String label = gathering()
             ? next != null ? view.lobby().manual() ? "room.mchjong.start_manual" : "room.mchjong.start_auto"
                 : host() ? "lobby.mchjong.wait_players" : "room.mchjong.wait_host"
-            : next == null ? "room.mchjong.take_seats" : view.members().get(view.viewer()).ready() ? "action.mchjong.unready" : "action.mchjong.ready";
+            : next == null ? "room.mchjong.take_seats" : member() && view.members().get(view.viewer()).ready() ? "action.mchjong.unready" : "action.mchjong.ready";
         PreparationProblem problem = view.lobby().equipmentProblem();
         String primary = format(next == null && problem != null ? problem.translationKey() : label);
         String secondary = format("action.mchjong.fill_bots");

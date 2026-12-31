@@ -578,4 +578,56 @@ final class LobbyTest {
         require(reopened.ordered(fp, inc).stream().map(FreePlayView.HandTile::index).toList()
             .equals(List.of(12, 10, 11)), "manual free play order persisted");
     }
+
+    @Test void calculatorDraftSeparatesWinningTileFitsVariantAndSnapshots() {
+        var riichi = HandCalculators.get(MahjongVariant.RIICHI).orElseThrow();
+        var draft = new CalculatorDraft(riichi, RiichiPreset.TENHOU_4.config());
+        // Add a sequence meld (1m2m3m), 10 concealed tiles, and a winning tile.
+        draft.target = CalculatorDraft.Target.SEQUENCE;
+        draft.add(draft.selection(Tile.id(0, 0, false)));
+        require(draft.target == CalculatorDraft.Target.HAND && draft.melds.size() == 1, "sequence meld placed");
+        int[] concealedKinds = {1, 1, 1, 2, 2, 3, 3, 4, 27, 28};
+        for (int i = 0; i < concealedKinds.length; i++) {
+            boolean red = i == 7;
+            draft.add(draft.selection(Tile.id(concealedKinds[i], 0, red)));
+        }
+        require(draft.needed() == 0 && draft.hand.size() == 10 && draft.winning == null, "13 slots filled");
+        int winTile = draft.selection(Tile.id(5, 0, false)).getFirst();
+        draft.add(List.of(winTile));
+        require(draft.hand.size() == 10 && Integer.valueOf(winTile).equals(draft.winning), "winning tile stored separately");
+
+        // Removing a hand tile must never demote winning into hand.
+        int removed = draft.hand.getFirst();
+        draft.remove(removed);
+        require(draft.hand.size() == 9 && Integer.valueOf(winTile).equals(draft.winning), "winning tile not demoted");
+
+        // Restore full 13 slots, then verify adding when needed() == 0 replaces winning.
+        draft.add(draft.selection(Tile.id(Tile.kind(removed), 0, false)));
+        int replacement = draft.selection(Tile.id(6, 0, false)).getFirst();
+        draft.add(List.of(replacement));
+        require(draft.hand.size() == 10 && Integer.valueOf(replacement).equals(draft.winning), "winning tile replaced");
+
+        // Snapshot/restore round-trip (E4).
+        var snap = draft.snapshot(null, List.of(25000L, 25000L, 25000L, 25000L));
+        var restored = CalculatorDraft.fromSnapshot(snap);
+        require(restored.calculator.variant() == MahjongVariant.RIICHI, "snapshot variant");
+        require(restored.hand.equals(draft.hand) && java.util.Objects.equals(restored.winning, draft.winning), "snapshot tiles");
+
+        // Discard moves discarded tile into seen and promotes winning into hand.
+        int toDiscard = restored.hand.getFirst();
+        require(restored.discard(toDiscard), "discard succeeds");
+        require(restored.seen.contains(toDiscard) && restored.winning == null && restored.hand.contains(replacement),
+            "discard moves tile to seen and winning to hand");
+
+        // setWinningKind selects an unused copy.
+        require(restored.setWinningKind(7) && restored.winning != null && Tile.kind(restored.winning) == 7,
+            "setWinningKind picks unused copy");
+
+        // Switching Riichi -> Sichuan drops sequence meld, honors, and red five while keeping fitting suited tiles.
+        var sichuan = HandCalculators.get(MahjongVariant.SICHUAN).orElseThrow();
+        draft.switchTo(sichuan, sichuan.presets().getFirst().rules(), true);
+        require(draft.melds.isEmpty(), "Sichuan drops sequence meld");
+        require(draft.hand.stream().noneMatch(t -> Tile.kind(t) >= 27 || Tile.red(t)), "Sichuan drops honors and red fives");
+        require(!draft.hand.isEmpty(), "Sichuan preserves fitting suited tiles");
+    }
 }

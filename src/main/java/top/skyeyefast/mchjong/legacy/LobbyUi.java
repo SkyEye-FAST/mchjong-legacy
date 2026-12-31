@@ -86,8 +86,9 @@ class LobbyUi extends Gui {
         if (over(x, y, w, 22) && font.getStringWidth(value) > span) hint(value);
     }
 
-    record Choice(String label, Runnable action, boolean current) {
-        Choice(String label, Runnable action) { this(label, action, false); }
+    record Choice(String label, Runnable action, boolean current, String hint) {
+        Choice(String label, Runnable action) { this(label, action, false, null); }
+        Choice(String label, Runnable action, boolean current) { this(label, action, current, null); }
     }
 
     private boolean anchored(int x, int y) { return menu != null && menu.anchorX == x && menu.anchorY == y; }
@@ -149,6 +150,7 @@ class LobbyUi extends Gui {
                 if (focused) outline(m.x + 3, y, rowWidth, 21, BRASS);
                 text(item.label(), m.x + 8, y + 6, rowWidth - 22, item.action() == null ? DISABLED : IVORY);
                 if (item.current()) Icon.CHECK.draw(m.x + rowWidth - 11, y + 7, GOLD);
+                if (over(m.x + 3, y, rowWidth, 21) && item.hint() != null) hint(item.hint());
             }
             scrollThumb(m.x + m.width - 5, m.y + 3, m.rows * 21, m.first, m.rows, m.items.size());
             screen.backdropTarget(0, 0, screen.width, screen.height, this::dismiss);

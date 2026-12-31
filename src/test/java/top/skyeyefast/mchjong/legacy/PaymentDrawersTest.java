@@ -54,4 +54,134 @@ final class PaymentDrawersTest {
         assertTrue(drawers.payExact(0, 0, 1, 3900));
         assertEquals(List.of(21100L, 28900L, 25000L, 25000L), drawers.view(0).holdings());
     }
+
+    @Test void physicalDrawersConserveStacksAcrossPrepSettlementSaveBreakAndMigration() {
+        net.minecraft.init.Bootstrap.register();
+        var table = new TableEntity();
+        var session = new top.skyeyefast.mchjong.engine.RiichiSession(java.util.UUID.randomUUID(),
+            top.skyeyefast.mchjong.engine.RiichiPreset.TENHOU_4.config(), 42L);
+        var host = java.util.UUID.randomUUID();
+        assertTrue(session.join(host, "Host", 0));
+        var actions = session.roomView(host).actions();
+        int fillIdx = -1;
+        for (int i = 0; i < actions.size(); i++) {
+            if (actions.get(i).type() == top.skyeyefast.mchjong.engine.RoomAction.Type.FILL_BOTS) fillIdx = i;
+        }
+        if (fillIdx >= 0) session.act(host, session.tableId(), session.incarnation(), session.decision(), fillIdx);
+        else {
+            for (int seat = 1; seat < 4; seat++) {
+                var list = session.roomView(host).actions();
+                for (int i = 0; i < list.size(); i++) {
+                    var a = list.get(i);
+                    if (a.type() == top.skyeyefast.mchjong.engine.RoomAction.Type.SET_BOT && a.arguments().getFirst() == seat) {
+                        session.act(host, session.tableId(), session.incarnation(), session.decision(), i);
+                        break;
+                    }
+                }
+            }
+        }
+        // BoxInventory.valid uses ItemStack(NBTTagCompound) which needs items registered in headless JUnit.
+        if (net.minecraft.item.Item.REGISTRY.getNameForObject(Equipment.STICK) == null) {
+            net.minecraftforge.fml.common.registry.ForgeRegistries.ITEMS.register(Equipment.STICK);
+        }
+        if (net.minecraft.item.Item.REGISTRY.getNameForObject(MchjongLegacy.BOX) == null) {
+            net.minecraftforge.fml.common.registry.ForgeRegistries.ITEMS.register(MchjongLegacy.BOX);
+        }
+        var box = new net.minecraft.item.ItemStack(MchjongLegacy.BOX);
+        Equipment.tag(box).setBoolean(BoxInventory.CASE, true);
+        var inv = new BoxInventory(box);
+        var kit = top.skyeyefast.mchjong.engine.PaymentMedium.POINT_STICKS.startingKit(25000, true);
+        int slot = BoxInventory.TILES;
+        for (var entry : kit.entrySet()) {
+            int remaining = entry.getValue() * 4;
+            while (remaining > 0) {
+                int take = Math.min(remaining, Equipment.STICK.getItemStackLimit(Equipment.money(Equipment.STICK, entry.getKey(), 1)));
+                inv.setStackInSlot(slot++, Equipment.money(Equipment.STICK, entry.getKey(), take));
+                remaining -= take;
+            }
+        }
+        inv.write(box);
+        assertEquals(0, table.equipment.drawerPoints(0));
+        table.equipment.setStackInSlot(0, box);
+        table.equipment.setManualPayments(true);
+
+        var prep = table.equipment.prepareMatch(session, false);
+        assertTrue(prep);
+        assertTrue(table.equipment.matchActive());
+        long totalBefore = 0;
+        for (int s = 0; s < 4; s++) totalBefore += table.equipment.drawerPoints(s);
+        assertEquals(100000L, totalBefore);
+
+        assertTrue(table.equipment.settleAutomatically(List.of(7000, -4000, -2000, -2000), 1));
+        assertEquals(1, table.equipment.centreSticks());
+        assertEquals(32000, table.equipment.drawerPoints(0));
+        assertEquals(21000, table.equipment.drawerPoints(1));
+        assertEquals(23000, table.equipment.drawerPoints(2));
+        assertEquals(23000, table.equipment.drawerPoints(3));
+
+        var nbt = table.equipment.serializeNBT();
+        var reloaded = new TableEntity();
+        reloaded.equipment.deserializeNBT(nbt);
+        assertEquals(1, reloaded.equipment.centreSticks());
+        assertEquals(32000, reloaded.equipment.drawerPoints(0));
+        assertTrue(reloaded.equipment.matchActive());
+
+        var returned = reloaded.equipment.disableManualPayments();
+        long returnedPoints = returned.stream().filter(st -> Equipment.points(st) > 0)
+            .mapToLong(st -> (long) Equipment.points(st) * st.getCount()).sum();
+        assertEquals(100000L, returnedPoints);
+        assertFalse(reloaded.equipment.matchActive());
+        assertEquals(0, reloaded.equipment.centreSticks());
+
+        var breakTable = new TableEntity();
+        breakTable.equipment.deserializeNBT(nbt);
+        var dropped = breakTable.equipment.drainDrawersAndPot();
+        long droppedPoints = dropped.stream().filter(st -> Equipment.points(st) > 0)
+            .mapToLong(st -> (long) Equipment.points(st) * st.getCount()).sum();
+        assertEquals(100000L, droppedPoints);
+        assertEquals(0, breakTable.equipment.drawerPoints(0));
+
+        // Legacy int[] ledger migration
+        var migrateTable = new TableEntity();
+        var freshBox = new net.minecraft.item.ItemStack(MchjongLegacy.BOX);
+        Equipment.tag(freshBox).setBoolean(BoxInventory.CASE, true);
+        var freshInv = new BoxInventory(freshBox);
+        slot = BoxInventory.TILES;
+        for (var entry : kit.entrySet()) {
+            int remaining = entry.getValue() * 4;
+            while (remaining > 0) {
+                int take = Math.min(remaining, Equipment.STICK.getItemStackLimit(Equipment.money(Equipment.STICK, entry.getKey(), 1)));
+                freshInv.setStackInSlot(slot++, Equipment.money(Equipment.STICK, entry.getKey(), take));
+                remaining -= take;
+            }
+        }
+        freshInv.write(freshBox);
+        migrateTable.equipment.setStackInSlot(0, freshBox);
+        var legacy = new PaymentDrawers(top.skyeyefast.mchjong.engine.PaymentMedium.POINT_STICKS, 25000, 4, false, new int[0]);
+        int thousand = legacy.view(0).values().indexOf(1000);
+        int hundred = legacy.view(0).values().indexOf(100);
+        assertTrue(legacy.transfer(0, 0, 4, thousand, 1));
+        assertTrue(legacy.transfer(1, 1, 2, hundred, 5));
+        assertTrue(migrateTable.equipment.migrateLegacyDrawers(session, legacy));
+        assertEquals(1, migrateTable.equipment.centreSticks());
+        assertEquals(24000, migrateTable.equipment.drawerPoints(0));
+        assertEquals(24500, migrateTable.equipment.drawerPoints(1));
+        assertEquals(25500, migrateTable.equipment.drawerPoints(2));
+        assertEquals(25000, migrateTable.equipment.drawerPoints(3));
+    }
+
+    @Test void startingWallBaselinePersistsAcrossNbtRoundTrip() {
+        net.minecraft.init.Bootstrap.register();
+        var tag = new net.minecraft.nbt.NBTTagCompound();
+        tag.setInteger("StartingWall", 70);
+        var entity = new TableEntity();
+        entity.readFromNBT(tag);
+        assertEquals(70, entity.handStartingWall());
+        var out = new net.minecraft.nbt.NBTTagCompound();
+        out.setInteger("StartingWall", entity.handStartingWall());
+        assertEquals(70, out.getInteger("StartingWall"));
+        var reloaded = new TableEntity();
+        reloaded.readFromNBT(out);
+        assertEquals(70, reloaded.handStartingWall());
+    }
 }

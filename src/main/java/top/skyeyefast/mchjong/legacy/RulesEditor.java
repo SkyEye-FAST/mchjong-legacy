@@ -42,7 +42,6 @@ final class RulesEditor {
     private TableRules model;
     private boolean pending, rejected;
     private int category, page, pages, x, width;
-    private String help;
     private RuleTemplatesPanel templates;
     private AwardPanel awards;
 
@@ -140,11 +139,58 @@ final class RulesEditor {
     }
 
     private boolean stale() { return view.roomDecision() != baseline; }
-    private boolean editable() { return view.lobby() != null && !pending && !stale() && view.host() == view.viewer() && view.exitVote() == null; }
 
-    private boolean canCustomize(int option) {
-        return editable() && (view.worldPolicy().allowCustomRules() || model instanceof HongKongRules
-            || model instanceof RiichiRules r && option >= 0 && r.preset().adjustable(RiichiRuleOption.values()[option]));
+    private String baseEditReason() {
+        if (ui.mc.getConnection() == null) return "rules.mchjong.disconnected";
+        if (pending) return "rules.mchjong.pending";
+        if (stale()) return "rules.mchjong.stale";
+        if (view.lobby() == null || view.exitVote() != null) return "rules.mchjong.phase_locked";
+        return view.viewer() < 0 || view.host() != view.viewer() ? "rules.mchjong.host_only" : null;
+    }
+
+    private boolean editable() { return baseEditReason() == null; }
+
+    private String customReason() {
+        String base = baseEditReason();
+        if (base != null) return base;
+        if (model instanceof SichuanRules) return view.worldPolicy().allowCustomRules() ? null : "sichuan.mchjong.rules.locked";
+        if (model instanceof HongKongRules) return null;
+        return view.worldPolicy().allowCustomRules() ? null : "rules.mchjong.custom_locked";
+    }
+
+    private String optionReason(int option) {
+        if (model instanceof RiichiRules r && option >= 0 && r.preset().adjustable(RiichiRuleOption.values()[option]))
+            return baseEditReason();
+        return customReason();
+    }
+
+    private String countReason(int count, RiichiRules r) {
+        String base = baseEditReason();
+        if (base != null) return base;
+        if (count == r.players()) return null;
+        if (view.lobby() == null || view.lobby().stage() != RoomSeating.Stage.GATHERING) return "rules.mchjong.count_stage_locked";
+        if (count == 3 && view.members().size() == 4 && !view.members().get(3).name().isEmpty()) return "rules.mchjong.count_occupied";
+        return null;
+    }
+
+    private String presetReason(RiichiPreset p, RiichiRules r) {
+        String cr = countReason(p.players(), r);
+        if (cr != null) return cr;
+        if (view.worldPolicy().forcedPreset() != null && view.worldPolicy().forcedPreset() != p) return "rules.mchjong.forced_preset";
+        return canSupplyRules(proposal(r, p)) ? null : "rules.mchjong.insufficient_reds";
+    }
+
+    private boolean canCustomize(int option) { return optionReason(option) == null; }
+
+    private void openHelp(String title, String description, String manualTarget) {
+        var topic = RuleHelp.page(manualTarget);
+        String body = description != null && !description.isEmpty() ? description
+            : topic == null ? "" : topic.description(false);
+        Runnable back = () -> ui.screen.archive(null);
+        final TableHelpPage[] holder = new TableHelpPage[1];
+        holder[0] = new TableHelpPage(title, body, topic, back,
+            target -> ui.screen.archive(new ManualPage(() -> ui.screen.archive(holder[0]), target)));
+        ui.screen.archive(holder[0]);
     }
 
     private boolean canSupplyReds(boolean sanma, RedFives reds) {
@@ -221,18 +267,6 @@ final class RulesEditor {
             return;
         }
         int w = ui.screen.width, h = ui.screen.height;
-        if (help != null) {
-            int span = Math.min(360, w - 48);
-            var lines = ui.font.listFormattedStringToWidth(help, span);
-            int y = (h - lines.size() * 12 - 50) / 2;
-            panel((w - span) / 2 - 12, y - 12, span + 24, lines.size() * 12 + 64);
-            for (var line : lines) {
-                ui.text(line, (w - span) / 2, y, span, IVORY);
-                y += 12;
-            }
-            ui.control(w / 2 - 50, y + 10, 100, 20, format("gui.done"), Style.TILE, () -> help = null);
-            return;
-        }
         visible.clear();
         var shownCategories = activeCategoryKeys();
         if (!shownCategories.isEmpty()) category = Math.clamp(category, 0, shownCategories.size() - 1);
@@ -262,6 +296,14 @@ final class RulesEditor {
         if (model == null) {
             String key = view.variant().equals("mcr") ? "rules.mchjong.mcr_summary" : "zung_jung.mchjong.rules_summary";
             ui.font.drawSplitString(format(key).replace("\\n", "\n"), left, content, span, MUTED);
+            if ("mcr".equals(view.variant())) {
+                String mTitle = format("variant.mchjong.mcr");
+                String mDesc = RuleHelp.pageDescription("manual.mchjong.entry.mcr_tiles.tiles");
+                ui.control(left + span - 20, paging, 20, 20, "?", Style.TILE,
+                    () -> openHelp(mTitle, mDesc, "manual.mchjong.entry.mcr_tiles.tiles"));
+                if (ui.over(left + span - 20, paging, 20, 20))
+                    ui.hint(format("rules.mchjong.explanation", mTitle) + "\n" + mDesc);
+            }
             ui.control(left, footer, span, 20, format("gui.done"), Style.TILE, close);
             return;
         }
@@ -269,15 +311,20 @@ final class RulesEditor {
             rows.get(page * perPage + i).accept(content + i * 24);
         if (pages > 1) {
             ui.arrow(x, paging, 30, Icon.LEFT, page > 0 ? () -> page-- : null);
+            if (ui.over(x, paging, 30, 20)) ui.hint(format("rules.mchjong.previous"));
             centered((page + 1) + " / " + pages, x + width / 2, paging + 5, width - 68, IVORY);
             ui.arrow(x + width - 30, paging, 30, Icon.RIGHT, page + 1 < pages ? () -> page++ : null);
+            if (ui.over(x + width - 30, paging, 30, 20)) ui.hint(format("rules.mchjong.next"));
         }
         String lock = policyError(view.worldPolicy(), model);
         if (lock == null && model instanceof RiichiRules r && !canSupplyRules(r)) lock = "insufficient_reds";
         if (lock == null && !AwardPanel.available(draft.selection())) lock = "yaku_set.unavailable";
-        String status = pending ? "pending" : stale() ? "stale" : rejected ? "rejected"
-            : !editable() ? "host_only" : lock != null ? lock : !invalid.isEmpty() ? "invalid" : null;
-        if (status != null) ui.text(format("rules.mchjong." + status), x, paging - 12, width, GOLD);
+        String baseReason = baseEditReason();
+        String status = rejected ? format("rules.mchjong.rejected")
+            : baseReason != null ? format(baseReason)
+            : !invalid.isEmpty() ? format("rules.mchjong.invalid")
+            : lock != null ? format("rules.mchjong." + lock) : null;
+        if (status != null) ui.text(status, x, paging - 12, width, GOLD);
         int half = (span - 6) / 2;
         boolean changed = view.lobby() != null && !draft.equals(view.matchRules());
         if (view.lobby() == null) {
@@ -286,7 +333,10 @@ final class RulesEditor {
             ui.control(left, footer, half, 20, format("rules.mchjong.reload"), Style.PRIMARY, this::reload);
         else ui.control(left, footer, half, 20, format("rules.mchjong.apply"), Style.PRIMARY,
             editable() && lock == null && changed && invalid.isEmpty() ? this::apply : null);
-        if (view.lobby() != null) ui.control(left + half + 6, footer, half, 20, format("gui.cancel"), Style.TILE, close);
+        if (view.lobby() != null) {
+            String cancelKey = pending || rejected || baseReason != null ? "gui.back" : "gui.cancel";
+            ui.control(left + half + 6, footer, half, 20, format(cancelKey), Style.TILE, close);
+        }
     }
 
     private List<IntConsumer> rows() {
@@ -304,27 +354,36 @@ final class RulesEditor {
                 }
                 if (active == Category.BASIC) rows.add(y -> {
                     var target = suppliable(r.preset().config());
+                    String reason = baseEditReason();
+                    if (reason == null && !canSupplyRules(target)) reason = "rules.mchjong.insufficient_reds";
                     ui.control(x, y, width, 20, format("rules.mchjong.restore_defaults"), Style.TILE,
-                        editable() && canSupplyRules(target) ? () -> reset(MatchRules.of(draft.variant(), target)) : null);
+                        reason == null ? () -> reset(MatchRules.of(draft.variant(), target)) : null);
+                    if (reason != null && ui.over(x, y, width, 20)) ui.hint(format(reason));
                 });
             }
             case SichuanRules s -> {
                 if (category == 0) rows.add(y -> {
+                    String reason = customReason();
                     var choices = new ArrayList<Choice>();
                     for (var preset : SichuanPreset.values()) choices.add(new Choice(format(preset.translationKey()),
-                        () -> reset(MatchRules.of(draft.variant(), preset.config())), preset == SichuanPreset.match(s)));
-                    picker(y, format("rules.mchjong.preset", summary(draft)), canCustomize(-1) ? choices : List.of());
+                        reason == null ? () -> reset(MatchRules.of(draft.variant(), preset.config())) : null,
+                        preset == SichuanPreset.match(s), reason == null ? null : format(reason)));
+                    picker(y, format("rules.mchjong.preset", summary(draft)), choices);
                 });
                 for (var o : SichuanRuleOption.values()) {
                     if (o.group().ordinal() != category) continue;
                     rows.add(y -> option(y, o.ordinal(), format(o.translationKey()), format(o.descriptionKey()),
-                        o.toggle(), o.min(), o.max(), 1));
+                        RuleHelp.target(o), o.toggle(), o.min(), o.max(), 1));
                 }
                 if (category == 0) rows.add(y -> defaults(y, () -> reset(MatchRules.of(draft.variant(),
                     SichuanPreset.match(s) == null ? SichuanPreset.SBR_2025.config() : s))));
             }
             case TaiwanGameState.Rules t -> taiwan(rows, t);
-            case HongKongRules _ -> rows.add(y -> toggle(y, 0, format("hong_kong.mchjong.rules.flowers"), width));
+            case HongKongRules _ -> rows.add(y -> {
+                toggle(y, 0, format("hong_kong.mchjong.rules.flowers"), width);
+                String reason = optionReason(0);
+                if (reason != null && ui.over(x, y, width, 20)) ui.hint(format(reason));
+            });
             case null, default -> { }
         }
         if (category == 0 && model != null) rows.add(y -> ui.control(x, y, width, 20, format("rules.mchjong.templates"),
@@ -379,13 +438,12 @@ final class RulesEditor {
         ui.text(format("rules.mchjong.players"), x, y + 6, caption - 4, IVORY);
         for (int i = 0; i < 2; i++) {
             int count = 4 - i, left = x + caption + i * (cell + 4);
-            boolean occupied = count == 3 && view.members().size() == 4 && !view.members().get(3).name().isEmpty();
-            boolean locked = view.lobby() == null || view.lobby().stage() != RoomSeating.Stage.GATHERING;
+            String reason = countReason(count, r);
             var forced = view.worldPolicy().forcedPreset();
-            boolean prohibited = forced != null && forced.players() != count;
+            if (reason == null && forced != null && forced.players() != count) reason = "rules.mchjong.forced_preset";
             RiichiRules matching = null;
             boolean anySuppliable = false;
-            if (!prohibited && count != r.players()) {
+            if (reason == null && count != r.players()) {
                 for (var p : RiichiPreset.values()) {
                     if (p.players() != count) continue;
                     var candidate = proposal(r, p);
@@ -394,11 +452,11 @@ final class RulesEditor {
                         if (p.presetKey().equals(r.preset().presetKey())) matching = candidate;
                     }
                 }
+                if (!anySuppliable) reason = "rules.mchjong.insufficient_reds";
             }
-            boolean stockLocked = !prohibited && count != r.players() && !anySuppliable;
             final var chosen = matching;
             ui.control(left, y, cell, 20, format("ui.mchjong.players." + count), r.players() == count ? Style.SELECTED : Style.DOWN,
-                !editable() || occupied || locked || prohibited || stockLocked ? null : () -> {
+                reason != null ? null : () -> {
                     if (r.players() == count) return;
                     if (forced != null) {
                         reset(MatchRules.of(draft.variant(), proposal(r, forced)));
@@ -410,11 +468,7 @@ final class RulesEditor {
                     }
                     ui.openMenu(x, y, width, 20, riichiChoices(r, count));
                 });
-            if (prohibited && ui.over(left, y, cell, 20)) ui.hint(format("rules.mchjong.forced_preset"));
-            else if ((locked || occupied) && ui.over(left, y, cell, 20))
-                ui.hint(format(locked ? "rules.mchjong.count_stage_locked" : "rules.mchjong.count_occupied"));
-            else if (stockLocked && ui.over(left, y, cell, 20))
-                ui.hint(format("rules.mchjong.insufficient_reds"));
+            if (reason != null && ui.over(left, y, cell, 20)) ui.hint(format(reason));
         }
     }
 
@@ -422,49 +476,53 @@ final class RulesEditor {
         var choices = new ArrayList<Choice>();
         for (var p : RiichiPreset.values()) {
             if (p.players() != count) continue;
-            if (view.worldPolicy().forcedPreset() != null && view.worldPolicy().forcedPreset() != p) continue;
             var next = proposal(r, p);
-            boolean available = canSupplyRules(next);
-            choices.add(new Choice(format(p.presetKey()), available ? () -> {
+            String reason = presetReason(p, r);
+            choices.add(new Choice(format(p.presetKey()), reason == null ? () -> {
                 if (p != r.preset()) reset(MatchRules.of(draft.variant(), next));
-            } : null, p == r.preset()));
+            } : null, p == r.preset(), reason == null ? null : format(reason)));
         }
         return choices;
     }
 
     private void riichiPresets(RiichiRules r, int y, int count) {
         boolean forced = view.worldPolicy().forcedPreset() != null;
-        picker(y, format("rules.mchjong.preset", custom(format(r.preset().presetKey()), r.custom())),
-            forced && view.worldPolicy().forcedPreset() == r.preset() ? List.of() : riichiChoices(r, count));
+        picker(y, format("rules.mchjong.preset", custom(format(r.preset().presetKey()), r.custom())), riichiChoices(r, count));
         if (ui.over(x, y, width, 20)) ui.hint(format(forced ? "rules.mchjong.forced_preset" : "rules.mchjong.preset_help"));
     }
 
     private void riichiOption(RiichiRules r, RiichiRuleOption o, int y) {
         Object[] args = o.floatingPlayers() < 0 ? new Object[]{o.placementRank()} : new Object[]{o.floatingPlayers(), o.placementRank()};
         String label = format(o.translationKey(), args), description = format(o.descriptionKey(), args);
+        String manualTarget = RuleHelp.target(o);
         boolean red = o == RiichiRuleOption.RED_FIVES;
         if (!red && o.choices().isEmpty()) {
-            option(y, o.ordinal(), label, description, o.toggle(), o.min(), o.max(), o.step());
+            option(y, o.ordinal(), label, description, manualTarget, o.toggle(), o.min(), o.max(), o.step());
             return;
         }
-        help(y, description);
+        help(y, label, description, manualTarget);
         int count = red ? RedFives.values().length : o.choices().size();
         int title = Math.min(92, (width - 24) / 4);
         int cell = (width - 24 - title - 4 * (count - 1)) / count;
         ui.text(label, x, y + 6, title - 4, IVORY);
+        String baseLock = optionReason(o.ordinal());
         for (int i = 0; i < count; i++) {
             int value = red ? i : o.choices().get(i);
             int left = x + title + i * (cell + 4);
             String name = format(red ? RedFives.values()[i].translationKey() : o.translationKey() + "." + value);
-            boolean redUnavailable = red && r.preset() != RiichiPreset.WASHIZU && !canSupplyReds(r.sanma(), RedFives.values()[i]);
+            String reason = baseLock;
+            if (reason == null && red && r.preset() != RiichiPreset.WASHIZU && !canSupplyReds(r.sanma(), RedFives.values()[i])) {
+                reason = "rules.mchjong.insufficient_reds";
+            }
             ui.control(left, y, cell, 20, name, r.get(o) == value ? Style.SELECTED : Style.DOWN,
-                canCustomize(o.ordinal()) && !redUnavailable ? () -> set(o.ordinal(), value) : null);
-            if (red && ui.over(left, y, cell, 20)) {
-                if (redUnavailable) {
-                    ui.hint(format("rules.mchjong.insufficient_reds"));
-                } else {
+                reason == null ? () -> set(o.ordinal(), value) : null);
+            if (ui.over(left, y, cell, 20)) {
+                if (reason != null) ui.hint(format(reason));
+                else if (red) {
                     var reds = RedFives.values()[i];
                     ui.hint(format("rules.mchjong.red_composition", r.sanma() ? 0 : reds.count(0), reds.count(1), reds.count(2)));
+                } else {
+                    ui.hint(format("settings.mchjong.toggle", label, name));
                 }
             }
         }
@@ -473,25 +531,38 @@ final class RulesEditor {
     private void taiwan(List<IntConsumer> rows, TaiwanGameState.Rules t) {
         if (category == 0) {
             rows.add(y -> {
+                String reason = baseEditReason();
                 var choices = new ArrayList<Choice>();
-                for (var p : TaiwanPreset.values()) choices.add(new Choice(taiwanName(p), () -> {
+                for (var p : TaiwanPreset.values()) choices.add(new Choice(taiwanName(p), reason == null ? () -> {
                     if (draft.preset() != p.ordinal()) reset(MatchRules.of(draft.variant(), p.rules()));
-                }, draft.preset() == p.ordinal()));
+                } : null, draft.preset() == p.ordinal(), reason == null ? null : format(reason)));
                 picker(y, format("rules.mchjong.preset", summary(draft)), choices);
             });
             rows.add(y -> {
+                String reason = optionReason(0);
                 var choices = new ArrayList<Choice>();
                 for (var reserve : TaiwanRules.Reserve.values())
-                    choices.add(new Choice(reserveName(reserve), () -> set(0, reserve.ordinal()), reserve == t.reserve()));
-                picker(y, reserveName(t.reserve()), canCustomize(0) ? choices : List.of());
+                    choices.add(new Choice(reserveName(reserve), reason == null ? () -> set(0, reserve.ordinal()) : null,
+                        reserve == t.reserve(), reason == null ? null : format(reason)));
+                picker(y, reserveName(t.reserve()), choices, width - 24);
+                String target = "manual.mchjong.entry.taiwan_tiles.reserve";
+                help(y, reserveName(t.reserve()), RuleHelp.pageDescription(target), target);
             });
             rows.add(this::awardRow);
-            rows.add(y -> defaults(y, () -> reset(MatchRules.of(draft.variant(), TaiwanPreset.values()[draft.preset()].rules()))));
+            rows.add(y -> {
+                String reason = baseEditReason();
+                ui.control(x, y, width - 24, 20, format("rules.mchjong.restore_defaults"), Style.TILE,
+                    reason == null ? () -> reset(MatchRules.of(draft.variant(), TaiwanPreset.values()[draft.preset()].rules())) : null);
+                if (reason != null && ui.over(x, y, width - 24, 20)) ui.hint(format(reason));
+                String target = "manual.mchjong.entry.taiwan_payments.presets";
+                help(y, format("rules.mchjong.choose_preset"), RuleHelp.pageDescription(target), target);
+            });
         } else {
             for (int i = 0; i < PAYMENTS.length; i++) {
                 int index = i + 1;
                 String key = "taiwan.mchjong.payment." + PAYMENTS[i];
-                rows.add(y -> option(y, index, format(key), format(key + ".description"), false,
+                String target = i < 2 ? "manual.mchjong.entry.taiwan_payments.amount" : "manual.mchjong.entry.taiwan_payments.dealer";
+                rows.add(y -> option(y, index, format(key), format(key + ".description"), target, false,
                     index == 2 ? 1 : 0, index <= 2 ? 1_000_000 : 1000, 1));
             }
         }
@@ -502,26 +573,32 @@ final class RulesEditor {
     }
 
     private void defaults(int y, Runnable click) {
-        ui.control(x, y, width, 20, format("rules.mchjong.restore_defaults"), Style.TILE,
-            editable() && (!(model instanceof SichuanRules) || view.worldPolicy().allowCustomRules()) ? click : null);
+        String reason = model instanceof SichuanRules ? customReason() : baseEditReason();
+        ui.control(x, y, width, 20, format("rules.mchjong.restore_defaults"), Style.TILE, reason == null ? click : null);
+        if (reason != null && ui.over(x, y, width, 20)) ui.hint(format(reason));
     }
 
     private void picker(int y, String label, List<Choice> choices) {
-        if (editable() && !choices.isEmpty()) ui.dropdown(x, y, width, 20, label, choices);
-        else ui.control(x, y, width, 20, label, Style.DISABLED, null);
+        picker(y, label, choices, width);
     }
 
-    private void help(int y, String description) {
-        ui.control(x + width - 20, y, 20, 20, "?", Style.TILE, () -> help = description);
-        if (ui.over(x + width - 20, y, 20, 20)) ui.hint(description);
+    private void picker(int y, String label, List<Choice> choices, int pickerWidth) {
+        if (!choices.isEmpty()) ui.dropdown(x, y, pickerWidth, 20, label, choices);
+        else ui.control(x, y, pickerWidth, 20, label, Style.DISABLED, null);
     }
 
-    private void option(int y, int index, String label, String description, boolean toggle, int min, int max, int step) {
-        help(y, description);
+    private void help(int y, String title, String description, String manualTarget) {
+        ui.control(x + width - 20, y, 20, 20, "?", Style.TILE, () -> openHelp(title, description, manualTarget));
+        if (ui.over(x + width - 20, y, 20, 20)) ui.hint(format("rules.mchjong.explanation", title) + "\n" + description);
+    }
+
+    private void option(int y, int index, String label, String description, String manualTarget, boolean toggle, int min, int max, int step) {
+        help(y, label, description, manualTarget);
         int span = width - 24;
+        String reason = optionReason(index);
         if (toggle) {
             toggle(y, index, label, span);
-            if (ui.over(x, y, span, 20)) ui.hint(description);
+            if (ui.over(x, y, span, 20)) ui.hint(reason != null ? format(reason) : description);
         } else {
             int size = span / 2;
             ui.text(label, x, y + 6, span - size - 4, IVORY);
@@ -531,12 +608,13 @@ final class RulesEditor {
                 field = ui.number(value, size, 8, min < 0);
                 fields.put(index, field);
             }
-            boolean enabled = canCustomize(index);
+            boolean enabled = reason == null;
             if (enabled) visible.add(index);
             else field.setFocused(false);
             field.setEnabled(enabled);
             ui.field(field, x + span - size, y, !invalid.contains(index));
-            if (ui.over(x + span - size, y, size, 20)) ui.hint(format("rules.mchjong.range", label, min, max, step));
+            if (ui.over(x + span - size, y, size, 20))
+                ui.hint(reason != null ? format(reason) : format("rules.mchjong.range", label, min, max, step));
         }
     }
 
@@ -556,7 +634,7 @@ final class RulesEditor {
             ui.screen.clearTargets();
             return;
         }
-        if (help == null && pages > 1) {
+        if (pages > 1) {
             page = Math.clamp(page + delta, 0, pages - 1);
             ui.screen.clearTargets();
         }
@@ -568,7 +646,6 @@ final class RulesEditor {
             templates.focus(x, y);
             return;
         }
-        if (help != null) return;
         for (int index : visible) fields.get(index).mouseClicked(x, y, 0);
     }
 
@@ -583,11 +660,10 @@ final class RulesEditor {
         }
         if (key == Keyboard.KEY_ESCAPE) {
             ui.dismiss();
-            if (help != null) help = null;
-            else close.run();
+            close.run();
             return;
         }
-        if (help != null || !editable() || visible.isEmpty()) return;
+        if (!editable() || visible.isEmpty()) return;
         for (int index : visible) {
             var field = fields.get(index);
             if (!field.isFocused()) continue;

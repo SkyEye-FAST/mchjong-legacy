@@ -143,6 +143,8 @@ public final class TableScreen extends GuiContainer {
 
     CalculatorDraft blankHand() {
         var table = view.freePlay();
+        var ctx = FreePlayCalculator.contextInput(table);
+        if (ctx != null) return CalculatorDraft.fromInput(ctx);
         var profile = VariantDefinitions.freePlayProfile(table.profileId()).orElseThrow();
         return new CalculatorDraft(HandCalculators.get(profile.variant()).orElseThrow(),
             FreePlayCalculator.rules(profile, table.tileSet()));
@@ -168,7 +170,10 @@ public final class TableScreen extends GuiContainer {
         targets.clear();
     }
 
-    void closeCalculator() { calculator = null; }
+    void closeCalculator() {
+        if (calculator != null) calculator.saveLast();
+        calculator = null;
+    }
 
     boolean acceptsReplay(int window) {
         return inventorySlots.windowId == window && lobby != null && calculator == null
@@ -209,6 +214,7 @@ public final class TableScreen extends GuiContainer {
     }
 
     @Override public void onGuiClosed() {
+        if (calculator != null) calculator.saveLast();
         TablePointDisplay.release(renderer.controller.pos);
         renderer.controller.restore();
         if (archive != null) archive.onGuiClosed();
@@ -784,6 +790,10 @@ public final class TableScreen extends GuiContainer {
         }
         super.handleMouseInput();
         int delta = Mouse.getEventDWheel();
+        if (calculator != null && delta != 0) {
+            calculator.scroll(delta);
+            return;
+        }
         if (archive instanceof ManualPage manual && delta != 0) manual.scroll(delta);
         if (archive instanceof TableHelpPage help && delta != 0) help.scroll(delta);
         if (archive instanceof PersonalSettings settings && delta != 0) settings.scroll(delta);
@@ -1071,6 +1081,10 @@ public final class TableScreen extends GuiContainer {
     }
 
     @Override protected void mouseClickMove(int x, int y, int button, long elapsed) {
+        if (calculator != null) {
+            calculator.mouseDrag(x, y, button);
+            return;
+        }
         if (archive != null && calculator == null) {
             archive.drag(x, y, button, elapsed);
             return;
@@ -1087,6 +1101,10 @@ public final class TableScreen extends GuiContainer {
     }
 
     @Override protected void mouseReleased(int x, int y, int button) {
+        if (calculator != null) {
+            calculator.mouseRelease(x, y, button);
+            return;
+        }
         if (button == 0 && TablePointDisplay.active(renderer.controller.pos)) {
             TablePointDisplay.release(renderer.controller.pos);
             renderer.invalidate();

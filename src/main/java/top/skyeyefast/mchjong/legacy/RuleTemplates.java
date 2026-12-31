@@ -27,17 +27,30 @@ final class RuleTemplates {
         file = directory.resolve(variant.key() + ".json");
     }
 
-    private JsonObject read() throws IOException {
+    private JsonObject read(boolean strict) throws IOException {
         if (Files.notExists(file)) return new JsonObject();
+        if (!Files.isRegularFile(file)) throw new IOException("Rule templates path is not a regular file");
         try {
-            var root = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
-            var entries = root.getAsJsonObject("templates");
-            if (entries == null || entries.size() > MAX_TEMPLATES) throw new IOException("Invalid template list");
+            var parsed = JsonParser.parseString(Files.readString(file));
+            if (!parsed.isJsonObject()) throw new IOException("Invalid template root");
+            var entriesElement = parsed.getAsJsonObject().get("templates");
+            if (entriesElement == null || !entriesElement.isJsonObject()) throw new IOException("Invalid template list");
+            var entries = entriesElement.getAsJsonObject();
             var result = new JsonObject();
             for (var entry : entries.entrySet()) {
                 String name = entry.getKey().trim();
-                if (name.isEmpty() || name.length() > MAX_NAME || result.has(name) || !entry.getValue().isJsonObject())
-                    throw new IOException("Invalid template entry");
+                if (name.isEmpty() || name.length() > MAX_NAME || !entry.getValue().isJsonObject()) {
+                    if (strict) throw new IOException("Invalid template entry");
+                    continue;
+                }
+                if (result.has(name)) {
+                    if (strict) throw new IOException("Duplicate template entry");
+                    continue;
+                }
+                if (result.size() >= MAX_TEMPLATES) {
+                    if (strict) throw new IOException("Template limit exceeded");
+                    continue;
+                }
                 result.add(name, entry.getValue());
             }
             return result;
@@ -48,7 +61,7 @@ final class RuleTemplates {
 
     Map<String, MatchRules> list() throws IOException {
         var result = new LinkedHashMap<String, MatchRules>();
-        for (var entry : read().entrySet()) {
+        for (var entry : read(false).entrySet()) {
             MatchRules candidate = null;
             try {
                 // Validate compact JSON, not the potentially much larger indented representation.
@@ -68,14 +81,14 @@ final class RuleTemplates {
         name = name.trim();
         if (name.isEmpty() || name.length() > MAX_NAME || rules.variant() != variant)
             throw new IllegalArgumentException("Invalid rule template");
-        var entries = read();
+        var entries = read(true);
         if (!entries.has(name) && entries.size() >= MAX_TEMPLATES) throw new IOException("Template limit reached");
         entries.add(name, JSON.toJsonTree(rules.restore()));
         write(entries);
     }
 
     void delete(String name) throws IOException {
-        var entries = read();
+        var entries = read(true);
         if (entries.remove(name) != null) write(entries);
     }
 

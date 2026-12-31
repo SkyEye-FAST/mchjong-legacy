@@ -20,7 +20,6 @@ final class ScoringChartScreen extends GuiScreen {
     private static final int TAB_H = 18;
     private static final int FOOTER_H = 18;
 
-    private static final int PAPER_BG = 0xfff3ebd8;
     private static final int INK = 0xff2b2218;
     private static final int INK_RED = 0xffb22c24;
     private static final int INK_MUTED = 0xff5a4a3a;
@@ -66,9 +65,9 @@ final class ScoringChartScreen extends GuiScreen {
         int innerX = panelX + 8;
         int innerW = panelW - 16;
         int headerY = panelY + 8;
-        String toggleLabel = (kiriageMangan ? "[x] " : "[ ] ") + I18n.format("chart.mchjong.kiriage_toggle");
-        int toggleW = Math.min(innerW / 2, Math.max(96, fontRenderer.getStringWidth(toggleLabel) + 14));
-        addButton(new MahjongUi.Button(1, innerX + innerW - toggleW, headerY, toggleW, HEADER_H, toggleLabel));
+        String toggleLabel = I18n.format("chart.mchjong.kiriage_toggle");
+        int toggleW = Math.min(innerW / 2, fontRenderer.getStringWidth(toggleLabel) + 22);
+        addButton(new CheckButton(1, innerX + innerW - toggleW, headerY, toggleW, HEADER_H, toggleLabel, kiriageMangan));
 
         int contentTop = headerY + HEADER_H + 4;
         if (!wide) {
@@ -90,8 +89,8 @@ final class ScoringChartScreen extends GuiScreen {
 
         int btnW = Math.min(100, (innerW - 6) / 2);
         int btnX = panelX + (panelW - (btnW * 2 + 6)) / 2;
-        addButton(new MahjongUi.Button(2, btnX, footerY, btnW, FOOTER_H, I18n.format("gui.done")));
-        addButton(new MahjongUi.Button(3, btnX + btnW + 6, footerY, btnW, FOOTER_H, I18n.format("legacy.mchjong.guide.name")));
+        addButton(new MahjongUi.Button(2, btnX, footerY, btnW, FOOTER_H, I18n.format("gui.done"), MahjongUi.Style.PRIMARY));
+        addButton(new MahjongUi.Button(3, btnX + btnW + 6, footerY, btnW, FOOTER_H, I18n.format("rules.mchjong.manual")));
     }
 
     @Override protected void actionPerformed(GuiButton button) {
@@ -119,14 +118,13 @@ final class ScoringChartScreen extends GuiScreen {
         int innerX = panelX + 8;
         int innerW = panelW - 16;
         int headerY = panelY + 8;
-        String toggleLabel = (kiriageMangan ? "[x] " : "[ ] ") + I18n.format("chart.mchjong.kiriage_toggle");
-        int toggleW = Math.min(innerW / 2, Math.max(96, fontRenderer.getStringWidth(toggleLabel) + 14));
+        String toggleLabel = I18n.format("chart.mchjong.kiriage_toggle");
+        int toggleW = Math.min(innerW / 2, fontRenderer.getStringWidth(toggleLabel) + 22);
         String title = I18n.format("chart.mchjong.title");
         fontRenderer.drawString(fontRenderer.trimStringToWidth(title, innerW - toggleW - 8),
             innerX, headerY + (HEADER_H - fontRenderer.FONT_HEIGHT) / 2, MahjongUi.GOLD);
 
-        Gui.drawRect(sheetX, sheetY, sheetX + sheetW, sheetY + sheetH, PAPER_BG);
-        outline(sheetX, sheetY, sheetW, sheetH, BORDER_COLOR);
+        MahjongUi.receipt(sheetX, sheetY, sheetW, sheetH);
         hitBoxes.clear();
         if (wide) renderWideSheet();
         else renderCompactSheet();
@@ -364,5 +362,24 @@ final class ScoringChartScreen extends GuiScreen {
             case "sanbaiman" -> "chart.mchjong.han_11_12";
             default -> "chart.mchjong.han_13_plus";
         };
+    }
+
+    private static final class CheckButton extends GuiButton {
+        private final boolean checked;
+
+        CheckButton(int id, int x, int y, int w, int h, String label, boolean checked) {
+            super(id, x, y, w, h, label);
+            this.checked = checked;
+        }
+
+        @Override public void drawButton(Minecraft client, int mouseX, int mouseY, float partialTicks) {
+            if (!visible) return;
+            hovered = mouseX >= x && mouseY >= y && mouseX < x + width && mouseY < y + height;
+            if (hovered && enabled) Gui.drawRect(x, y, x + width, y + height, MahjongUi.HOVER);
+            MahjongUi.checkbox(x + 3, y + (height - 10) / 2, checked, enabled);
+            String text = client.fontRenderer.trimStringToWidth(displayString, Math.max(0, width - 20));
+            client.fontRenderer.drawStringWithShadow(text, x + 17, y + (height - client.fontRenderer.FONT_HEIGHT) / 2,
+                enabled ? MahjongUi.IVORY : MahjongUi.DISABLED);
+        }
     }
 }
