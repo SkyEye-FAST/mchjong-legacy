@@ -213,10 +213,16 @@ public final class ClientPresets {
     }
 
     static ResourceLocation back(ResourceLocation fallback) {
-        var image = backs.get(back);
+        return back(null, fallback);
+    }
+
+    static ResourceLocation back(String tableBackPreset, ResourceLocation fallback) {
+        String selected = !VoicePresets.DEFAULT.equals(back) ? back
+            : tableBackPreset != null && !tableBackPreset.isEmpty() ? tableBackPreset : VoicePresets.DEFAULT;
+        var image = backs.get(selected);
         if (image != null) return texture(image.image());
-        if (VoicePresets.DEFAULT.equals(back)) return fallback;
-        for (var id : BuiltinPresets.BACKS) if (id.toString().equals(back))
+        if (VoicePresets.DEFAULT.equals(selected)) return fallback;
+        for (var id : BuiltinPresets.BACKS) if (id.toString().equals(selected))
             return new ResourceLocation("mchjong:textures/preset/back/" + id.getPath() + ".png");
         return fallback;
     }

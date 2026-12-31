@@ -105,7 +105,11 @@ final class BoxInventory extends ItemStackHandler {
         return true;
     }
 
-    record Design(Equipment.Material material, int back, String preset) {}
+    record Design(Equipment.Material material, int back, String preset, String backPreset) {
+        Design(Equipment.Material material, int back, String preset) {
+            this(material, back, preset, VoicePresets.DEFAULT);
+        }
+    }
     record Check(Design design, List<PreparationProblem> problems, int missing) {
         Check { problems = List.copyOf(problems); }
     }
@@ -143,7 +147,7 @@ final class BoxInventory extends ItemStackHandler {
             if (stack.isEmpty() || Equipment.face(stack) < 0) continue;
             var material = Equipment.material(stack);
             if (!materials.test(material)) continue;
-            var style = new Design(material, Equipment.color(stack), Equipment.preset(stack));
+            var style = new Design(material, Equipment.color(stack), Equipment.preset(stack), Equipment.backPreset(stack));
             int key = Equipment.face(stack) * 2 + (Equipment.red(stack) ? 1 : 0);
             if (key < 0 || key >= required.length || required[key] == 0) continue;
             stock.computeIfAbsent(style, _ -> new int[required.length])[key] += stack.getCount();
@@ -224,8 +228,13 @@ final class BoxInventory extends ItemStackHandler {
     }
 
     boolean canPrint(String preset) {
+        return canPrint(preset, VoicePresets.DEFAULT);
+    }
+
+    boolean canPrint(String preset, String backPreset) {
         int total = tileCount();
-        if (!Equipment.PRESETS.contains(preset) || total != 136 && total != 144) return false;
+        if (!Equipment.PRESETS.contains(preset) || !Equipment.BACK_PRESETS.contains(backPreset)
+            || total != 136 && total != 144) return false;
         var template = firstTile();
         if (Equipment.face(template) == -1) {
             for (int i = 0; i < TILES; i++) {
@@ -237,7 +246,8 @@ final class BoxInventory extends ItemStackHandler {
         if (!complete()) return false;
         for (int i = 0; i < TILES; i++) {
             var stack = getStackInSlot(i);
-            if (!stack.isEmpty() && !Equipment.preset(stack).equals(preset)) return true;
+            if (!stack.isEmpty() && (!Equipment.preset(stack).equals(preset)
+                || !Equipment.backPreset(stack).equals(backPreset))) return true;
         }
         return false;
     }
@@ -252,8 +262,13 @@ final class BoxInventory extends ItemStackHandler {
 
     /** Validate the entire transaction before replacing a single stack. */
     boolean print(String preset) {
+        return print(preset, VoicePresets.DEFAULT);
+    }
+
+    boolean print(String preset, String backPreset) {
         int total = tileCount();
-        if (!Equipment.PRESETS.contains(preset) || total != 136 && total != 144) return false;
+        if (!Equipment.PRESETS.contains(preset) || !Equipment.BACK_PRESETS.contains(backPreset)
+            || total != 136 && total != 144) return false;
         var template = firstTile();
         if (Equipment.face(template) == -1) {
             for (int i = 0; i < TILES; i++) {
@@ -262,15 +277,21 @@ final class BoxInventory extends ItemStackHandler {
             }
             for (int i = 0; i < TILES; i++) setStackInSlot(i, ItemStack.EMPTY);
             for (int i = 0; i < (total == 144 ? 42 : 34); i++)
-                setStackInSlot(i, Equipment.print(template, i, false, i < 34 ? 4 : 1, preset));
+                setStackInSlot(i, Equipment.print(template, i, false, i < 34 ? 4 : 1, preset, backPreset));
             return true;
         }
         if (!complete()) return false;
         boolean changed = false;
         for (int i = 0; i < TILES; i++) {
             var stack = getStackInSlot(i);
-            if (stack.isEmpty() || Equipment.preset(stack).equals(preset)) continue;
-            Equipment.tag(stack).setString("MchjongPreset", preset);
+            if (stack.isEmpty()) continue;
+            boolean faceDiff = !Equipment.preset(stack).equals(preset);
+            boolean backDiff = !Equipment.backPreset(stack).equals(backPreset);
+            if (!faceDiff && !backDiff) continue;
+            var root = Equipment.tag(stack);
+            root.setString("MchjongPreset", preset);
+            if (VoicePresets.DEFAULT.equals(backPreset)) root.removeTag("MchjongBackPreset");
+            else root.setString("MchjongBackPreset", backPreset);
             changed = true;
         }
         return changed;
@@ -295,8 +316,12 @@ final class BoxInventory extends ItemStackHandler {
             if (item != Items.DYE && item != Equipment.UNDO) return false;
             if (!dye(item == Equipment.UNDO ? -1 : EnumDyeColor.byDyeDamage(reagent.getMetadata()).getMetadata())) return false;
         } else {
+            int encoded = action - 2;
+            int faceIndex = encoded % 16;
+            int backIndex = encoded / 16;
             if ((item != Equipment.DYE && item != Equipment.CREATIVE_DYE) || action < 2
-                    || action >= 2 + Equipment.PRESETS.size() || !print(Equipment.PRESETS.get(action - 2))) return false;
+                    || faceIndex >= Equipment.PRESETS.size() || backIndex >= Equipment.BACK_PRESETS.size()
+                    || !print(Equipment.PRESETS.get(faceIndex), Equipment.BACK_PRESETS.get(backIndex))) return false;
         }
         if (item != Equipment.CREATIVE_DYE) extractItem(REAGENT, 1, false);
         return true;

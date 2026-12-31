@@ -14,6 +14,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Recipient-only golden seat-hint particles over assigned stools during room positioning, and multi-problem equipment readiness reporting in the lobby help dialog.
 - Washizu 3D projected glass faces on the felt for opponents' standing glass tiles, matching-tile hover highlights in both seated and immersive views, Riichi exhaustive draw tenpai wait tiles, and full scoring receipts for MCR, Hong Kong, and Zung Jung matches.
 - Direct side-drawer opening (both from the world and from the 3D seated table view), `Pay Exact` exact-change payments with physical-vs-score balance comparisons and reserve tooltips in `DrawerPanel`, and Free Play 3D dice/wall-open/discard-take clicking.
+- Hold-to-show viewer-relative point differences (`TablePointDisplay`) across seat cards, the immersive console, and the 3D table console when holding left-click on empty table space, plus right-click cancellation for 2-step Riichi and Taiwan Declare Ready selections.
+- Variant-specific HUD round captions and seat badges (Sichuan void suit and won status, MCR forbidden-win badge and flower-replacement banner, Taiwan declared-ready badge), Sichuan multiple-winner banners, Sichuan `VOIDING` hand-tile selection, Taiwan 2-step Declare Ready, Hong Kong robbing-kong action label, and Free Play proposer/agreed counts and Riichi honba labels.
+- Animated settlement point-change screen (`SettlementPoints`) with staggered plaques, sweeping payment arrows, rolling score counters, and pre/post-hand rank transitions; server-driven settlement countdown and confirmed states with automatic tab transition; full Sichuan multi-winner/exhaustive-draw/wait-tile receipts, MCR invalid-win penalties, Hong Kong liability/payment notes, and Zung Jung split/responsible payment notes.
+- Per-box physical tile back preset support (`MchjongBackPreset`) in `BoxScreen`, `BoxInventory`, `TableAppearance`, and table/hand rendering, alongside rich mahjong box item tooltips (tile count, red-five preset, and playable-set status).
 
 ### Changed
 

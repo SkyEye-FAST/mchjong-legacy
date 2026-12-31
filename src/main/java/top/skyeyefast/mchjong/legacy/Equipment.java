@@ -21,6 +21,7 @@ import net.minecraft.util.text.TextFormatting;
 import net.minecraft.world.World;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
+import top.skyeyefast.mchjong.config.BuiltinPresets;
 import top.skyeyefast.mchjong.engine.RedFives;
 import top.skyeyefast.mchjong.engine.Tile;
 
@@ -28,6 +29,14 @@ import top.skyeyefast.mchjong.engine.Tile;
 final class Equipment {
     static final int BOX_GUI = 8;
     static final List<String> PRESETS = List.of("kansai", "kanto", "hong_kong", "sichuan", "taiwan", "fujian");
+    static final List<String> BACK_PRESETS = buildBackPresets();
+
+    private static List<String> buildBackPresets() {
+        var list = new java.util.ArrayList<String>(1 + BuiltinPresets.BACKS.size());
+        list.add(VoicePresets.DEFAULT);
+        for (var id : BuiltinPresets.BACKS) list.add(id.toString());
+        return List.copyOf(list);
+    }
     static final List<Integer> STICKS = List.of(-10000, 0, 100, 1000, 5000, 10000);
     static final List<Integer> CARDS = List.of(-500, 0, 1, 8, 10, 50, 100);
     static final Item TILE = new TileItem(), CLOTH = new Supply("table_cloth");
@@ -129,6 +138,12 @@ final class Equipment {
         return PRESETS.contains(key) ? key : "kansai";
     }
 
+    static String backPreset(ItemStack stack) {
+        var tag = stack.getTagCompound();
+        String key = tag != null ? tag.getString("MchjongBackPreset") : "";
+        return BACK_PRESETS.contains(key) ? key : VoicePresets.DEFAULT;
+    }
+
     static Material material(ItemStack stack) {
         var tag = stack.getTagCompound();
         return tag != null ? Material.find(tag.getString("MchjongMaterial"), Material.BONE) : Material.BONE;
@@ -165,11 +180,22 @@ final class Equipment {
     }
 
     static ItemStack print(ItemStack template, int face, boolean red, int count, String preset) {
+        return print(template, face, red, count, preset, backPreset(template));
+    }
+
+    static ItemStack print(ItemStack template, int face, boolean red, int count, String preset, String backPreset) {
         var result = template.copy();
         result.setCount(count);
-        tag(result).setInteger("MchjongFace", face);
-        tag(result).setBoolean("MchjongRed", red);
-        tag(result).setString("MchjongPreset", preset);
+        var root = tag(result);
+        root.setInteger("MchjongFace", face);
+        root.setBoolean("MchjongRed", red);
+        root.setString("MchjongPreset", preset);
+        if (backPreset != null && !backPreset.isEmpty() && !VoicePresets.DEFAULT.equals(backPreset)
+            && BACK_PRESETS.contains(backPreset)) {
+            root.setString("MchjongBackPreset", backPreset);
+        } else {
+            root.removeTag("MchjongBackPreset");
+        }
         return result;
     }
 
@@ -296,8 +322,14 @@ final class Equipment {
                 if (id >= 0) lines.add(text("preset.mchjong." + preset(stack)));
             } else if (this == MchjongLegacy.BOX && BoxInventory.valid(stack)) {
                 var box = new BoxInventory(stack);
-                int count = box.tileCount();
-                lines.add(text(count == 1 ? "box.mchjong.tiles.one" : "box.mchjong.tiles.other", count));
+                lines.add(text("item.mchjong.box_count", box.tileCount()));
+                var set = box.detectedSet();
+                if (set != null) {
+                    lines.add(text("item.mchjong.box_red_fives", text(set.redFives().translationKey())));
+                    lines.add(TextFormatting.GREEN + text("item.mchjong.box_ready"));
+                } else {
+                    lines.add(TextFormatting.GRAY + text("item.mchjong.box_incomplete"));
+                }
             } else if ((this == STICK || this == CARD) && points(stack) == 0)
                 lines.add(text("item.mchjong." + (this == STICK ? "unmarked" : "card_unmarked")));
             else if (this == SHUFFLER || this == ELEVATOR || this == SCORER || this == MAGAZINE || this == TILE_BAG)

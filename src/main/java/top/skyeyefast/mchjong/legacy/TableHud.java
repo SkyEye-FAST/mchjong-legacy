@@ -162,7 +162,7 @@ final class TableHud extends Gui {
         if (id < 0) {
             drawRect(x + 1, y + 1, x + width - 1, y + h - 1, style.backTint());
             GlStateManager.color(1, 1, 1, 1);
-            Minecraft.getMinecraft().getTextureManager().bindTexture(ClientPresets.back(BACK));
+            Minecraft.getMinecraft().getTextureManager().bindTexture(ClientPresets.back(style.backPreset(), BACK));
             GlStateManager.enableBlend();
             drawModalRectWithCustomSizedTexture(x + 1, y + 1, 0, 0, width - 2, h - 2, width - 2, h - 2);
             GlStateManager.disableBlend();

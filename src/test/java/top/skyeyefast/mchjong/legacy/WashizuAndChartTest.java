@@ -62,6 +62,10 @@ final class WashizuAndChartTest {
         var withDrawers = new TableAppearance(Equipment.Material.OAK, 1, false, Equipment.Material.BONE, 2, "kansai", 3, true);
         assertTrue(TableAppearance.read(withDrawers.write()).drawers());
         assertFalse(TableAppearance.read(base.write()).drawers());
+        var withBack = new TableAppearance(Equipment.Material.OAK, 1, false, Equipment.Material.BONE, 2, "kansai", 3, true, "mchjong:diamond");
+        var restoredBack = TableAppearance.read(withBack.write());
+        assertEquals("mchjong:diamond", restoredBack.backPreset());
+        assertEquals("mchjong:diamond", restoredBack.forGlass().backPreset());
     }
 
     @Test void tableProjectionDistanceSquaredOrdersDepthAndLateralOffset() {

@@ -229,7 +229,7 @@ final class TableHand {
             faceset.draw(tile, x + 1, top + 1, width - 2, height - 2);
         } else {
             strip(tileBack, x, top, height, tileAppearance.backTint(), width, height);
-            strip(ClientPresets.back(BACK), x, top, height, 0xffffffff, width, height);
+            strip(ClientPresets.back(appearance.backPreset(), BACK), x, top, height, 0xffffffff, width, height);
         }
         Gui.drawRect(x + 1, top + 1, end - 1, top + 2, 0x55ffffff);
         Gui.drawRect(x + 1, top + 2, x + 2, bottom - 1, 0x33ffffff);

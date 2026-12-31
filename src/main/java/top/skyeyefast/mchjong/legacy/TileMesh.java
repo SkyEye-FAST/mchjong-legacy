@@ -234,14 +234,14 @@ final class TileMesh {
             boolean painted = appearance.back() >= 0 && appearance.material() != Equipment.Material.GLASS;
             draw(painted ? PLAIN : material, REAR, opaqueTiles, appearance.backTint());
             draw(material, BODY, opaqueTiles, appearance.bodyTint());
-            draw(ClientPresets.back(BACK), PATTERN, opaqueTiles, 0xffffffff);
+            draw(ClientPresets.back(appearance.backPreset(), BACK), PATTERN, opaqueTiles, 0xffffffff);
         }
         if (!glassTiles.isEmpty()) {
             glassFaces.forEach((texture, poses) -> draw(texture, artwork, poses, 0xd8ffffff));
             glassRearFaces.forEach((texture, poses) -> draw(texture, rearArtwork, poses, 0xc0ffffff));
             draw(glassMaterial, REAR, glassTiles, glassAppearance.backTint());
             draw(glassMaterial, BODY, glassTiles, glassAppearance.bodyTint());
-            draw(ClientPresets.back(BACK), PATTERN, glassTiles, 0x80ffffff);
+            draw(ClientPresets.back(appearance.backPreset(), BACK), PATTERN, glassTiles, 0x80ffffff);
         }
         if (!projectedFaces.isEmpty()) {
             projectedFaces.forEach((texture, poses) -> draw(texture, artwork, poses, 0xe8ffffff));

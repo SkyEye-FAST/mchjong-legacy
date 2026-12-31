@@ -8,6 +8,7 @@ import net.minecraft.init.Items;
 import net.minecraft.inventory.Slot;
 import net.minecraft.item.EnumDyeColor;
 import net.minecraft.util.text.TextFormatting;
+import top.skyeyefast.mchjong.config.PresetArchives;
 
 /** Dedicated compartments and server-authorized face printing matching the main mod layout. */
 final class BoxScreen extends GuiContainer {
@@ -17,6 +18,7 @@ final class BoxScreen extends GuiContainer {
     private static final int RIGHT_W = 90;
     private final BoxContainer box;
     private int preset;
+    private int backPreset;
 
     BoxScreen(BoxContainer box) {
         super(box);
@@ -27,6 +29,8 @@ final class BoxScreen extends GuiContainer {
         if (!first.isEmpty() && Equipment.face(first) >= 0) {
             int index = Equipment.PRESETS.indexOf(Equipment.preset(first));
             if (index >= 0) preset = index;
+            int bIndex = Equipment.BACK_PRESETS.indexOf(Equipment.backPreset(first));
+            if (bIndex >= 0) backPreset = bIndex;
         }
     }
 
@@ -82,10 +86,14 @@ final class BoxScreen extends GuiContainer {
             canFill && over(RIGHT_X, 56, RIGHT_W, 18, x, y));
         if (isPrinting()) {
             String presetName = I18n.format("preset.mchjong." + Equipment.PRESETS.get(preset));
-            MahjongUi.button(guiLeft + RIGHT_X, guiTop + 136, RIGHT_W, 20,
+            MahjongUi.button(guiLeft + RIGHT_X, guiTop + 134, RIGHT_W, 18,
                 I18n.format("box.mchjong.preset_choice", presetName), MahjongUi.Style.TILE,
-                over(RIGHT_X, 136, RIGHT_W, 20, x, y));
-            boolean canApply = box.contents.canPrint(Equipment.PRESETS.get(preset));
+                over(RIGHT_X, 134, RIGHT_W, 18, x, y));
+            String backName = ClientPresets.label(PresetArchives.Kind.BACK, Equipment.BACK_PRESETS.get(backPreset));
+            MahjongUi.button(guiLeft + RIGHT_X, guiTop + 170, RIGHT_W, 18,
+                I18n.format("box.mchjong.back_choice", backName), MahjongUi.Style.TILE,
+                over(RIGHT_X, 170, RIGHT_W, 18, x, y));
+            boolean canApply = box.contents.canPrint(Equipment.PRESETS.get(preset), Equipment.BACK_PRESETS.get(backPreset));
             MahjongUi.button(guiLeft + RIGHT_X, guiTop + 197, RIGHT_W, 20,
                 I18n.format("box.mchjong.apply"),
                 canApply ? MahjongUi.Style.PRIMARY : MahjongUi.Style.DISABLED,
@@ -129,7 +137,9 @@ final class BoxScreen extends GuiContainer {
         }
 
         if (isPrinting()) {
-            fontRenderer.drawString(I18n.format("box.mchjong.preset"), RIGHT_X, 124, MahjongUi.IVORY);
+            fontRenderer.drawString(I18n.format("box.mchjong.preset"), RIGHT_X, 123, MahjongUi.IVORY);
+            fontRenderer.drawString(fontRenderer.trimStringToWidth(I18n.format("box.mchjong.back_title"), RIGHT_W),
+                RIGHT_X, 158, MahjongUi.IVORY);
         } else if (isDyeing()) {
             fontRenderer.drawString(fontRenderer.trimStringToWidth(reagent.getDisplayName(), RIGHT_W),
                 RIGHT_X, 129, MahjongUi.IVORY);
@@ -149,12 +159,17 @@ final class BoxScreen extends GuiContainer {
                 return;
             }
             if (isPrinting()) {
-                if (over(RIGHT_X, 136, RIGHT_W, 20, x, y)) {
+                if (over(RIGHT_X, 134, RIGHT_W, 18, x, y)) {
                     preset = (preset + 1) % Equipment.PRESETS.size();
                     return;
                 }
-                if (box.contents.canPrint(Equipment.PRESETS.get(preset)) && over(RIGHT_X, 197, RIGHT_W, 20, x, y)) {
-                    mc.playerController.sendEnchantPacket(box.windowId, preset + 2);
+                if (over(RIGHT_X, 170, RIGHT_W, 18, x, y)) {
+                    backPreset = (backPreset + 1) % Equipment.BACK_PRESETS.size();
+                    return;
+                }
+                if (box.contents.canPrint(Equipment.PRESETS.get(preset), Equipment.BACK_PRESETS.get(backPreset))
+                    && over(RIGHT_X, 197, RIGHT_W, 20, x, y)) {
+                    mc.playerController.sendEnchantPacket(box.windowId, 2 + preset + backPreset * 16);
                     return;
                 }
             } else if (isDyeing() && box.contents.canDye(targetDyeColor()) && over(RIGHT_X, 143, RIGHT_W, 20, x, y)) {
