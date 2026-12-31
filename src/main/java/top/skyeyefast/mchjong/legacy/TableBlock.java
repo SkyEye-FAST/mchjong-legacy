@@ -1,10 +1,12 @@
 package top.skyeyefast.mchjong.legacy;
 
+import java.util.List;
 import javax.annotation.Nullable;
 import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.creativetab.CreativeTabs;
+import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
@@ -13,12 +15,16 @@ import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.EnumHand;
 import net.minecraft.util.NonNullList;
+import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.RayTraceResult;
 import net.minecraft.world.IBlockAccess;
 import net.minecraft.world.World;
 
 public final class TableBlock extends Block {
+    private static final AxisAlignedBB TOP = new AxisAlignedBB(0, 12 / 16.0, 0, 1, 1, 1);
+    private static final AxisAlignedBB PEDESTAL = new AxisAlignedBB(2 / 16.0, 0, 2 / 16.0, 14 / 16.0, 12 / 16.0, 14 / 16.0);
+
     TableBlock(String name) {
         super(Material.WOOD);
         setRegistryName(MchjongLegacy.ID, name);
@@ -35,6 +41,14 @@ public final class TableBlock extends Block {
     @Override public TileEntity createTileEntity(World world, IBlockState state) { return new TableEntity(); }
     @Override public boolean isOpaqueCube(IBlockState state) { return false; }
     @Override public boolean isFullCube(IBlockState state) { return false; }
+    @Override public AxisAlignedBB getBoundingBox(IBlockState state, IBlockAccess world, BlockPos pos) {
+        return this == MchjongLegacy.AUTOMATIC ? FULL_BLOCK_AABB : TOP;
+    }
+    @Override public void addCollisionBoxToList(IBlockState state, World world, BlockPos pos, AxisAlignedBB entityBox,
+                                              List<AxisAlignedBB> collidingBoxes, @Nullable Entity entity, boolean isActualState) {
+        addCollisionBoxToList(pos, entityBox, collidingBoxes, TOP);
+        if (this == MchjongLegacy.AUTOMATIC) addCollisionBoxToList(pos, entityBox, collidingBoxes, PEDESTAL);
+    }
     @Override public net.minecraft.util.EnumBlockRenderType getRenderType(IBlockState state) {
         return net.minecraft.util.EnumBlockRenderType.ENTITYBLOCK_ANIMATED;
     }

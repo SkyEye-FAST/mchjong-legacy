@@ -4,13 +4,16 @@ import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.UUID;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.network.NetworkManager;
 import net.minecraft.network.play.server.SPacketUpdateTileEntity;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.EnumParticleTypes;
 import net.minecraft.util.ITickable;
 import net.minecraft.util.text.TextComponentTranslation;
 import net.minecraft.world.WorldServer;
@@ -31,7 +34,10 @@ public final class TableEntity extends TileEntity implements ITickable {
     private long preparedRevision;
     private boolean preparedLobby;
     private PaymentDrawers drawers;
-    private PreparationProblem equipmentProblem;
+    private List<PreparationProblem> equipmentProblems = List.of();
+    private int hintTicks;
+    private final HashMap<UUID, Integer> hintedSeats = new HashMap<>();
+    private final HashMap<UUID, Integer> seatHintEnds = new HashMap<>();
     private boolean observedHand, observedDeal;
     private UUID observedMatch;
     private boolean physicalMatch, verifyStock;
@@ -68,7 +74,7 @@ public final class TableEntity extends TileEntity implements ITickable {
 
     public boolean equipmentReady() {
         if (session != null) {
-            return equipmentProblem == null && equipment.hasCloth() && equipment.activeBox() >= 0
+            return equipmentProblems.isEmpty() && equipment.hasCloth() && equipment.activeBox() >= 0
                 && (getBlockType() == MchjongLegacy.AUTOMATIC || !session.requiresGlassSet() || equipment.hasTileBag());
         }
         return equipment.readyForDefault();
@@ -131,11 +137,11 @@ public final class TableEntity extends TileEntity implements ITickable {
 
     boolean configureEquipment(TableSession candidate) {
         boolean automatic = getBlockType() == MchjongLegacy.AUTOMATIC;
-        var problem = equipment.prepare(candidate, automatic);
-        if (candidate == session) equipmentProblem = problem;
+        var problems = equipment.prepareAll(candidate, automatic);
+        if (candidate == session) equipmentProblems = problems;
         // Some rulesets report false for unchanged stock; check the resulting state, not the change flag.
-        candidate.configureEquipment(!automatic, problem == null ? candidate.requiredTiles() : java.util.List.of());
-        return problem == null && candidate.manual() == !automatic && candidate.equipped();
+        candidate.configureEquipment(!automatic, problems.isEmpty() ? candidate.requiredTiles() : List.of());
+        return problems.isEmpty() && candidate.manual() == !automatic && candidate.equipped();
     }
 
     public int requiredDice() {
@@ -240,7 +246,7 @@ public final class TableEntity extends TileEntity implements ITickable {
         }
         queuedDebugRig = null;
         session = next;
-        equipmentProblem = null;
+        equipmentProblems = List.of();
         applyWorldPolicy();
         syncDrawers();
         markDirty();
@@ -269,8 +275,8 @@ public final class TableEntity extends TileEntity implements ITickable {
     }
 
     TableView snapshot(UUID actor, boolean calculator, LegacyWorldSettings.Policy policy, boolean canEditWorld) {
-        return TableView.of(session, actor, drawers == null ? null : drawers.view(session.viewerSeat(actor)), calculator, equipmentProblem,
-            bots.state(session), policy, canEditWorld);
+        return TableView.ofProblems(session, actor, drawers == null ? null : drawers.view(session.viewerSeat(actor)), calculator,
+            equipmentProblems, bots.state(session), policy, canEditWorld);
     }
 
     private void syncDrawers() {
@@ -388,12 +394,43 @@ public final class TableEntity extends TileEntity implements ITickable {
         var before = session.seatingStage();
         session.tick();
         bots.tick(session);
+        hintTicks++;
+        tickSeatHints();
         discardDebugEffects();
         syncDrawers();
         if (before == RoomSeating.Stage.DRAWING && session.seatingStage() == RoomSeating.Stage.POSITIONING)
             synchronizeSeats();
         if (session.revision() != previous) markDirty();
         publicTables.sync(this);
+    }
+
+    private void tickSeatHints() {
+        if (!session.lobby() || session.seatingStage() != RoomSeating.Stage.POSITIONING) {
+            hintedSeats.clear();
+            seatHintEnds.clear();
+            return;
+        }
+        var serverLevel = (WorldServer) world;
+        for (var entity : serverLevel.playerEntities) {
+            if (!(entity instanceof EntityPlayerMP player)) continue;
+            int seat = session.seatOf(player.getUniqueID());
+            if (seat < 0) {
+                hintedSeats.remove(player.getUniqueID());
+                seatHintEnds.remove(player.getUniqueID());
+                continue;
+            }
+            if (!java.util.Objects.equals(hintedSeats.put(player.getUniqueID(), seat), seat))
+                seatHintEnds.put(player.getUniqueID(), hintTicks + 60);
+            if (hintTicks >= seatHintEnds.getOrDefault(player.getUniqueID(), 0) || hintTicks % 5 != 0) continue;
+            if (!TableSeats.placed(this, seat) || TableSeats.mounted(player, this)) continue;
+            var stool = TableSeats.stool(pos, seat);
+            for (int corner = 0; corner < 4; corner++) {
+                double px = stool.getX() + (corner % 2 == 0 ? 0.18 : 0.82);
+                double pz = stool.getZ() + (corner / 2 == 0 ? 0.18 : 0.82);
+                serverLevel.spawnParticle(player, EnumParticleTypes.REDSTONE, false,
+                    px, stool.getY() + 1.05, pz, 0, 0.89, 0.75, 0.51, 1.0);
+            }
+        }
     }
 
     // Consume results while the per-match debug flag still belongs to this hand. It clears on lobby return.

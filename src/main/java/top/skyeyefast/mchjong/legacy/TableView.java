@@ -42,8 +42,19 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
 
     record Lobby(RoomSeating.Stage stage, boolean manual, TimeControl clock, boolean manualTimeout,
                  PlayerHandVisibility visibility, boolean openHands, MatchRules rules, PreparationProblem equipmentProblem,
-                 List<ExternalBot> externalBots) {
-        Lobby { externalBots = externalBots == null ? List.of() : List.copyOf(externalBots); }
+                 List<PreparationProblem> equipmentProblems, List<ExternalBot> externalBots) {
+        Lobby(RoomSeating.Stage stage, boolean manual, TimeControl clock, boolean manualTimeout,
+              PlayerHandVisibility visibility, boolean openHands, MatchRules rules, PreparationProblem equipmentProblem,
+              List<ExternalBot> externalBots) {
+            this(stage, manual, clock, manualTimeout, visibility, openHands, rules, equipmentProblem,
+                equipmentProblem == null ? List.of() : List.of(equipmentProblem), externalBots);
+        }
+        Lobby {
+            equipmentProblems = equipmentProblems == null
+                ? (equipmentProblem == null ? List.of() : List.of(equipmentProblem)) : List.copyOf(equipmentProblems);
+            if (equipmentProblem == null && !equipmentProblems.isEmpty()) equipmentProblem = equipmentProblems.getFirst();
+            externalBots = externalBots == null ? List.of() : List.copyOf(externalBots);
+        }
     }
     record Member(String name, boolean bot, boolean ready, PlayerPresence presence, int wind, String difficulty,
                   boolean maid, String externalBotId) {
@@ -121,6 +132,13 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
     static TableView of(TableSession session, UUID actor, PaymentDrawers.View drawers, boolean calculator,
                         PreparationProblem equipmentProblem, BotServiceState botService,
                         LegacyWorldSettings.Policy worldPolicy, boolean canEditWorld) {
+        return ofProblems(session, actor, drawers, calculator,
+            equipmentProblem == null ? List.of() : List.of(equipmentProblem), botService, worldPolicy, canEditWorld);
+    }
+
+    static TableView ofProblems(TableSession session, UUID actor, PaymentDrawers.View drawers, boolean calculator,
+                                List<PreparationProblem> equipmentProblems, BotServiceState botService,
+                                LegacyWorldSettings.Policy worldPolicy, boolean canEditWorld) {
         var room = session.roomView(actor);
         var members = new ArrayList<Member>();
         var controls = new ArrayList<Option>();
@@ -141,7 +159,8 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
         var riichi = session instanceof RiichiSession r ? r : null;
         var lobby = room.lobby() ? new Lobby(room.seating(), room.manual(), session.timeControl(), room.manualTimeout(),
             riichi == null ? null : riichi.playerHandVisibility(), riichi != null && riichi.openHands(),
-            MatchRules.current(session), equipmentProblem, riichi == null ? List.of() : riichi.externalBots()) : null;
+            MatchRules.current(session), equipmentProblems.isEmpty() ? null : equipmentProblems.getFirst(),
+            equipmentProblems, riichi == null ? List.of() : riichi.externalBots()) : null;
         var live = room.lobby() || riichi == null ? null : riichi.view(actor);
         boolean computeWaits = room.convenienceHints() && room.viewerSeat() >= 0 && !room.lobby()
             && !room.paused() && room.exitVote() == null && room.settlement() == null && free == null;

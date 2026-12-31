@@ -20,6 +20,7 @@ final class RoomLobby extends LobbyUi {
     private boolean settings;
     private boolean inviting;
     private boolean equipmentHelp;
+    private int equipmentScroll;
     private int invitePage;
     private int first, page, sidebar, links, left, span, footer;
     private GuiTextField reserve, move;
@@ -31,7 +32,10 @@ final class RoomLobby extends LobbyUi {
 
     void receive(TableView next) {
         if (!next.worldPolicy().invitationsEnabled() && !next.invite()) inviting = false;
-        if (next.lobby().equipmentProblem() == null) equipmentHelp = false;
+        if (next.lobby().equipmentProblems().isEmpty()) {
+            equipmentHelp = false;
+            equipmentScroll = 0;
+        }
         if (view != null && !next.worldPolicy().equals(view.worldPolicy())) dismiss();
         if (editor != null && editor.receive(next)) editor = null;
         ruleName = RulesEditor.summary(next.lobby().rules());
@@ -346,24 +350,34 @@ final class RoomLobby extends LobbyUi {
 
     private void equipmentHelp() {
         int w = Math.min(370, screen.width - 40);
-        int h = Math.min(168, screen.height - 30);
+        int h = Math.min(240, screen.height - 24);
         int x = (screen.width - w) / 2;
         int y = (screen.height - h) / 2;
         panel(x, y, w, h);
         large(format("room.mchjong.equipment.title"), x + 15, y + 13, IVORY);
-        var problem = view.lobby().equipmentProblem();
-        if (problem != null) {
-            text(format(problem.translationKey()), x + 15, y + 43, w - 30, GOLD);
-            var lines = font.listFormattedStringToWidth(format(problem.translationKey() + ".description"), w - 30);
-            int row = y + 65;
-            for (String line : lines) {
-                if (row + 9 >= y + h - 30) break;
-                text(line, x + 15, row, w - 30, IVORY);
-                row += 11;
+        var problems = view.lobby().equipmentProblems();
+        var lines = new ArrayList<String[]>();
+        for (var problem : problems) {
+            lines.add(new String[]{format(problem.translationKey()), "gold"});
+            for (String line : font.listFormattedStringToWidth(format(problem.translationKey() + ".description"), w - 34)) {
+                lines.add(new String[]{line, "ivory"});
             }
+            lines.add(new String[]{"", "gap"});
         }
-        control(x + w - 95, y + h - 32, 80, 20, format("gui.back"), Style.TILE, () -> {
+        int contentTop = y + 38, contentBottom = y + h - 38;
+        int visibleRows = Math.max(1, (contentBottom - contentTop) / 11);
+        int maxScroll = Math.max(0, lines.size() - visibleRows);
+        equipmentScroll = Math.clamp(equipmentScroll, 0, maxScroll);
+        int row = contentTop;
+        for (int i = equipmentScroll; i < Math.min(lines.size(), equipmentScroll + visibleRows); i++) {
+            var entry = lines.get(i);
+            if (!entry[0].isEmpty()) text(entry[0], x + 15, row, w - 34, "gold".equals(entry[1]) ? GOLD : IVORY);
+            row += 11;
+        }
+        if (maxScroll > 0) scrollThumb(x + w - 10, contentTop, contentBottom - contentTop, equipmentScroll, visibleRows, lines.size());
+        control(x + w - 95, y + h - 30, 80, 20, format("gui.back"), Style.TILE, () -> {
             equipmentHelp = false;
+            equipmentScroll = 0;
             screen.clearTargets();
         });
     }
@@ -511,8 +525,9 @@ final class RoomLobby extends LobbyUi {
         if (menuOpen()) scrollMenu(delta);
         else if (profile != null) profile.scroll(delta);
         else if (inviting) invitePage += delta;
+        else if (equipmentHelp) equipmentScroll += delta;
         else if (editor != null) editor.scroll(delta);
-        else if (!equipmentHelp && reserve == null && x >= 16 && x < 16 + sidebar && y >= 45 && y < links - 6) {
+        else if (reserve == null && x >= 16 && x < 16 + sidebar && y >= 45 && y < links - 6) {
             first = Math.clamp(first + delta, 0, Math.max(0, MahjongVariant.values().size() - visible()));
             screen.clearTargets();
         }

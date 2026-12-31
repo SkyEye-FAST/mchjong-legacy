@@ -193,6 +193,16 @@ final class Equipment {
             return name == null ? super.getItemStackDisplayName(stack)
                 : text("block.mchjong." + name.getPath() + "." + wood(stack).key);
         }
+
+        @Override public EnumActionResult onItemUse(EntityPlayer player, World world, net.minecraft.util.math.BlockPos pos,
+                                                    EnumHand hand, net.minecraft.util.EnumFacing facing, float hitX, float hitY, float hitZ) {
+            var target = world.getBlockState(pos).getBlock().isReplaceable(world, pos) ? pos : pos.offset(facing);
+            if (!TableSpace.canReserve(world, target)) {
+                if (!world.isRemote) player.sendStatusMessage(new TextComponentTranslation("message.mchjong.space"), true);
+                return EnumActionResult.FAIL;
+            }
+            return super.onItemUse(player, world, pos, hand, facing, hitX, hitY, hitZ);
+        }
     }
 
     static final class TileItem extends Supply {

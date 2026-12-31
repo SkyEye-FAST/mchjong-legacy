@@ -210,7 +210,7 @@ final class TableEquipment extends ItemStackHandler {
             && select(BoxInventory.requirementCounts(session.requiredTiles()), true, true).design() != null;
     }
 
-    private PreparationProblem selectGlassSet(List<Integer> required, boolean notify) {
+    private List<PreparationProblem> selectGlassSetAll(List<Integer> required, boolean notify) {
         var opaqueRequired = BoxInventory.glassRequirementCounts(required, false);
         var glassRequired = BoxInventory.glassRequirementCounts(required, true);
         int slots = usable();
@@ -234,7 +234,7 @@ final class TableEquipment extends ItemStackHandler {
                         glassDesign = glass;
                         if (notify) refresh();
                     }
-                    return null;
+                    return List.of();
                 }
             }
         }
@@ -256,22 +256,29 @@ final class TableEquipment extends ItemStackHandler {
             glassDesign = null;
             if (notify) refresh();
         }
-        if (hasOpaque && hasGlass) return PreparationProblem.FACE;
-        if (!hasOpaque && bestOpaque != null && !bestOpaque.problems().isEmpty()) return bestOpaque.problems().getFirst();
-        return PreparationProblem.GLASS_TILES;
+        if (hasOpaque && hasGlass) return List.of(PreparationProblem.FACE);
+        var problems = new ArrayList<PreparationProblem>();
+        if (!hasOpaque && bestOpaque != null) problems.addAll(bestOpaque.problems());
+        if (!hasGlass) problems.add(PreparationProblem.GLASS_TILES);
+        return List.copyOf(problems);
+    }
+
+    private PreparationProblem selectGlassSet(List<Integer> required, boolean notify) {
+        var problems = selectGlassSetAll(required, notify);
+        return problems.isEmpty() ? null : problems.getFirst();
     }
 
     /** Match only a supported stock option in the lobby. Never alter a saved game during restoration. */
-    private PreparationProblem selectSet(TableSession session) {
+    private List<PreparationProblem> selectSetAll(TableSession session) {
         var check = select(BoxInventory.requirementCounts(session.requiredTiles()), false, true);
-        if (check.design() != null) return null;
-        if (!session.lobby()) return check.problems().isEmpty() ? PreparationProblem.UNIFORM_SET : check.problems().getFirst();
+        if (check.design() != null) return List.of();
+        if (!session.lobby()) return check.problems().isEmpty() ? List.of(PreparationProblem.UNIFORM_SET) : check.problems();
         if (session instanceof RiichiSession riichi) {
             for (var reds : new RedFives[]{RedFives.THREE, RedFives.FOUR, RedFives.NONE}) {
                 if (reds == riichi.rules().redFives() || !riichi.rules().preset().allows(reds)) continue;
                 if (hasMatchingBox(Tile.set(riichi.rules().sanma(), reds)) && riichi.configureStockRedFives(reds)) {
                     var selected = select(BoxInventory.requirementCounts(session.requiredTiles()), false, true);
-                    if (selected.design() != null) return null;
+                    if (selected.design() != null) return List.of();
                 }
             }
         } else if (session instanceof FreePlaySession free) {
@@ -279,11 +286,11 @@ final class TableEquipment extends ItemStackHandler {
             for (int i = 0; i < sets.size(); i++) {
                 if (i != free.tileSet() && hasMatchingBox(sets.get(i).tiles()) && free.configureTileSet(i)) {
                     var selected = select(BoxInventory.requirementCounts(session.requiredTiles()), false, true);
-                    if (selected.design() != null) return null;
+                    if (selected.design() != null) return List.of();
                 }
             }
         }
-        return check.problems().isEmpty() ? PreparationProblem.UNIFORM_SET : check.problems().getFirst();
+        return check.problems().isEmpty() ? List.of(PreparationProblem.UNIFORM_SET) : check.problems();
     }
 
     private boolean hasMatchingBox(List<Integer> required) {
@@ -296,41 +303,53 @@ final class TableEquipment extends ItemStackHandler {
     }
 
     PreparationProblem prepare(TableSession session, boolean automatic) {
+        var problems = prepareAll(session, automatic);
+        return problems.isEmpty() ? null : problems.getFirst();
+    }
+
+    List<PreparationProblem> prepareAll(TableSession session, boolean automatic) {
         requiresGlassSet = session.requiresGlassSet();
         session.configureDeal(false);
-        if (!hasCloth()) return PreparationProblem.CLOTH;
-        if (!automatic && requiresGlassSet && !hasTileBag()) return PreparationProblem.TILE_BAG;
+        var problems = new ArrayList<PreparationProblem>();
+        if (!hasCloth()) problems.add(PreparationProblem.CLOTH);
+        if (!automatic && requiresGlassSet && !hasTileBag()) problems.add(PreparationProblem.TILE_BAG);
+        List<PreparationProblem> boxProblems;
         if (requiresGlassSet) {
-            var problem = selectGlassSet(session.requiredTiles(), true);
-            if (problem != null) return problem;
+            boxProblems = selectGlassSetAll(session.requiredTiles(), true);
         } else {
             glassBox = -1;
             glassDesign = null;
-            var problem = selectSet(session);
-            if (problem != null) return problem;
+            boxProblems = selectSetAll(session);
         }
-        session.configureDeal(automatic && !requiresGlassSet && alternateBoxes && hasAlternateBox(session.requiredTiles()));
-        if (!automatic && session.diceCount() > 0 && !supplied(session.diceCount())) return PreparationProblem.DICE;
-        if (automatic && !manualPayments && !(session instanceof FreePlaySession)) return null;
-        var kit = session.paymentMedium().startingKit(session.startingPaymentBalance(),
-            !(session instanceof FreePlaySession) && session.requiresPaymentReserve());
-        boolean cards = session.paymentMedium() == PaymentMedium.SCORING_CARDS;
-        var item = cards ? Equipment.CARD : Equipment.STICK;
-        var counts = new java.util.HashMap<Integer, Integer>();
-        for (int i = 0; i < usable(); i++) {
-            var box = inventory(i);
-            if (box == null) continue;
-            for (int slot = BoxInventory.TILES; slot < BoxInventory.REAGENT; slot++) {
-                var stack = box.getStackInSlot(slot);
-                if (stack.getItem() == item) counts.merge(Equipment.points(stack), stack.getCount(), Integer::sum);
+        for (var p : boxProblems) if (!problems.contains(p)) problems.add(p);
+        if (boxProblems.isEmpty()) {
+            session.configureDeal(automatic && !requiresGlassSet && alternateBoxes && hasAlternateBox(session.requiredTiles()));
+        }
+        if (!automatic && session.diceCount() > 0 && !supplied(session.diceCount()))
+            if (!problems.contains(PreparationProblem.DICE)) problems.add(PreparationProblem.DICE);
+        if (!automatic || manualPayments || session instanceof FreePlaySession) {
+            var kit = session.paymentMedium().startingKit(session.startingPaymentBalance(),
+                !(session instanceof FreePlaySession) && session.requiresPaymentReserve());
+            boolean cards = session.paymentMedium() == PaymentMedium.SCORING_CARDS;
+            var item = cards ? Equipment.CARD : Equipment.STICK;
+            var counts = new java.util.HashMap<Integer, Integer>();
+            for (int i = 0; i < usable(); i++) {
+                var box = inventory(i);
+                if (box == null) continue;
+                for (int slot = BoxInventory.TILES; slot < BoxInventory.REAGENT; slot++) {
+                    var stack = box.getStackInSlot(slot);
+                    if (stack.getItem() == item) counts.merge(Equipment.points(stack), stack.getCount(), Integer::sum);
+                }
+            }
+            for (var entry : kit.entrySet()) {
+                if (counts.getOrDefault(entry.getKey(), 0) >= entry.getValue() * session.capacity()) continue;
+                var problem = entry.getKey() < 0
+                    ? (cards ? PreparationProblem.DEBT_CARDS : PreparationProblem.BUST_STICKS)
+                    : (cards ? PreparationProblem.SCORING_CARDS : PreparationProblem.POINT_STICKS);
+                if (!problems.contains(problem)) problems.add(problem);
             }
         }
-        for (var entry : kit.entrySet()) {
-            if (counts.getOrDefault(entry.getKey(), 0) >= entry.getValue() * session.capacity()) continue;
-            if (entry.getKey() < 0) return cards ? PreparationProblem.DEBT_CARDS : PreparationProblem.BUST_STICKS;
-            return cards ? PreparationProblem.SCORING_CARDS : PreparationProblem.POINT_STICKS;
-        }
-        return null;
+        return List.copyOf(problems);
     }
 
     void placed(ItemStack stack) {
