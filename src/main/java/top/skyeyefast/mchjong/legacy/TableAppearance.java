@@ -44,12 +44,13 @@ record TableAppearance(Equipment.Material wood, int cloth, boolean scorer, Equip
     static TableAppearance read(NBTTagCompound tag) {
         var wood = Equipment.Material.find(tag.getString("Wood"), Equipment.Material.OAK);
         var material = Equipment.Material.find(tag.getString("Material"), Equipment.Material.BONE);
-        String preset = tag.getString("Preset");
-        String backPreset = tag.getString("BackPreset");
+        String parsedPreset = Equipment.parsePresetId(tag.getString("Preset"));
+        String backPreset = Equipment.parsePresetId(tag.getString("BackPreset"));
         return new TableAppearance(wood.wood() ? wood : Equipment.Material.OAK, color(tag, "Cloth"),
-            tag.getBoolean("Scorer"), material, color(tag, "Back"), Equipment.PRESETS.contains(preset) ? preset : "",
+            tag.getBoolean("Scorer"), material, color(tag, "Back"),
+            parsedPreset != null ? Equipment.storedFacePreset(parsedPreset) : "",
             color(tag, "GlassBack"), tag.getBoolean("Drawers"),
-            Equipment.BACK_PRESETS.contains(backPreset) ? backPreset : "");
+            backPreset != null ? backPreset : "");
     }
 
     TableAppearance forGlass() {

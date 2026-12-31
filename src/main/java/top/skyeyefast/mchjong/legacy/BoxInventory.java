@@ -164,7 +164,7 @@ final class BoxInventory extends ItemStackHandler {
         }
         if (!stock.isEmpty()) {
             if (!completeGroup(stock, Design::material, required)) problems.add(PreparationProblem.MATERIAL);
-            if (!completeGroup(stock, Design::back, required)) problems.add(PreparationProblem.BACK);
+            if (!completeGroup(stock, d -> java.util.Arrays.asList(d.back(), d.backPreset()), required)) problems.add(PreparationProblem.BACK);
             if (!completeGroup(stock, Design::preset, required)) problems.add(PreparationProblem.FACE);
         }
         if (missing(combined, required) > 0)
@@ -232,24 +232,31 @@ final class BoxInventory extends ItemStackHandler {
     }
 
     boolean canPrint(String preset, String backPreset) {
+        String faceId = Equipment.parsePresetId(preset);
+        String backId = Equipment.parsePresetId(backPreset);
         int total = tileCount();
-        if (!Equipment.PRESETS.contains(preset) || !Equipment.BACK_PRESETS.contains(backPreset)
-            || total != 136 && total != 144) return false;
+        if (faceId == null || backId == null || total == 0) return false;
+        boolean backChanged = false, needsFacePrint = false;
+        for (int i = 0; i < TILES; i++) {
+            var stack = getStackInSlot(i);
+            if (stack.isEmpty()) continue;
+            if (!Equipment.backPreset(stack).equals(backId)) backChanged = true;
+            if (Equipment.face(stack) < 0 || !Equipment.preset(stack).equals(faceId)) needsFacePrint = true;
+        }
+        if (!backChanged && !needsFacePrint) return false;
+        if (!needsFacePrint) return true;
+        if (total != 136 && total != 144) return false;
         var template = firstTile();
         if (Equipment.face(template) == -1) {
             for (int i = 0; i < TILES; i++) {
                 var stack = getStackInSlot(i);
-                if (!stack.isEmpty() && !ItemStack.areItemStackTagsEqual(template, stack)) return false;
+                if (!stack.isEmpty() && (Equipment.face(stack) != -1
+                    || Equipment.material(stack) != Equipment.material(template)
+                    || Equipment.color(stack) != Equipment.color(template))) return false;
             }
             return true;
         }
-        if (!complete()) return false;
-        for (int i = 0; i < TILES; i++) {
-            var stack = getStackInSlot(i);
-            if (!stack.isEmpty() && (!Equipment.preset(stack).equals(preset)
-                || !Equipment.backPreset(stack).equals(backPreset))) return true;
-        }
-        return false;
+        return complete();
     }
 
     boolean canDye(int color) {
@@ -266,35 +273,42 @@ final class BoxInventory extends ItemStackHandler {
     }
 
     boolean print(String preset, String backPreset) {
-        int total = tileCount();
-        if (!Equipment.PRESETS.contains(preset) || !Equipment.BACK_PRESETS.contains(backPreset)
-            || total != 136 && total != 144) return false;
-        var template = firstTile();
-        if (Equipment.face(template) == -1) {
-            for (int i = 0; i < TILES; i++) {
-                var stack = getStackInSlot(i);
-                if (!stack.isEmpty() && !ItemStack.areItemStackTagsEqual(template, stack)) return false;
+        String faceId = Equipment.parsePresetId(preset);
+        String backId = Equipment.parsePresetId(backPreset);
+        if (!canPrint(faceId, backId)) return false;
+        boolean needsFacePrint = false;
+        for (int i = 0; i < TILES; i++) {
+            var stack = getStackInSlot(i);
+            if (!stack.isEmpty() && (Equipment.face(stack) < 0 || !Equipment.preset(stack).equals(faceId))) {
+                needsFacePrint = true;
+                break;
             }
+        }
+        var template = firstTile();
+        if (needsFacePrint && Equipment.face(template) == -1) {
+            int total = tileCount();
             for (int i = 0; i < TILES; i++) setStackInSlot(i, ItemStack.EMPTY);
             for (int i = 0; i < (total == 144 ? 42 : 34); i++)
-                setStackInSlot(i, Equipment.print(template, i, false, i < 34 ? 4 : 1, preset, backPreset));
+                setStackInSlot(i, Equipment.print(template, i, false, i < 34 ? 4 : 1, faceId, backId));
             return true;
         }
-        if (!complete()) return false;
-        boolean changed = false;
         for (int i = 0; i < TILES; i++) {
             var stack = getStackInSlot(i);
             if (stack.isEmpty()) continue;
-            boolean faceDiff = !Equipment.preset(stack).equals(preset);
-            boolean backDiff = !Equipment.backPreset(stack).equals(backPreset);
-            if (!faceDiff && !backDiff) continue;
             var root = Equipment.tag(stack);
-            root.setString("MchjongPreset", preset);
-            if (VoicePresets.DEFAULT.equals(backPreset)) root.removeTag("MchjongBackPreset");
-            else root.setString("MchjongBackPreset", backPreset);
-            changed = true;
+            if (needsFacePrint) root.setString("MchjongPreset", Equipment.storedFacePreset(faceId));
+            if (VoicePresets.DEFAULT.equals(backId)) root.removeTag("MchjongBackPreset");
+            else root.setString("MchjongBackPreset", backId);
         }
-        return changed;
+        return true;
+    }
+
+    boolean applyPrint(String faceId, String backId) {
+        var reagent = getStackInSlot(REAGENT);
+        var item = reagent.getItem();
+        if ((item != Equipment.DYE && item != Equipment.CREATIVE_DYE) || !print(faceId, backId)) return false;
+        if (item != Equipment.CREATIVE_DYE) extractItem(REAGENT, 1, false);
+        return true;
     }
 
     boolean dye(int color) {
@@ -312,18 +326,9 @@ final class BoxInventory extends ItemStackHandler {
     boolean apply(int action) {
         var reagent = getStackInSlot(REAGENT);
         var item = reagent.getItem();
-        if (action == 0) {
-            if (item != Items.DYE && item != Equipment.UNDO) return false;
-            if (!dye(item == Equipment.UNDO ? -1 : EnumDyeColor.byDyeDamage(reagent.getMetadata()).getMetadata())) return false;
-        } else {
-            int encoded = action - 2;
-            int faceIndex = encoded % 16;
-            int backIndex = encoded / 16;
-            if ((item != Equipment.DYE && item != Equipment.CREATIVE_DYE) || action < 2
-                    || faceIndex >= Equipment.PRESETS.size() || backIndex >= Equipment.BACK_PRESETS.size()
-                    || !print(Equipment.PRESETS.get(faceIndex), Equipment.BACK_PRESETS.get(backIndex))) return false;
-        }
-        if (item != Equipment.CREATIVE_DYE) extractItem(REAGENT, 1, false);
+        if (action != 0 || (item != Items.DYE && item != Equipment.UNDO)) return false;
+        if (!dye(item == Equipment.UNDO ? -1 : EnumDyeColor.byDyeDamage(reagent.getMetadata()).getMetadata())) return false;
+        extractItem(REAGENT, 1, false);
         return true;
     }
 

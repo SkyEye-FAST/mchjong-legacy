@@ -17,6 +17,8 @@ import net.minecraft.client.gui.GuiUtilRenderComponents;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.RenderHelper;
 import net.minecraft.client.resources.I18n;
+import net.minecraft.init.Items;
+import net.minecraft.item.EnumDyeColor;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.text.ITextComponent;
@@ -43,10 +45,16 @@ final class ManualPage extends ReplayPage {
         String name;
         List<Page> pages;
     }
+    private static final class TableData {
+        String title;
+        List<String> headers;
+        List<List<String>> rows;
+    }
     private static final class Page {
-        String text, face, recipe, recipe2, anchor;
+        String text, face, recipe, recipe2, anchor, diagram;
         boolean continuation;
         List<String> tiles;
+        TableData table;
     }
     private record Sheet(Page source, List<ITextComponent> lines) {}
     private record Bookmark(int section, int topic, int page) {}
@@ -112,7 +120,7 @@ final class ManualPage extends ReplayPage {
         hoverLink = null;
         buttonList.clear();
         sheets.clear();
-        title = I18n.format("legacy.mchjong.guide.name");
+        title = I18n.format("manual.mchjong.name");
         try {
             if (sections == null) sections = read("manual/index", Section[].class);
             if (section >= 0) title = entry("categories/" + sections[section].id).name;
@@ -136,7 +144,7 @@ final class ManualPage extends ReplayPage {
             LogManager.getLogger("MChjong").warn("Unable to read the mahjong guide", e);
             buttonList.clear();
             sheets.clear();
-            sheets.add(new Sheet(new Page(), wrap(I18n.format("legacy.mchjong.guide.play"))));
+            sheets.add(new Sheet(new Page(), wrap(I18n.format("manual.mchjong.landing"))));
             page = 0;
             count = 1;
         }
@@ -149,8 +157,8 @@ final class ManualPage extends ReplayPage {
     private void layout(Entry current) {
         for (int index = 0; index < current.pages.size(); index++) {
             var item = current.pages.get(index);
-            if (item.recipe != null) {
-                sheets.add(new Sheet(item, item.text == null ? List.of() : wrap(item.text)));
+            if (item.recipe != null || item.diagram != null || item.table != null) {
+                sheets.add(new Sheet(item, item.table != null || item.text == null ? List.of() : wrap(item.text)));
                 continue;
             }
             if (item.text == null) continue;
@@ -175,6 +183,7 @@ final class ManualPage extends ReplayPage {
         var root = new TextComponentString("");
         var matcher = MACRO.matcher(text);
         boolean bold = false;
+        boolean itemStyle = false;
         String link = null;
         int offset = 0;
         while (true) {
@@ -183,6 +192,7 @@ final class ManualPage extends ReplayPage {
             if (end > offset) {
                 var run = new TextComponentString(text.substring(offset, end));
                 run.getStyle().setBold(bold);
+                if (itemStyle && link == null) run.getStyle().setColor(TextFormatting.AQUA);
                 if (link != null) run.getStyle().setColor(TextFormatting.GOLD).setUnderlined(true)
                     .setClickEvent(new ClickEvent(ClickEvent.Action.CHANGE_PAGE, link));
                 root.appendSibling(run);
@@ -194,9 +204,24 @@ final class ManualPage extends ReplayPage {
                 case "br2" -> root.appendText("\n\n");
                 case "li" -> root.appendText("\n- ");
                 case "bold" -> bold = true;
-                case "" -> bold = false;
+                case "item" -> itemStyle = true;
+                case "" -> { bold = false; itemStyle = false; }
                 case "/l" -> link = null;
-                default -> { if (macro.startsWith("l:")) link = macro.substring(2); }
+                default -> {
+                    if (macro.startsWith("l:")) link = macro.substring(2);
+                    else if (macro.startsWith("k:")) {
+                        String keyName = macro.substring(2);
+                        String display = switch (keyName) {
+                            case "mchjong.pass" -> "Q";
+                            case "mchjong.toggle_view" -> "V";
+                            case "sneak" -> "Shift";
+                            default -> keyName;
+                        };
+                        var keyRun = new TextComponentString(display);
+                        keyRun.getStyle().setColor(TextFormatting.YELLOW);
+                        root.appendSibling(keyRun);
+                    }
+                }
             }
             offset = matcher.end();
         }
@@ -300,6 +325,14 @@ final class ManualPage extends ReplayPage {
                 if (item.recipe2 != null) recipe(item.recipe2, left + part, part, mx, my);
                 if (!sheet.lines.isEmpty()) y = Math.max(y, height / 2 + 44);
             }
+            if (item.diagram != null) {
+                diagram(item.diagram, left, span, mx, my);
+                if (!sheet.lines.isEmpty()) y = Math.max(y, height / 2 + 44);
+            }
+            if (item.table != null) {
+                drawTable(item.table, left + 6, y, span - 12);
+                y = height;
+            }
             if (item.tiles != null) {
                 int w = Math.min(25, span / item.tiles.size() - 1);
                 int x = (width - (w + 1) * item.tiles.size()) / 2;
@@ -354,6 +387,96 @@ final class ManualPage extends ReplayPage {
         } finally {
             RenderHelper.disableStandardItemLighting();
             GlStateManager.color(1, 1, 1, 1);
+        }
+    }
+
+    private void diagram(String kind, int x, int width, int mx, int my) {
+        ItemStack[] grid = new ItemStack[9];
+        java.util.Arrays.fill(grid, ItemStack.EMPTY);
+        ItemStack result = ItemStack.EMPTY;
+        int phase = (int) (Minecraft.getSystemTime() / 1500);
+        switch (kind) {
+            case "mark_stick" -> {
+                EnumDyeColor[] colors = {EnumDyeColor.WHITE, EnumDyeColor.BLUE, EnumDyeColor.YELLOW, EnumDyeColor.RED, EnumDyeColor.BLACK};
+                int[] values = {100, 1000, 5000, 10000, -10000};
+                int idx = phase % colors.length;
+                for (int i = 0; i < 8; i++) grid[i] = Equipment.money(Equipment.STICK, 0, 1);
+                grid[8] = new ItemStack(Items.DYE, 1, colors[idx].getDyeDamage());
+                result = Equipment.money(Equipment.STICK, values[idx], 8);
+            }
+            case "dye" -> {
+                EnumDyeColor color = EnumDyeColor.byMetadata(phase % 16);
+                grid[0] = Equipment.dyed(new ItemStack(Equipment.CLOTH), EnumDyeColor.CYAN.getMetadata());
+                grid[1] = new ItemStack(Items.DYE, 1, color.getDyeDamage());
+                result = Equipment.dyed(new ItemStack(Equipment.CLOTH), color.getMetadata());
+            }
+            case "red_five" -> {
+                int[] faces = {4, 13, 22};
+                int face = faces[phase % faces.length];
+                var blank = Equipment.blank(Equipment.Material.BONE, 1);
+                grid[0] = Equipment.print(blank, face, false, 1, "kansai");
+                grid[1] = new ItemStack(Equipment.RED_DYE);
+                result = Equipment.print(blank, face, true, 1, "kansai");
+            }
+        }
+        if (result.isEmpty()) return;
+        int y = height / 2 - 19;
+        MahjongUi.centered(result.getDisplayName(), x + width / 2, y - 22, width - 8, MahjongUi.IVORY);
+        int start = x + width / 2 - 49;
+        MahjongUi.Icon.RIGHT.draw(start + 64, y + 23, MahjongUi.BRASS);
+        RenderHelper.enableGUIStandardItemLighting();
+        try {
+            for (int i = 0; i < 9; i++) slot(grid[i], start + i % 3 * 18, y + i / 3 * 18, mx, my);
+            slot(result, start + 80, y + 18, mx, my);
+        } finally {
+            RenderHelper.disableStandardItemLighting();
+            GlStateManager.color(1, 1, 1, 1);
+        }
+    }
+
+    private void drawTable(TableData table, int x, int y, int width) {
+        if (table.headers == null || table.headers.isEmpty()) return;
+        if (table.title != null && !table.title.isEmpty()) {
+            drawString(fontRenderer, fontRenderer.trimStringToWidth(table.title, width), x, y, MahjongUi.GOLD);
+            y += 14;
+        }
+        int cols = table.headers.size();
+        int[] colWidths = new int[cols];
+        for (int c = 0; c < cols; c++) colWidths[c] = fontRenderer.getStringWidth(TextFormatting.BOLD + table.headers.get(c));
+        if (table.rows != null) {
+            for (var row : table.rows) {
+                for (int c = 0; c < Math.min(cols, row.size()); c++) {
+                    colWidths[c] = Math.max(colWidths[c], fontRenderer.getStringWidth(row.get(c)));
+                }
+            }
+        }
+        int gap = 10;
+        int totalW = gap * (cols - 1);
+        for (int w : colWidths) totalW += w;
+        if (totalW > width) {
+            float scale = Math.max(0.25f, (width - gap * (cols - 1)) / (float) Math.max(1, totalW - gap * (cols - 1)));
+            for (int c = 0; c < cols; c++) colWidths[c] = Math.max(24, (int) (colWidths[c] * scale));
+        }
+        int cx = x;
+        for (int c = 0; c < cols; c++) {
+            drawString(fontRenderer, fontRenderer.trimStringToWidth(TextFormatting.BOLD + table.headers.get(c), colWidths[c]),
+                cx, y, MahjongUi.IVORY);
+            cx += colWidths[c] + gap;
+        }
+        y += 11;
+        drawRect(x, y, x + width, y + 1, 0xff405c5e);
+        y += 4;
+        if (table.rows == null) return;
+        for (int r = 0; r < table.rows.size() && y + 11 < height - 34; r++) {
+            if (r % 2 == 1) drawRect(x - 2, y - 1, x + width + 2, y + 10, 0x22000000);
+            var row = table.rows.get(r);
+            cx = x;
+            for (int c = 0; c < Math.min(cols, row.size()); c++) {
+                drawString(fontRenderer, fontRenderer.trimStringToWidth(row.get(c), colWidths[c]),
+                    cx, y, MahjongUi.IVORY);
+                cx += colWidths[c] + gap;
+            }
+            y += 12;
         }
     }
 

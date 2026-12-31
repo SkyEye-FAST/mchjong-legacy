@@ -22,6 +22,13 @@ final class TableSettings {
     GuideLines guideLines = GuideLines.HOVER;
     boolean actionTiles = true, highlightTiles = true, highlightMatching = true, animations = true, autoSeat = true;
     boolean recommendPatchouli = true;
+    private static volatile boolean notationInitialized;
+    private static volatile boolean cachedNotation;
+
+    static boolean notationPreference() {
+        if (!notationInitialized) new TableSettings();
+        return cachedNotation;
+    }
 
     boolean show(Information key) {
         return key == Information.REMAINING && !showRiver || !hidden.contains(key);
@@ -56,6 +63,8 @@ final class TableSettings {
         for (var info : Information.values()) if (!config.get("information", info.key(), true).getBoolean()) hidden.add(info);
         doubleClick = config.get("controls", "discardMode", "SINGLE_CLICK").getString().equals("DOUBLE_CLICK");
         notation = config.get("controls", "tileLabels", "NAME").getString().equals("MPSZ");
+        cachedNotation = notation;
+        notationInitialized = true;
         try {
             guideLines = GuideLines.valueOf(config.get("controls", "guideLines", "HOVER").getString());
         } catch (IllegalArgumentException invalid) {
@@ -87,6 +96,8 @@ final class TableSettings {
     }
 
     boolean save() {
+        cachedNotation = notation;
+        notationInitialized = true;
         for (var info : Information.values()) config.get("information", info.key(), true).set(!hidden.contains(info));
         config.get("controls", "discardMode", "SINGLE_CLICK").set(doubleClick ? "DOUBLE_CLICK" : "SINGLE_CLICK");
         config.get("controls", "tileLabels", "NAME").set(notation ? "MPSZ" : "NAME");

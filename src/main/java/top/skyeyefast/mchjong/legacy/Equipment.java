@@ -7,10 +7,12 @@ import net.minecraft.client.util.ITooltipFlag;
 import net.minecraft.creativetab.CreativeTabs;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.EnumDyeColor;
+import net.minecraft.item.EnumRarity;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.stats.StatList;
 import net.minecraft.util.ActionResult;
 import net.minecraft.util.EnumActionResult;
 import net.minecraft.util.EnumHand;
@@ -28,6 +30,7 @@ import top.skyeyefast.mchjong.engine.Tile;
 /** Item components stored as flat, namespaced 1.12 tags. No item damage values are repurposed. */
 final class Equipment {
     static final int BOX_GUI = 8;
+    static final String DEFAULT_FACE_PRESET = "mchjong:kansai";
     static final List<String> PRESETS = List.of("kansai", "kanto", "hong_kong", "sichuan", "taiwan", "fujian");
     static final List<String> BACK_PRESETS = buildBackPresets();
 
@@ -41,7 +44,7 @@ final class Equipment {
     static final List<Integer> CARDS = List.of(-500, 0, 1, 8, 10, 50, 100);
     static final Item TILE = new TileItem(), CLOTH = new Supply("table_cloth");
     static final Item STICK = new Supply("point_stick"), CARD = new Supply("scoring_card");
-    static final Item DYE = new Supply("mahjong_dye"), CREATIVE_DYE = new Supply("creative_mahjong_dye");
+    static final Item DYE = new Supply("mahjong_dye"), CREATIVE_DYE = new Supply("creative_mahjong_dye").setMaxStackSize(1);
     static final Item RED_DYE = new Supply("red_dora_dye"), UNDO = new Supply("undo_dye");
     static final Item SHUFFLER = new Supply("shuffling_mechanism"), ELEVATOR = new Supply("tile_elevator");
     static final Item SCORER = new Supply("electronic_scorer"), MAGAZINE = new Supply("box_magazine");
@@ -132,16 +135,49 @@ final class Equipment {
         return tag != null ? tag.getInteger("MchjongPoints") : 0;
     }
 
+    static boolean validPresetId(@Nullable String id) {
+        if (id == null || id.isEmpty() || id.length() > 128) return false;
+        int colon = id.indexOf(':');
+        if (colon <= 0 || colon == id.length() - 1 || id.indexOf(':', colon + 1) >= 0) return false;
+        for (int i = 0; i < colon; i++) {
+            char c = id.charAt(i);
+            if (!(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '_' || c == '.' || c == '-')) return false;
+        }
+        for (int i = colon + 1; i < id.length(); i++) {
+            char c = id.charAt(i);
+            if (!(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '_' || c == '.' || c == '-' || c == '/')) return false;
+        }
+        return true;
+    }
+
+    @Nullable static String parsePresetId(@Nullable String raw) {
+        if (raw == null || raw.isEmpty()) return null;
+        String id = raw.indexOf(':') < 0 ? MchjongLegacy.ID + ":" + raw : raw;
+        return validPresetId(id) ? id : null;
+    }
+
+    static String storedFacePreset(String id) {
+        String canonical = parsePresetId(id);
+        if (canonical == null) return "kansai";
+        if (canonical.startsWith(MchjongLegacy.ID + ":")) {
+            String path = canonical.substring(MchjongLegacy.ID.length() + 1);
+            if (PRESETS.contains(path)) return path;
+        }
+        return canonical;
+    }
+
     static String preset(ItemStack stack) {
         var tag = stack.getTagCompound();
         String key = tag != null ? tag.getString("MchjongPreset") : "";
-        return PRESETS.contains(key) ? key : "kansai";
+        String parsed = parsePresetId(key);
+        return parsed != null ? parsed : DEFAULT_FACE_PRESET;
     }
 
     static String backPreset(ItemStack stack) {
         var tag = stack.getTagCompound();
         String key = tag != null ? tag.getString("MchjongBackPreset") : "";
-        return BACK_PRESETS.contains(key) ? key : VoicePresets.DEFAULT;
+        String parsed = parsePresetId(key);
+        return parsed != null ? parsed : VoicePresets.DEFAULT;
     }
 
     static Material material(ItemStack stack) {
@@ -189,10 +225,10 @@ final class Equipment {
         var root = tag(result);
         root.setInteger("MchjongFace", face);
         root.setBoolean("MchjongRed", red);
-        root.setString("MchjongPreset", preset);
-        if (backPreset != null && !backPreset.isEmpty() && !VoicePresets.DEFAULT.equals(backPreset)
-            && BACK_PRESETS.contains(backPreset)) {
-            root.setString("MchjongBackPreset", backPreset);
+        root.setString("MchjongPreset", storedFacePreset(preset));
+        String back = parsePresetId(backPreset);
+        if (back != null && !VoicePresets.DEFAULT.equals(back)) {
+            root.setString("MchjongBackPreset", back);
         } else {
             root.removeTag("MchjongBackPreset");
         }
@@ -219,6 +255,8 @@ final class Equipment {
             return name == null ? super.getItemStackDisplayName(stack)
                 : text("block.mchjong." + name.getPath() + "." + wood(stack).key);
         }
+
+        @Override public int getItemBurnTime(ItemStack stack) { return 0; }
 
         @Override public EnumActionResult onItemUse(EntityPlayer player, World world, net.minecraft.util.math.BlockPos pos,
                                                     EnumHand hand, net.minecraft.util.EnumFacing facing, float hitX, float hitY, float hitZ) {
@@ -248,6 +286,7 @@ final class Equipment {
                     if (!player.capabilities.isCreativeMode) stack.shrink(1);
                 }
             }
+            player.addStat(StatList.getObjectUseStats(this));
             return new ActionResult<>(EnumActionResult.SUCCESS, stack);
         }
     }
@@ -281,7 +320,11 @@ final class Equipment {
         Supply(String name) {
             setRegistryName(MchjongLegacy.ID, name);
             setTranslationKey("mchjong." + name);
-            setCreativeTab(CreativeTabs.MISC);
+            setCreativeTab(MchjongLegacy.TAB);
+        }
+
+        @Override public net.minecraftforge.common.IRarity getForgeRarity(ItemStack stack) {
+            return this == CREATIVE_DYE ? EnumRarity.EPIC : super.getForgeRarity(stack);
         }
 
         @Override public void getSubItems(CreativeTabs tab, NonNullList<ItemStack> items) {
@@ -313,13 +356,12 @@ final class Equipment {
             if (this == TILE) {
                 lines.add(text("legacy.mchjong.material." + material(stack).key));
                 int id = tileId(stack);
+                String facePreset = preset(stack);
                 if (id == Tile.ABSENT) lines.add(text("item.mchjong.blank"));
-                else if (Tile.isFlower(id)) lines.add((id - 135) + "q");
-                else {
-                    String label = text("tile.mchjong." + Tile.notation(Tile.kind(id)));
-                    lines.add(red(stack) ? text("tile.mchjong.red", label) : label);
-                }
-                if (id >= 0) lines.add(text("preset.mchjong." + preset(stack)));
+                else lines.add(TileFaces.tileLabel(id, TableSettings.notationPreference(), facePreset));
+                if (id >= 0) lines.add(ClientPresets.label(top.skyeyefast.mchjong.config.PresetArchives.Kind.FACE, facePreset));
+                int dye = color(stack);
+                if (dye >= 0) lines.add(text("item.fireworksCharge." + EnumDyeColor.byMetadata(dye).getTranslationKey()));
             } else if (this == MchjongLegacy.BOX && BoxInventory.valid(stack)) {
                 var box = new BoxInventory(stack);
                 lines.add(text("item.mchjong.box_count", box.tileCount()));
@@ -330,9 +372,14 @@ final class Equipment {
                 } else {
                     lines.add(TextFormatting.GRAY + text("item.mchjong.box_incomplete"));
                 }
-            } else if ((this == STICK || this == CARD) && points(stack) == 0)
-                lines.add(text("item.mchjong." + (this == STICK ? "unmarked" : "card_unmarked")));
-            else if (this == SHUFFLER || this == ELEVATOR || this == SCORER || this == MAGAZINE || this == TILE_BAG)
+            } else if (this == STICK || this == CARD) {
+                int pts = points(stack);
+                if (pts == 0) lines.add(text("item.mchjong." + (this == STICK ? "unmarked" : "card_unmarked")));
+                else {
+                    String base = this == STICK ? "item.mchjong.denomination" : "item.mchjong.card_denomination";
+                    lines.add(text(Math.abs(pts) == 1 ? base + ".one" : base + ".other", pts));
+                }
+            } else if (this == SHUFFLER || this == ELEVATOR || this == SCORER || this == MAGAZINE || this == TILE_BAG)
                 lines.add(TextFormatting.GRAY + text(getTranslationKey() + ".description"));
         }
     }

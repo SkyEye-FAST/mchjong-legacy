@@ -68,7 +68,7 @@ public final class ThrownMahjongTile extends EntityThrowable {
             result.entityHit.attackEntityFrom(DamageSource.causeThrownDamage(this, getThrower()), 1.0F);
         }
         if (!world.isRemote) {
-            world.playSound(null, posX, posY, posZ, MahjongSounds.TILE_HIT, SoundCategory.NEUTRAL, 0.8F, 1.0F);
+            world.playSound(null, posX, posY, posZ, MahjongSounds.TILE_HIT, SoundCategory.NEUTRAL, 1.0F, 1.0F);
             if (dropsTile) entityDropItem(item().copy(), 0.0F);
             setDead();
         }

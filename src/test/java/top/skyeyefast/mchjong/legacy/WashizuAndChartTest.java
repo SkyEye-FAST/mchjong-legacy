@@ -2,10 +2,20 @@ package top.skyeyefast.mchjong.legacy;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import net.minecraft.init.Bootstrap;
+import net.minecraft.item.ItemStack;
+import net.minecraftforge.fml.common.registry.ForgeRegistries;
 import org.junit.jupiter.api.Test;
+import top.skyeyefast.mchjong.engine.PreparationProblem;
+import top.skyeyefast.mchjong.engine.RedFives;
 import top.skyeyefast.mchjong.engine.RiichiScoringTable;
+import top.skyeyefast.mchjong.engine.Tile;
 
 final class WashizuAndChartTest {
+    static {
+        Bootstrap.register();
+    }
+
     @Test void scoringChartSizesCycleAndLookup() {
         assertEquals(ScoringChartSize.STANDARD, ScoringChartSize.byName("3x2"));
         assertEquals(ScoringChartSize.STANDARD, ScoringChartSize.byName("invalid"));
@@ -81,5 +91,66 @@ final class WashizuAndChartTest {
         assertTrue(side > center);
         assertTrue(nearer < center);
         assertTrue(farther > center);
+    }
+
+    @Test void boxAndEquipmentPreserveCustomPresetsAllowIncompleteBackChangeAndGroupBackPatterns() {
+        Bootstrap.register();
+        if (ForgeRegistries.ITEMS.getValue(Equipment.TILE.getRegistryName()) == null)
+            ForgeRegistries.ITEMS.register(Equipment.TILE);
+        if (ForgeRegistries.ITEMS.getValue(MchjongLegacy.BOX.getRegistryName()) == null)
+            ForgeRegistries.ITEMS.register(MchjongLegacy.BOX);
+
+        var blank = Equipment.blank(Equipment.Material.BONE, 1);
+        var custom = Equipment.print(blank, 0, false, 1, "pack:custom_face", "pack:custom_back");
+        assertEquals("pack:custom_face", Equipment.preset(custom));
+        assertEquals("pack:custom_back", Equipment.backPreset(custom));
+        assertNull(Equipment.parsePresetId("invalid id with spaces"));
+        assertNull(Equipment.parsePresetId("a:" + "x".repeat(130)));
+
+        // Built-in bare names normalize canonically on read and stay compact on write.
+        var builtin = Equipment.print(blank, 0, false, 1, "mchjong:kanto", VoicePresets.DEFAULT);
+        assertEquals("mchjong:kanto", Equipment.preset(builtin));
+        assertEquals("kanto", builtin.getTagCompound().getString("MchjongPreset"));
+
+        // Incomplete engraved set accepts back-only change (F3), rejects face change.
+        var partialBox = new ItemStack(MchjongLegacy.BOX);
+        var partial = new BoxInventory(partialBox);
+        partial.setStackInSlot(0, Equipment.print(blank, 0, false, 4, "kansai", VoicePresets.DEFAULT));
+        assertTrue(partial.canPrint("mchjong:kansai", "mchjong:diamond"));
+        assertFalse(partial.canPrint("mchjong:kanto", "mchjong:diamond"));
+        assertTrue(partial.print("mchjong:kansai", "mchjong:diamond"));
+        assertEquals("mchjong:diamond", Equipment.backPreset(partial.getStackInSlot(0)));
+
+        // Same back dye color with two different back patterns reports PreparationProblem.BACK (F12).
+        var mixedBox = new ItemStack(MchjongLegacy.BOX);
+        var mixed = new BoxInventory(mixedBox);
+        var required = new int[84];
+        for (int face = 0; face < 4; face++) {
+            required[face * 2] = 4;
+            mixed.setStackInSlot(face * 2,
+                Equipment.dyed(Equipment.print(blank, face, false, 2, "kansai", VoicePresets.DEFAULT), 1));
+            mixed.setStackInSlot(face * 2 + 1,
+                Equipment.dyed(Equipment.print(blank, face, false, 2, "kansai", "mchjong:diamond"), 1));
+        }
+        var check = mixed.inspect(required, _ -> true);
+        assertNull(check.design());
+        assertTrue(check.problems().contains(PreparationProblem.BACK));
+
+        // Subtype distinguishes back presets (F13).
+        var t1 = Equipment.print(blank, 0, false, 1, "kansai", VoicePresets.DEFAULT);
+        var t2 = Equipment.print(blank, 0, false, 1, "kansai", "mchjong:diamond");
+        assertNotEquals(SupplyExamples.subtype(t1), SupplyExamples.subtype(t2));
+    }
+
+    @Test void monitorSignalsAndDropdownIds() {
+        assertTrue(MatchMonitor.Signal.MATCH_IN_PROGRESS.ignoresSeat());
+        assertTrue(MatchMonitor.Signal.DRAWN_HAND.ignoresSeat());
+        assertTrue(MatchMonitor.Signal.MATCH_END.ignoresSeat());
+        assertFalse(MatchMonitor.Signal.TURN.ignoresSeat());
+        assertFalse(MatchMonitor.Signal.DEALER.ignoresSeat());
+        assertFalse(MatchMonitor.Signal.WIN.ignoresSeat());
+        assertEquals(0, MonitorMenu.buttonId(MonitorMenu.ROW_SIGNAL, 0));
+        assertEquals(18, MonitorMenu.buttonId(MonitorMenu.ROW_SEAT, 2));
+        assertEquals(33, MonitorMenu.buttonId(MonitorMenu.ROW_COMPARATOR, 1));
     }
 }

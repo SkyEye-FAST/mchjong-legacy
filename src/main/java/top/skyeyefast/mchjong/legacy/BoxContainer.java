@@ -105,6 +105,23 @@ final class BoxContainer extends Container {
         return before;
     }
 
+    ItemStack carrier() { return box; }
+
+    boolean applyPrint(EntityPlayer player, String faceId, String backId) {
+        if (player.world.isRemote || !canInteractWith(player)) return false;
+        if (Equipment.parsePresetId(faceId) == null || Equipment.parsePresetId(backId) == null) return false;
+        boolean blank = Equipment.face(contents.firstTile()) == -1;
+        if (!contents.applyPrint(faceId, backId)) return false;
+        save();
+        if (blank) {
+            var material = Equipment.material(contents.firstTile());
+            MahjongAdvancements.supply(player, "basics/print_deck");
+            MahjongAdvancements.supply(player, "basics/material_collector/" + material.texture());
+        }
+        detectAndSendChanges();
+        return true;
+    }
+
     @Override public boolean enchantItem(EntityPlayer player, int action) {
         if (player.world.isRemote || !canInteractWith(player)) return false;
         if (action == 1) {
@@ -114,16 +131,10 @@ final class BoxContainer extends Container {
                     any |= !transferStackInSlot(player, i).isEmpty();
             }
             if (!any) return false;
-        } else {
-            boolean blank = Equipment.face(contents.firstTile()) == -1;
-            if (!contents.apply(action)) return false;
+        } else if (action == 0) {
+            if (!contents.apply(0)) return false;
             save();
-            if (action >= 2 && blank) {
-                var material = Equipment.material(contents.firstTile());
-                MahjongAdvancements.supply(player, "basics/print_deck");
-                MahjongAdvancements.supply(player, "basics/material_collector/" + material.texture());
-            }
-        }
+        } else return false;
         detectAndSendChanges();
         return true;
     }

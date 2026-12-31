@@ -12,6 +12,7 @@ import net.minecraft.util.ActionResult;
 import net.minecraft.util.EnumActionResult;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.EnumHand;
+import net.minecraft.util.NonNullList;
 import net.minecraft.util.SoundCategory;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.text.TextComponentTranslation;
@@ -27,8 +28,17 @@ final class ScoringChartItem extends Item {
     ScoringChartItem() {
         setRegistryName(MchjongLegacy.ID, "scoring_chart");
         setTranslationKey("mchjong.scoring_chart");
-        setCreativeTab(CreativeTabs.DECORATIONS);
-        setMaxStackSize(16);
+        setCreativeTab(MchjongLegacy.TAB);
+        setMaxStackSize(64);
+    }
+
+    @Override public void getSubItems(CreativeTabs tab, NonNullList<ItemStack> items) {
+        if (!isInCreativeTab(tab)) return;
+        for (var chartSize : ScoringChartSize.values()) {
+            var stack = new ItemStack(this);
+            setSize(stack, chartSize);
+            items.add(stack);
+        }
     }
 
     static ScoringChartSize size(ItemStack stack) {

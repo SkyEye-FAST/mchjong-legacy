@@ -21,51 +21,15 @@ def handbook = tasks.register('generateHandbook') {
         }
         def parse = { File f -> new JsonSlurper().parse(f, 'UTF-8') }
         def english = new File(source, 'patchouli_books/guide/en_us')
-        def variants = ['riichi', 'mcr', 'sichuan', 'taiwan', 'zung_jung', 'hong_kong']
-        def categories = [table: [name: 'legacy.mchjong.guide.name', description: 'legacy.mchjong.guide.intro',
-                                  icon: 'mchjong:automatic_mahjong_table', sortnum: 0]]
-        variants.each { id -> categories[id] = parse(new File(english, 'categories/' + id + '.json')) }
+        def categoryIds = ['equipment', 'playing', 'riichi', 'mcr', 'sichuan', 'taiwan', 'zung_jung', 'hong_kong']
+        def categories = [:]
+        categoryIds.each { id -> categories[id] = parse(new File(english, 'categories/' + id + '.json')) }
 
-        // These operations differ between versions. Use Legacy's actual controls and 1.12 recipes.
         def entries = [:]
-        def table = { id, name, icon, List pages ->
-            entries[id] = [name: name, icon: 'mchjong:' + icon, category: 'mchjong:table',
-                           sortnum: entries.size(), pages: pages]
-        }
-        def craft = { id, second = null ->
-            def page = [type: 'patchouli:crafting', recipe: 'mchjong:' + id]
-            if (second) page.recipe2 = 'mchjong:' + second
-            page
-        }
-        def note = { key -> [type: 'patchouli:text', text: 'legacy.mchjong.guide.' + key] }
-        def stock = { key -> [type: key.endsWith('.table') ? 'mchjong:table' : 'patchouli:text',
-                              text: 'manual.mchjong.entry.stock.' + key] }
-        table('table', 'tile.mchjong.automatic_mahjong_table.name', 'automatic_mahjong_table',
-            [craft('automatic_mahjong_table', 'upgrade_table'), note('play'), note('turn')])
-        table('manual', 'tile.mchjong.mahjong_table.name', 'mahjong_table',
-            [craft('mahjong_table', 'mahjong_table_oak'), craft('mahjong_box', 'dice'), note('equipment'), note('manual')])
-        table('controls', 'legacy.mchjong.guide.controls', 'dice', [note('view')])
-        table('printing', 'item.mchjong.mahjong_box.name', 'mahjong_box',
-            [note('print'), craft('blanks_oak', 'blanks_bone'), craft('blanks_quartz', 'blanks_glass'),
-             craft('mahjong_dye', 'table_cloth_blue')])
-        table('stock', 'manual.mchjong.entry.stock.name', 'point_stick',
-            [craft('blank_point_sticks', 'blank_scoring_cards'), stock('sticks'), stock('sticks.table'),
-             stock('cards'), stock('cards.table')])
-        table('calculator', 'item.mchjong.mahjong_calculator.name', 'mahjong_calculator',
-            [note('calculator'), craft('mahjong_calculator', 'calculator_from_scorer')])
-        table('replays', 'replay.mchjong.title', 'scoring_card', [note('replay')])
-        table('free_play', 'variant.mchjong.free_play', 'mahjong_tile', [note('free_play')])
-        table('maid', 'legacy.mchjong.invite', 'dice', [note('maid')])
-        def monitor = parse(new File(english, 'entries/match_monitor.json'))
-        table('match_monitor', monitor.name, 'match_monitor', monitor.pages)
-        def chart = parse(new File(english, 'entries/scoring_chart.json'))
-        table('scoring_chart', chart.name, 'scoring_chart', chart.pages)
-
         new File(english, 'entries').listFiles().sort { it.name }.each { file ->
             def entry = parse(file)
-            if (variants.contains(entry.category.substring('mchjong:'.length()))) {
-                entries[file.name - '.json'] = entry
-            }
+            String cat = entry.category.substring('mchjong:'.length())
+            if (categoryIds.contains(cat)) entries[file.name - '.json'] = entry
         }
         def index = categories.collect { id, category ->
             def ids = entries.keySet().findAll { entries[it].category == 'mchjong:' + id }.toList()
@@ -73,6 +37,15 @@ def handbook = tasks.register('generateHandbook') {
             [id: id, entries: ids.sort { entries[it].sortnum }]
         }
         write('manual/index', index)
+
+        def rewriteRecipe = { String recipe ->
+            if (!recipe) return null
+            switch (recipe) {
+                case 'mchjong:mahjong_stool_white': return 'mchjong:mahjong_stool_oak_white'
+                case 'mchjong:mahjong_manual': return 'mchjong:guide_from_tile'
+                default: return recipe
+            }
+        }
 
         for (language in ['en_us', 'zh_cn', 'zh_tw', 'ja_jp']) {
             def folder = 'patchouli_books/guide/' + language + '/'
@@ -95,9 +68,30 @@ def handbook = tasks.register('generateHandbook') {
                 entry.pages.each { page ->
                     int first = pages.size()
                     switch (page.type) {
-                        case 'patchouli:empty': break // Alignment spacer for a modern two-page example.
+                        case 'patchouli:empty':
+                            break // Alignment spacer for a modern two-page example.
                         case 'patchouli:crafting':
-                            pages << (page + [type: 'crafting'] + (page.text ? [text: translate(page.text)] : [:]))
+                        case 'patchouli:stonecutting':
+                            def out = [type: 'crafting', recipe: rewriteRecipe(page.recipe)]
+                            if (page.recipe2) out.recipe2 = rewriteRecipe(page.recipe2)
+                            if (page.text) out.text = translate(page.text)
+                            pages << out
+                            break
+                        case 'mchjong:upgrade_recipe':
+                            def out = [type: 'crafting', recipe: 'mchjong:upgrade_table']
+                            if (page.text) out.text = translate(page.text)
+                            pages << out
+                            break
+                        case 'mchjong:mark_stick_recipe':
+                        case 'mchjong:dye_recipe':
+                        case 'mchjong:red_five_recipe':
+                            String kind = page.type.substring('mchjong:'.length()) - '_recipe'
+                            String caption = page.text ? translate(page.text) : ''
+                            String templateName = 'diagram_' + kind
+                            write(folder + 'templates/' + templateName, HandbookPages.diagram(kind, caption))
+                            def out = [type: 'mchjong:' + templateName, diagram: kind]
+                            if (caption) out.text = caption
+                            pages << out
                             break
                         case 'mchjong:example':
                             if (!examples.add(page.text)) break
@@ -111,14 +105,15 @@ def handbook = tasks.register('generateHandbook') {
                             pages << [type: 'mchjong:' + template, text: caption, tiles: tiles, face: face]
                             break
                         case 'mchjong:table':
-                            HandbookPages.table(translate(page.text)).each { pages << [type: 'text', text: it] }
+                            HandbookPages.table(translate(page.text)).each { pages << it }
                             break
                         case 'patchouli:text':
                             HandbookPages.split(translate(page.text)).eachWithIndex { text, part ->
                                 pages << [type: 'text', text: text, continuation: part > 0]
                             }
                             break
-                        default: throw new GradleException('Unsupported guide page: ' + page.type + ' in ' + id)
+                        default:
+                            throw new GradleException('Unsupported guide page: ' + page.type + ' in ' + id)
                     }
                     if (page.anchor && pages.size() > first) pages[first].anchor = page.anchor
                 }
@@ -201,7 +196,7 @@ class HandbookPages {
         if (lines(value) <= 12) return [value]
         def pages = []
         String page = ''
-        def tokens = value.findAll(/\$\(l:[^)]+\).*?\$\(\/l\)|\$\(bold\).*?\$\(\)|\$\([^)]*\)|[a-zA-Z0-9,'-]+|./)
+        def tokens = value.findAll(/\$\(l:[^)]+\).*?\$\(\/l\)|\$\(bold\).*?\$\(\)|\$\(item\).*?\$\(\)|\$\([^)]*\)|[a-zA-Z0-9,'-]+|./)
         for (String token : tokens) {
             if (page && lines(page + token) > 12) {
                 pages << page.trim()
@@ -214,25 +209,62 @@ class HandbookPages {
         pages
     }
 
-    // Repeat the headings across page breaks; never split a row between two pages.
+    // Repeat headings across page breaks and attach structured column data for the built-in reader.
     static List table(String text) {
         def pages = []
         for (String group : text.split('\n\n')) {
-            def rows = group.readLines()
-            String title = rows[0].contains('|') ? '' : rows.remove(0) + '$(br)'
-            String header = title + '$(bold)' + rows.remove(0).replace('|', ' / ') + '$()'
-            String page = header
-            for (String row : rows) {
-                String line = '$(br)' + row.replace('|', ' / ')
-                if (page != header && lines(page + line) > 11) {
-                    pages << page
-                    page = header
+            def linesList = group.readLines().findAll { !it.trim().isEmpty() }
+            if (linesList.empty) continue
+            String title = linesList[0].contains('|') ? '' : linesList.remove(0)
+            if (linesList.empty) continue
+            def headers = linesList.remove(0).split('\\|', -1).collect { it.trim() }
+            String titlePrefix = title ? title + '$(br)' : ''
+            String headerText = titlePrefix + '$(bold)' + headers.join(' — ') + '$()'
+            String pageText = headerText
+            def pageRows = []
+            for (String rawRow : linesList) {
+                def cells = rawRow.split('\\|', -1).collect { it.trim() }
+                String line = '$(br)' + cells.join(' — ')
+                if (!pageRows.empty && lines(pageText + line) > 11) {
+                    pages << [type: 'text', text: pageText, table: [title: title, headers: headers, rows: pageRows]]
+                    pageText = headerText
+                    pageRows = []
                 }
-                page += line
+                pageText += line
+                pageRows << cells
             }
-            pages << page
+            pages << [type: 'text', text: pageText, table: [title: title, headers: headers, rows: pageRows]]
         }
         pages
+    }
+
+    // Compact Patchouli 1.12 template for dynamic NBT recipes; ManualPage draws the live 3x3 grid via diagram.
+    static Map diagram(String kind, String caption) {
+        def components = []
+        switch (kind) {
+            case 'mark_stick':
+                for (int i = 0; i < 8; i++) {
+                    components << [type: 'item', item: 'mchjong:point_stick', x: 18 + (i % 3) * 18, y: 12 + (i / 3) * 18, framed: true]
+                }
+                components << [type: 'item', item: 'minecraft:dye:4', x: 54, y: 48, framed: true]
+                components << [type: 'text', x: 74, y: 34, text: '→']
+                components << [type: 'item', item: 'mchjong:point_stick#8', x: 86, y: 30, framed: true]
+                break
+            case 'dye':
+                components << [type: 'item', item: 'mchjong:table_cloth', x: 24, y: 24, framed: true]
+                components << [type: 'item', item: 'minecraft:dye:4', x: 44, y: 24, framed: true]
+                components << [type: 'text', x: 64, y: 28, text: '→']
+                components << [type: 'item', item: 'mchjong:table_cloth', x: 76, y: 24, framed: true]
+                break
+            case 'red_five':
+                components << [type: 'item', item: 'mchjong:mahjong_tile', x: 24, y: 24, framed: true]
+                components << [type: 'item', item: 'mchjong:red_dora_dye', x: 44, y: 24, framed: true]
+                components << [type: 'text', x: 64, y: 28, text: '→']
+                components << [type: 'item', item: 'mchjong:mahjong_tile', x: 76, y: 24, framed: true]
+                break
+        }
+        if (caption) components << [type: 'text', x: 0, y: 70, text: caption]
+        [components: components]
     }
 
     // The legacy template API can layer the actual regional engravings over the tile texture.

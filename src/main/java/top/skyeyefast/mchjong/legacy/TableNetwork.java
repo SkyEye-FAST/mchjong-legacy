@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.UUID;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.network.PacketBuffer;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
 import net.minecraftforge.fml.common.network.ByteBufUtils;
@@ -77,13 +78,48 @@ public final class TableNetwork implements IGuiHandler {
                 }
             });
             return null;
-        }, ReopenTable.class, 20, Side.SERVER);
+        }, ReopenTable.class, 21, Side.SERVER);
+        CHANNEL.registerMessage((BoxPrint message, MessageContext ctx) -> {
+            EntityPlayerMP player = ctx.getServerHandler().player;
+            player.getServerWorld().addScheduledTask(() -> {
+                if (player.openContainer instanceof BoxContainer container && container.windowId == message.window)
+                    container.applyPrint(player, message.face, message.back);
+            });
+            return null;
+        }, BoxPrint.class, 22, Side.SERVER);
     }
 
     static void reopenTable(BlockPos pos) {
         var msg = new ReopenTable();
         msg.pos = pos;
         CHANNEL.sendToServer(msg);
+    }
+
+    static void sendBoxPrint(int window, String face, String back) {
+        var msg = new BoxPrint();
+        msg.window = window;
+        msg.face = face;
+        msg.back = back;
+        CHANNEL.sendToServer(msg);
+    }
+
+    public static final class BoxPrint implements IMessage {
+        int window;
+        String face;
+        String back;
+        public BoxPrint() {}
+        @Override public void toBytes(ByteBuf buf) {
+            var pb = new PacketBuffer(buf);
+            pb.writeInt(window);
+            pb.writeString(face);
+            pb.writeString(back);
+        }
+        @Override public void fromBytes(ByteBuf buf) {
+            var pb = new PacketBuffer(buf);
+            window = pb.readInt();
+            face = pb.readString(128);
+            back = pb.readString(128);
+        }
     }
 
     public static final class ReopenTable implements IMessage {

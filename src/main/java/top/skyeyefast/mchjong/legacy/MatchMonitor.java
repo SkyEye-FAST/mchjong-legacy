@@ -39,7 +39,10 @@ public final class MatchMonitor extends Block {
     static final MatchMonitor BLOCK = new MatchMonitor();
     static final ItemBlock ITEM = new MonitorItem();
 
-    enum Signal { MATCH_IN_PROGRESS, TURN, DEALER, WIN, DRAWN_HAND, MATCH_END }
+    enum Signal {
+        MATCH_IN_PROGRESS, TURN, DEALER, WIN, DRAWN_HAND, MATCH_END;
+        boolean ignoresSeat() { return this == MATCH_IN_PROGRESS || this == DRAWN_HAND || this == MATCH_END; }
+    }
     enum Seat { ALL, SOUTH, EAST, NORTH, WEST }
     enum ComparatorMode { WALL, SEATED }
     enum Status { BELOW, LINKED, MISSING, UNLINKED }
@@ -52,7 +55,7 @@ public final class MatchMonitor extends Block {
         super(MONITOR_MATERIAL);
         setRegistryName(MchjongLegacy.ID, "match_monitor");
         setTranslationKey("mchjong.match_monitor");
-        setCreativeTab(CreativeTabs.REDSTONE);
+        setCreativeTab(MchjongLegacy.TAB);
         setHardness(2.5F);
         setHarvestLevel("pickaxe", 0);
         setSoundType(SoundType.METAL);
@@ -230,6 +233,17 @@ public final class MatchMonitor extends Block {
                 case 0 -> signal = Signal.values()[(signal.ordinal() + 1) % Signal.values().length];
                 case 1 -> seat = Seat.values()[(seat.ordinal() + 1) % Seat.values().length];
                 case 2 -> comparator = comparator == ComparatorMode.WALL ? ComparatorMode.SEATED : ComparatorMode.WALL;
+                default -> { return; }
+            }
+            pulse = 0;
+            markDirty();
+        }
+
+        void set(int row, int value) {
+            switch (row) {
+                case 0 -> { if (value < 0 || value >= Signal.values().length) return; signal = Signal.values()[value]; }
+                case 1 -> { if (value < 0 || value >= Seat.values().length) return; seat = Seat.values()[value]; }
+                case 2 -> { if (value < 0 || value >= ComparatorMode.values().length) return; comparator = ComparatorMode.values()[value]; }
                 default -> { return; }
             }
             pulse = 0;

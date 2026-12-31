@@ -168,7 +168,7 @@ final class PersonalSettings extends ReplayPage implements SettingsHost {
                 ly += step;
             }
         }
-        link(x + 4, ly, rail - 4, step, "legacy.mchjong.guide.name",
+        link(x + 4, ly, rail - 4, step, "manual.mchjong.name",
             () -> show(new ManualPage(() -> show(this))));
         ly += step;
         link(x + 4, ly, rail - 4, step, "settings.mchjong.personal_presets",

@@ -3,10 +3,12 @@ package top.skyeyefast.mchjong.legacy;
 import net.minecraft.block.Block;
 import net.minecraft.creativetab.CreativeTabs;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.item.EnumDyeColor;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.ActionResult;
 import net.minecraft.util.EnumHand;
+import net.minecraft.util.NonNullList;
 import net.minecraft.world.World;
 import net.minecraftforge.event.RegistryEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -17,6 +19,9 @@ import net.minecraftforge.fml.common.event.FMLServerStartingEvent;
 import net.minecraftforge.fml.common.event.FMLServerStoppedEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.registry.GameRegistry;
+import net.minecraftforge.fml.relauncher.Side;
+import net.minecraftforge.fml.relauncher.SideOnly;
+import top.skyeyefast.mchjong.engine.RedFives;
 
 @Mod(modid = MchjongLegacy.ID, name = "MChjong Legacy", useMetadata = true,
     guiFactory = "top.skyeyefast.mchjong.legacy.SettingsFactory",
@@ -25,6 +30,46 @@ import net.minecraftforge.fml.common.registry.GameRegistry;
 public final class MchjongLegacy {
     public static final String ID = "mchjong";
     @Mod.Instance(ID) public static MchjongLegacy INSTANCE;
+    public static final CreativeTabs TAB = new CreativeTabs("mchjong") {
+        @Override @SideOnly(Side.CLIENT) public ItemStack createIcon() {
+            return Equipment.table(AUTOMATIC, Equipment.Material.OAK);
+        }
+
+        @Override @SideOnly(Side.CLIENT) public void displayAllRelevantItems(NonNullList<ItemStack> items) {
+            for (var wood : Equipment.Material.values()) if (wood.wood()) items.add(Equipment.table(MANUAL, wood));
+            for (var wood : Equipment.Material.values()) if (wood.wood()) items.add(Equipment.table(AUTOMATIC, wood));
+            items.add(new ItemStack(Equipment.SHUFFLER));
+            items.add(new ItemStack(Equipment.ELEVATOR));
+            items.add(new ItemStack(Equipment.SCORER));
+            items.add(new ItemStack(Equipment.TILE_BAG));
+            items.add(new ItemStack(Equipment.MAGAZINE));
+            items.add(new ItemStack(MatchMonitor.ITEM));
+            for (var color : EnumDyeColor.values()) items.add(StoolBlock.stack(Equipment.Material.OAK, color.getMetadata()));
+            for (var color : EnumDyeColor.values()) items.add(Equipment.dyed(new ItemStack(Equipment.CLOTH), color.getMetadata()));
+            var emptyBox = new ItemStack(BOX);
+            Equipment.tag(emptyBox).setBoolean(BoxInventory.CASE, true);
+            items.add(emptyBox);
+            for (var reds : RedFives.values()) items.add(BoxInventory.stocked(reds));
+            for (var material : Equipment.Material.values()) items.add(Equipment.blank(material, 1));
+            items.add(new ItemStack(DICE));
+            items.add(new ItemStack(CALCULATOR));
+            for (var chartSize : ScoringChartSize.values()) {
+                var chart = new ItemStack(SCORING_CHART);
+                ScoringChartItem.setSize(chart, chartSize);
+                items.add(chart);
+            }
+            items.add(new ItemStack(Equipment.DYE));
+            items.add(new ItemStack(Equipment.CREATIVE_DYE));
+            items.add(new ItemStack(Equipment.RED_DYE));
+            items.add(new ItemStack(Equipment.UNDO));
+            for (int points : Equipment.STICKS) items.add(Equipment.money(Equipment.STICK, points, 1));
+            for (int points : Equipment.CARDS) items.add(Equipment.money(Equipment.CARD, points, 1));
+            for (var item : Item.REGISTRY) {
+                var name = item.getRegistryName();
+                if (name != null && !ID.equals(name.getNamespace())) item.getSubItems(this, items);
+            }
+        }
+    };
     public static final TableBlock AUTOMATIC = new TableBlock("automatic_mahjong_table");
     public static final TableBlock MANUAL = new TableBlock("mahjong_table");
     public static final Item BOX = new Equipment.BoxItem();
@@ -35,7 +80,7 @@ public final class MchjongLegacy {
             return CalculatorUse.open(world, player, hand);
         }
     }.setRegistryName(ID, "mahjong_calculator").setTranslationKey("mchjong.mahjong_calculator")
-        .setCreativeTab(CreativeTabs.MISC).setMaxStackSize(1);
+        .setCreativeTab(TAB).setMaxStackSize(1);
     static ReplayCommand replays;
 
     @Mod.EventHandler
@@ -58,7 +103,7 @@ public final class MchjongLegacy {
 
     private static Item supply(String name) {
         return new Item().setRegistryName(ID, name).setTranslationKey("mchjong." + name)
-            .setCreativeTab(CreativeTabs.MISC);
+            .setCreativeTab(TAB);
     }
 
     @Mod.EventHandler

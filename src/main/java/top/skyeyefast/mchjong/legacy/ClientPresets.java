@@ -39,7 +39,10 @@ public final class ClientPresets {
     private static final Map<byte[], ResourceLocation> textures = new IdentityHashMap<>();
     private static CompletableFuture<Map<Kind, PresetArchives.Collection>> pending;
     private static int ticks;
+    private static int revision;
     private static String face = VoicePresets.DEFAULT, back = VoicePresets.DEFAULT, stick = VoicePresets.DEFAULT;
+
+    static int revision() { return revision; }
 
     private ClientPresets() {}
 
@@ -81,6 +84,7 @@ public final class ClientPresets {
         local.put(kind, archive);
         if (kind == Kind.VOICE) VoicePresets.install(archive.voices(), false);
         else rebuild(kind);
+        revision++;
     }
 
     static void remote(Kind kind, PresetArchives.Collection archive) {
@@ -90,6 +94,7 @@ public final class ClientPresets {
             rebuild(kind);
             refresh();
         }
+        revision++;
     }
 
     static void clearRemote() {
@@ -100,6 +105,7 @@ public final class ClientPresets {
             if (kind == Kind.VOICE) VoicePresets.install(Map.of(), true);
             else rebuild(kind);
         }
+        revision++;
         refresh();
     }
 
@@ -210,6 +216,27 @@ public final class ClientPresets {
             case "mchjong:creeper" -> "entity.Creeper.name";
             default -> "preset.mchjong." + (kind == Kind.STICK ? "stick." : "back.") + id.substring(8);
         });
+    }
+
+    static ResourceLocation backTexture(String id) {
+        var image = backs.get(id);
+        if (image != null) return texture(image.image());
+        if (VoicePresets.DEFAULT.equals(id)) return new ResourceLocation("mchjong:textures/tile/back.png");
+        for (var builtin : BuiltinPresets.BACKS) if (builtin.toString().equals(id))
+            return new ResourceLocation("mchjong:textures/preset/back/" + builtin.getPath() + ".png");
+        return new ResourceLocation("mchjong:textures/tile/back.png");
+    }
+
+    static boolean matchesSourceTab(Kind kind, String id, boolean localTab) {
+        String src = source(kind, id);
+        return localTab ? "local".equals(src) : !"local".equals(src);
+    }
+
+    static List<String> sourceTooltip(Kind kind, String id) {
+        String line = label(kind, id);
+        if ("builtin".equals(source(kind, id)))
+            line += net.minecraft.util.text.TextFormatting.GRAY + I18n.format("preset.mchjong.source.builtin.annotation");
+        return List.of(line, net.minecraft.util.text.TextFormatting.GRAY + id);
     }
 
     static ResourceLocation back(ResourceLocation fallback) {

@@ -88,7 +88,8 @@ def unpack = tasks.register('unpackEngine', Sync) {
         include '*/common/src/main/resources/assets/mchjong/models/item/mahjong_calculator.json'
         for (supply in ['mahjong_tile', 'table_cloth', 'point_stick', 'scoring_card', 'mahjong_dye',
                        'creative_mahjong_dye', 'red_dora_dye', 'undo_dye', 'shuffling_mechanism',
-                       'tile_elevator', 'electronic_scorer', 'box_magazine', 'tile_bag', 'scoring_chart']) {
+                       'tile_elevator', 'electronic_scorer', 'box_magazine', 'tile_bag', 'scoring_chart',
+                       'mahjong_manual']) {
             include "*/common/src/main/resources/assets/mchjong/models/item/${supply}.json"
             include "*/common/src/main/resources/assets/mchjong/textures/item/${supply}.png"
         }

@@ -3,9 +3,9 @@ package top.skyeyefast.mchjong.legacy;
 import java.util.List;
 import javax.annotation.Nullable;
 import net.minecraft.block.Block;
+import net.minecraft.block.SoundType;
 import net.minecraft.block.material.Material;
 import net.minecraft.block.state.IBlockState;
-import net.minecraft.creativetab.CreativeTabs;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
@@ -28,10 +28,13 @@ public final class TableBlock extends Block {
 
     TableBlock(String name) {
         super(Material.WOOD);
+        boolean auto = name.equals("automatic_mahjong_table");
         setRegistryName(MchjongLegacy.ID, name);
         setTranslationKey("mchjong." + name);
-        setCreativeTab(CreativeTabs.DECORATIONS);
+        setCreativeTab(MchjongLegacy.TAB);
         setHardness(2.5F);
+        setSoundType(auto ? SoundType.METAL : SoundType.WOOD);
+        setHarvestLevel(auto ? "pickaxe" : "axe", 0);
     }
 
     @Override public boolean canPlaceBlockAt(World world, BlockPos pos) {

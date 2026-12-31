@@ -2,6 +2,7 @@ package top.skyeyefast.mchjong.legacy;
 
 import javax.annotation.Nullable;
 import net.minecraft.block.Block;
+import net.minecraft.block.SoundType;
 import net.minecraft.block.material.Material;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.creativetab.CreativeTabs;
@@ -48,8 +49,10 @@ public final class StoolBlock extends Block {
         super(Material.WOOD);
         setRegistryName(MchjongLegacy.ID, "mahjong_stool");
         setTranslationKey("mchjong.mahjong_stool");
-        setCreativeTab(CreativeTabs.DECORATIONS);
+        setCreativeTab(MchjongLegacy.TAB);
         setHardness(2.5F);
+        setSoundType(SoundType.WOOD);
+        setHarvestLevel("axe", 0);
     }
 
     @SubscribeEvent public static void blocks(RegistryEvent.Register<Block> event) {
@@ -89,7 +92,7 @@ public final class StoolBlock extends Block {
 
     static int color(ItemStack stack) { return Math.max(0, Equipment.color(stack)); }
 
-    private static ItemStack stack(Equipment.Material wood, int color) {
+    static ItemStack stack(Equipment.Material wood, int color) {
         var stack = new ItemStack(ITEM);
         Equipment.tag(stack).setString("MchjongWood", wood.key);
         Equipment.tag(stack).setInteger("MchjongColor", color);
@@ -193,5 +196,7 @@ public final class StoolBlock extends Block {
             String key = name(EnumDyeColor.byMetadata(color(stack)));
             return new TextComponentTranslation("block.mchjong.mahjong_stool." + key).getUnformattedText();
         }
+
+        @Override public int getItemBurnTime(ItemStack stack) { return 0; }
     }
 }

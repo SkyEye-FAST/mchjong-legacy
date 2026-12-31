@@ -2,6 +2,7 @@ package top.skyeyefast.mchjong.legacy;
 
 import java.util.List;
 import net.minecraft.block.Block;
+import net.minecraft.block.SoundType;
 import net.minecraft.block.material.EnumPushReaction;
 import net.minecraft.block.material.Material;
 import net.minecraft.block.properties.PropertyInteger;
@@ -35,6 +36,8 @@ public final class TableSpace extends Block {
         super(Material.WOOD);
         setRegistryName(MchjongLegacy.ID, "table_space");
         setHardness(2.5F);
+        setSoundType(SoundType.WOOD);
+        setHarvestLevel("axe", 0);
         setDefaultState(blockState.getBaseState().withProperty(EDGE, 0));
     }
 

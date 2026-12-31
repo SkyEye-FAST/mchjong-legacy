@@ -68,7 +68,8 @@ final class TileFaces {
     }
 
     static TileFaces valueOf(String name) {
-        String id = "mchjong:" + name.toLowerCase(Locale.ROOT);
+        String key = name.toLowerCase(Locale.ROOT);
+        String id = key.indexOf(':') < 0 ? "mchjong:" + key : key;
         for (var builtin : BUILTINS) if (builtin.id.equals(id)) return builtin;
         throw new IllegalArgumentException("Unknown built-in face preset: " + name);
     }
@@ -86,7 +87,10 @@ final class TileFaces {
     }
 
     static TileFaces of(MahjongVariant variant, TableAppearance appearance) {
-        return appearance.preset().isEmpty() ? of(variant) : ClientPresets.selectedFace(valueOf(appearance.preset()));
+        if (appearance.preset().isEmpty()) return of(variant);
+        String id = Equipment.parsePresetId(appearance.preset());
+        TileFaces base = id == null ? KANSAI : ClientPresets.face(id, KANSAI);
+        return ClientPresets.selectedFace(base);
     }
 
     static TileFaces of(MahjongVariant variant) {
