@@ -353,4 +353,19 @@ final class LobbyTest {
     private static void require(boolean condition, String operation) {
         if (!condition) throw new AssertionError(operation);
     }
+
+    @Test void variantHudFieldsRoundTripViaGson() {
+        var seat = new TableView.Seat(100, List.of(0), List.of(), List.of(), List.of(), Tile.ABSENT, 4, true, 2, true, true);
+        var claim = new TableView.ClaimBanner(12, List.of(1, 3));
+        var game = new TableView.Game(5, 2, 1, 40, -1, 15, null, 0, List.of(1, 3), List.of(10L, -10L),
+            List.of(), "REACTION", true, false, List.of(seat), List.of(), List.of(), List.of(), false, List.of(),
+            1, 2, 8, true, List.of(claim));
+        var decoded = JSON.fromJson(JSON.toJson(game), TableView.Game.class);
+        require(decoded.roundWind() == 1 && decoded.continuation() == 2 && decoded.matchHands() == 8, "round fields");
+        require(decoded.robKongFocus(), "robKongFocus");
+        require(decoded.multiWinClaims().size() == 1 && decoded.multiWinClaims().getFirst().tile() == 12
+            && decoded.multiWinClaims().getFirst().winners().equals(List.of(1, 3)), "multiWinClaims");
+        var ds = decoded.seats().getFirst();
+        require(ds.voidSuit() == 2 && ds.ready() && ds.winForbidden(), "seat badge fields");
+    }
 }

@@ -271,7 +271,7 @@ public final class TableRenderer {
         immersive.render(board.state, discard == null ? Tile.ABSENT : discard.tile(), deal, now, foregroundHand,
             controller.settings.showRiver, controller.settings.show(TableSettings.Information.TURN), animator, animated, matchKind);
         GlStateManager.disableDepth();
-        if (!holeWall && !tileBag) ImmersiveConsole.render(board.state, controller.settings, TablePointDisplay.active(controller.pos));
+        if (!holeWall && !tileBag) ImmersiveConsole.render(view, board.state, controller.settings, TablePointDisplay.active(controller.pos));
         if (foregroundHand) hand.draw(selection, hovered, deal, now, draw == null ? Tile.ABSENT : draw.tile());
         if (discard != null && controller.settings.showRiver) {
             double progress = Math.clamp((now - discard.started()) / (double) discard.duration(), 0, 1);
@@ -318,10 +318,29 @@ public final class TableRenderer {
             var target = controller.project(handlingDrag.destination(), width, height);
             handlingDrag.renderOverlay(target, width, height, screen.mouseXPosition(), screen.mouseYPosition());
         }
+        int statusY = controller.immersive() ? top() + (int) (180 * scale()) : Math.max(88, height / 2 - 20);
+        if (view.scored() != null) {
+            var game = view.scored();
+            if ("mcr".equals(view.variant())
+                && ("INITIAL_FLOWERS".equals(game.phase()) || "REPLACE_FLOWER".equals(game.phase()))) {
+                MahjongUi.centered(I18n.format("mcr.mchjong.flower_replacement", screen.name(game.turn())),
+                    width / 2, statusY, width - 24, MahjongUi.GOLD);
+                statusY += 13;
+            }
+            if ("sichuan".equals(view.variant()) && !game.multiWinClaims().isEmpty()) {
+                for (var claim : game.multiWinClaims()) {
+                    var names = String.join(" / ", claim.winners().stream().map(screen::name).toList());
+                    String text = I18n.format("ui.mchjong.annotation",
+                        I18n.format("sichuan.mchjong.multiple_winners", names), screen.tileLabel(claim.tile()));
+                    MahjongUi.centered(text, width / 2, statusY, width - 24, MahjongUi.POSITIVE);
+                    statusY += 13;
+                }
+            }
+        }
         if (!animated) return;
         var cues = animator.cues(now);
         if (cues.isEmpty()) return;
-        int y = controller.immersive() ? top() + (int) (180 * scale()) : Math.max(88, height / 2 - 20);
+        int y = statusY;
         for (var cue : cues) {
             long elapsed = now - cue.started();
             float enter = Math.clamp(elapsed / 200f, 0f, 1f);

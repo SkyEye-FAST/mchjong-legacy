@@ -267,8 +267,9 @@ final class FreePlayPanel extends Gui {
             option("action.mchjong.pick_up_dice", PICK_UP_DICE);
         option(ACTION + "next_dealer", SET_DEALER, (table.markers().dealer() + 1) % table.seatCount());
         option(ACTION + "next_round_wind", NEXT_ROUND_WIND);
-        if (table.markers().repeatCount() < 99) option(ACTION + "add_repeat", REPEAT_COUNT, 1);
-        if (table.markers().repeatCount() > 0) option(ACTION + "remove_repeat", REPEAT_COUNT, -1);
+        boolean riichiProfile = table.profileId().startsWith("riichi/");
+        if (table.markers().repeatCount() < 99) option(ACTION + (riichiProfile ? "add_honba" : "add_repeat"), REPEAT_COUNT, 1);
+        if (table.markers().repeatCount() > 0) option(ACTION + (riichiProfile ? "remove_honba" : "remove_repeat"), REPEAT_COUNT, -1);
         controls.add(new Control(I18n.format("ui.mchjong.auto_sort") + (sorted ? " +" : " -"), () -> {
             sorted = !sorted;
             screen.refreshBoard();
@@ -294,8 +295,13 @@ final class FreePlayPanel extends Gui {
     private void proposal(FreePlayView.Proposal proposal, int y) {
         String key = proposal.type() == FreePlayAction.ProposalType.UNDO ? "undo" : "collect";
         int mid = screen.width / 2;
-        drawCenteredString(Minecraft.getMinecraft().fontRenderer,
-            I18n.format("free_play.mchjong.proposal." + key) + "  " + proposal.secondsLeft() + "s", mid, y, GOLD);
+        var font = Minecraft.getMinecraft().fontRenderer;
+        drawCenteredString(font, I18n.format("free_play.mchjong.proposal." + key) + "  " + proposal.secondsLeft() + "s",
+            mid, y - 12, GOLD);
+        String proposer = I18n.format("free_play.mchjong.proposal.proposer", screen.name(proposal.proposer()));
+        String agreed = I18n.format("free_play.mchjong.proposal.agreed",
+            proposal.agreedVoters().size() + "/" + proposal.requiredVoters().size());
+        drawCenteredString(font, proposer + "  " + agreed, mid, y, MUTED);
         if (proposal.requiredVoters().contains(table.viewerSeat()) && !proposal.agreedVoters().contains(table.viewerSeat())) {
             screen.button(mid - 103, y + 16, 100, I18n.format("free_play.mchjong.proposal.agree"), Style.PRIMARY,
                 () -> send(new FreePlayAction(ANSWER, proposal.id(), 1)));

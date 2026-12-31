@@ -17,17 +17,21 @@ final class ImmersiveConsole {
     private ImmersiveConsole() {}
 
     static void render(TableBoardState state, TableSettings settings) {
-        render(state, settings, false);
+        render(null, state, settings, false);
     }
 
     static void render(TableBoardState state, TableSettings settings, boolean differences) {
-        // Legacy's half-width Unicode numerals lose entire strokes on the projected side panels.
-        MahjongUi.withAsciiNumbers(() -> draw(state, settings, differences));
+        render(null, state, settings, differences);
     }
 
-    private static void draw(TableBoardState state, TableSettings settings, boolean differences) {
+    static void render(TableView view, TableBoardState state, TableSettings settings, boolean differences) {
+        // Legacy's half-width Unicode numerals lose entire strokes on the projected side panels.
+        MahjongUi.withAsciiNumbers(() -> draw(view, state, settings, differences));
+    }
+
+    private static void draw(TableView view, TableBoardState state, TableSettings settings, boolean differences) {
         var font = Minecraft.getMinecraft().fontRenderer;
-        String round = settings.show(ROUND) ? TableHud.round(state) : "";
+        String round = settings.show(ROUND) ? TableHud.round(view, state) : "";
         String remaining = settings.show(REMAINING) && state.remaining() >= 0
             ? I18n.format("ui.mchjong.remaining.short", state.remaining()) : "";
         int span = Math.max(font.getStringWidth(round), font.getStringWidth(remaining));
