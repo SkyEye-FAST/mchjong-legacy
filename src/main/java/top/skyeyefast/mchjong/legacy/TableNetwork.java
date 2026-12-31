@@ -87,6 +87,51 @@ public final class TableNetwork implements IGuiHandler {
             });
             return null;
         }, BoxPrint.class, 22, Side.SERVER);
+        CHANNEL.registerMessage((StickChoice message, MessageContext ctx) -> {
+            EntityPlayerMP player = ctx.getServerHandler().player;
+            player.getServerWorld().addScheduledTask(() -> ServerVoices.chooseStick(player, message.preset));
+            return null;
+        }, StickChoice.class, 23, Side.SERVER);
+        CHANNEL.registerMessage((StickAppearance message, MessageContext ctx) -> {
+            ClientVoices.receiveStickAppearance(ctx, message.playerName, message.preset);
+            return null;
+        }, StickAppearance.class, 24, Side.CLIENT);
+    }
+
+    static void sendStickChoice(String preset) {
+        var msg = new StickChoice();
+        msg.preset = preset == null || preset.isEmpty() ? VoicePresets.DEFAULT : preset;
+        CHANNEL.sendToServer(msg);
+    }
+
+    static void sendStickAppearance(EntityPlayerMP target, String playerName, String preset) {
+        var msg = new StickAppearance();
+        msg.playerName = playerName;
+        msg.preset = preset;
+        CHANNEL.sendTo(msg, target);
+    }
+
+    public static final class StickChoice implements IMessage {
+        String preset;
+        public StickChoice() {}
+        @Override public void toBytes(ByteBuf buf) { new PacketBuffer(buf).writeString(preset); }
+        @Override public void fromBytes(ByteBuf buf) { preset = new PacketBuffer(buf).readString(128); }
+    }
+
+    public static final class StickAppearance implements IMessage {
+        String playerName;
+        String preset;
+        public StickAppearance() {}
+        @Override public void toBytes(ByteBuf buf) {
+            var pb = new PacketBuffer(buf);
+            pb.writeString(playerName);
+            pb.writeString(preset);
+        }
+        @Override public void fromBytes(ByteBuf buf) {
+            var pb = new PacketBuffer(buf);
+            playerName = pb.readString(128);
+            preset = pb.readString(128);
+        }
     }
 
     static void reopenTable(BlockPos pos) {

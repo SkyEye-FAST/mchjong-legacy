@@ -209,6 +209,10 @@ final class TableHand {
     }
 
     void draw(java.util.function.IntPredicate selected, int hovered, TableDeal deal, long now, int suppressed) {
+        draw(selected, hovered, deal, now, suppressed, null);
+    }
+
+    void draw(java.util.function.IntPredicate selected, int hovered, TableDeal deal, long now, int suppressed, TableSettings settings) {
         GlStateManager.disableDepth();
         int start = tiles.isEmpty() && melds.isEmpty() && bonusTiles.isEmpty() ? rowLeft + rowSpan / 2 : rowLeft;
         int railLeft = Math.max(leftClearance, start - 24);
@@ -218,7 +222,7 @@ final class TableHand {
         Gui.drawRect(railLeft, baseline - 1, railRight, baseline + 12, 0xff081d20);
         Gui.drawRect(railLeft + 3, baseline - 1, railRight - 3, baseline + 3, 0xff31575a);
         Gui.drawRect(railLeft + 4, baseline - 2, railRight - 4, baseline - 1, 0xff638083);
-        renderPublicTiles();
+        renderPublicTiles(hovered, settings);
         GlStateManager.disableDepth();
         for (int i = 0; i < tiles.size(); i++) {
             int tile = tiles.get(i);
@@ -255,7 +259,7 @@ final class TableHand {
             faceset.draw(tile, x + 1, top + 1, width - 2, height - 2);
         } else {
             strip(tileBack, x, top, height, tileAppearance.backTint(), width, height);
-            strip(ClientPresets.back(appearance.backPreset(), BACK), x, top, height, 0xffffffff, width, height);
+            strip(ClientPresets.back(tileAppearance.backPreset(), BACK), x, top, height, 0xffffffff, width, height);
         }
         Gui.drawRect(x + 1, top + 1, end - 1, top + 2, 0x55ffffff);
         Gui.drawRect(x + 1, top + 2, x + 2, bottom - 1, 0x33ffffff);
@@ -280,30 +284,40 @@ final class TableHand {
         return (int) Math.ceil(layout.width() * tileWidth / layout.dimensions().width());
     }
 
-    private void renderPublicTiles() {
+    private void renderPublicTiles(int hovered, TableSettings settings) {
         if (melds.isEmpty() && bonusTiles.isEmpty()) return;
         var mesh = new ImmersiveTable(dimensions(), faceset, appearance);
+        boolean hasGlass = appearance.material() == Equipment.Material.GLASS;
         int x = chinesePublicArea ? rowLeft : rowLeft + rowSpan;
         double z = -tileWidth * (double) dimensions().ratio() / 2;
         for (var meld : melds) {
             int width = meldWidth(meld, tileWidth);
             if (!chinesePublicArea) x -= width;
             double scale = tileWidth / (double) meld.dimensions().width();
-            for (var part : meld.parts())
+            for (var part : meld.parts()) {
+                boolean glass = glassTile.test(part.tile());
+                hasGlass |= glass;
                 mesh.tile(part.tile(), 0, x + part.x() * scale, z + part.z() * scale, tileWidth,
-                    part.back(), part.sideways(), false, 0, glassTile.test(part.tile()));
+                    part.back(), part.sideways(), false, 0, glass);
+                if (!part.back() && settings != null && settings.matches(part.tile(), hovered))
+                    mesh.outline(0, x + part.x() * scale, z + part.z() * scale, tileWidth, part.sideways(), MahjongUi.POSITIVE);
+            }
             x += chinesePublicArea ? width + PUBLIC_GAP : -PUBLIC_GAP;
         }
         if (!chinesePublicArea) x -= bonusTiles.size() * tileWidth;
         for (int tile : bonusTiles) {
-            mesh.tile(tile, 0, x + tileWidth / 2.0, z, tileWidth, false, false, false, 0, glassTile.test(tile));
+            boolean glass = glassTile.test(tile);
+            hasGlass |= glass;
+            mesh.tile(tile, 0, x + tileWidth / 2.0, z, tileWidth, false, false, false, 0, glass);
+            if (settings != null && settings.matches(tile, hovered))
+                mesh.outline(0, x + tileWidth / 2.0, z, tileWidth, false, MahjongUi.POSITIVE);
             x += tileWidth;
         }
         int baseline = baseline();
         // Keep the near camera's vertical projection and a constant horizontal scale across the foreground row.
         mesh.paint( v -> new TableProjection.Point((float) v.x(),
             (float) (baseline + TableProjection.railY(NEAR_RAIL, v.z(), v.h()))),
-            ImmersiveTable.Face::depth, true);
+            ImmersiveTable.Face::depth, !hasGlass);
     }
 
     private int meldWidth(int width) { return melds.stream().mapToInt(meld -> meldWidth(meld, width)).sum(); }

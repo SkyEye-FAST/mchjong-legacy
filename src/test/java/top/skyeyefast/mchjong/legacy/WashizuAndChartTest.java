@@ -77,10 +77,22 @@ final class WashizuAndChartTest {
         var withDrawers = new TableAppearance(Equipment.Material.OAK, 1, false, Equipment.Material.BONE, 2, "kansai", 3, true);
         assertTrue(TableAppearance.read(withDrawers.write()).drawers());
         assertFalse(TableAppearance.read(base.write()).drawers());
-        var withBack = new TableAppearance(Equipment.Material.OAK, 1, false, Equipment.Material.BONE, 2, "kansai", 3, true, "mchjong:diamond");
+        var withBack = new TableAppearance(Equipment.Material.OAK, 1, false, Equipment.Material.BONE, 2, "kansai", 3, true,
+            "mchjong:diamond", "mchjong:plum_blossom");
         var restoredBack = TableAppearance.read(withBack.write());
         assertEquals("mchjong:diamond", restoredBack.backPreset());
-        assertEquals("mchjong:diamond", restoredBack.forGlass().backPreset());
+        assertEquals("mchjong:plum_blossom", restoredBack.glassBackPreset());
+        assertEquals("mchjong:plum_blossom", restoredBack.forGlass().backPreset());
+    }
+
+    @Test void builtinSticksArePublicWithoutServerPresetPack() {
+        assertEquals("mchjong:end_rod", ServerVoices.publicStick("mchjong:end_rod"));
+        assertEquals("mchjong:ivory", ServerVoices.publicStick("mchjong:ivory"));
+        assertEquals("mchjong:red_lacquer", ServerVoices.publicStick("mchjong:red_lacquer"));
+        assertEquals("mchjong:black_lacquer", ServerVoices.publicStick("mchjong:black_lacquer"));
+        assertEquals("mchjong:jade", ServerVoices.publicStick("mchjong:jade"));
+        assertEquals(VoicePresets.DEFAULT, ServerVoices.publicStick("local:unknown_custom"));
+        assertEquals(VoicePresets.DEFAULT, ServerVoices.publicStick(null));
     }
 
     @Test void tableProjectionDistanceSquaredOrdersDepthAndLateralOffset() {

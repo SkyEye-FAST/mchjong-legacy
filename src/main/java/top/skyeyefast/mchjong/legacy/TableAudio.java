@@ -10,12 +10,24 @@ import net.minecraft.client.audio.PositionedSoundRecord;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.SoundCategory;
 import net.minecraft.util.math.BlockPos;
+import net.minecraftforge.event.world.WorldEvent;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
+import net.minecraftforge.fml.common.gameevent.TickEvent;
+import net.minecraftforge.fml.common.network.FMLNetworkEvent;
+import net.minecraftforge.fml.relauncher.Side;
 import top.skyeyefast.mchjong.engine.ScoreAnnouncements;
 
-/** Sound queues belong to a screen, so leaving a table also cancels its pending cues. */
+/** Sound queues for an open table screen plus world-positioned cues for spectators and closed GUIs. */
+@Mod.EventBusSubscriber(modid = MchjongLegacy.ID, value = Side.CLIENT)
 final class TableAudio {
     private record Effect(String name, BlockPos pos, long tick) {}
     private record Voice(String event, String remotePlayer, long tick) {}
+    private record WorldVoice(String event, String preset, BlockPos pos, long tick) {}
+    private static final List<Effect> WORLD_EFFECTS = new ArrayList<>();
+    private static final ArrayDeque<WorldVoice> WORLD_VOICES = new ArrayDeque<>();
+    private static long worldTicks, worldVoiceStarted;
+    private static ISound worldCurrent;
     private final List<Effect> effects = new ArrayList<>();
     private final ArrayDeque<Voice> voices = new ArrayDeque<>();
     private long ticks, decision = -1, started;
@@ -23,9 +35,92 @@ final class TableAudio {
     private TableSettings settings;
     private ISound current;
 
+    static boolean canHearVoices(BlockPos pos) {
+        var player = Minecraft.getMinecraft().player;
+        return player != null
+            && (!(player.getRidingEntity() instanceof SeatEntity seat) || pos.equals(seat.tablePos()))
+            && player.getDistanceSqToCenter(pos) <= 256.0;
+    }
+
+    static void receivePublic(BlockPos pos, List<PublicBoard.AudioCue> cues) {
+        var mc = Minecraft.getMinecraft();
+        if (mc.world == null || cues.isEmpty()) return;
+        if (mc.currentScreen instanceof TableScreen screen && screen.renderer.live()
+            && screen.renderer.controller.pos.equals(pos)) return;
+        boolean auto = mc.world.getBlockState(pos).getBlock() == MchjongLegacy.AUTOMATIC;
+        for (var cue : cues) {
+            if (cue.sound() != null) {
+                if ("table_mechanical".equals(cue.sound()) && !auto) continue;
+                if (cue.delay() > 0) WORLD_EFFECTS.add(new Effect(cue.sound(), pos, worldTicks + cue.delay()));
+                else playEffect(cue.sound(), pos, (float) TableSettings.cachedEffectsVolume());
+            }
+            if (cue.voice() != null && TableSettings.cachedVoices() && TableSettings.cachedVoiceVolume() > 0
+                && canHearVoices(pos)) {
+                WORLD_VOICES.add(new WorldVoice(cue.voice(), cue.voicePreset(), pos, worldTicks + cue.delay()));
+            }
+        }
+    }
+
+    @SubscribeEvent public static void clientTick(TickEvent.ClientTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) return;
+        worldTicks++;
+        float fxVol = (float) TableSettings.cachedEffectsVolume();
+        WORLD_EFFECTS.removeIf(effect -> {
+            if (effect.tick() > worldTicks) return false;
+            playEffect(effect.name(), effect.pos(), fxVol);
+            return true;
+        });
+        if (!TableSettings.cachedVoices() || TableSettings.cachedVoiceVolume() <= 0) stopWorldVoices();
+        long now = Minecraft.getSystemTime();
+        if (worldCurrent != null) {
+            long elapsed = now - worldVoiceStarted;
+            if (elapsed < ScoreAnnouncements.MAX_VOICE_MILLIS + 250
+                && (elapsed < 250 || Minecraft.getMinecraft().getSoundHandler().isSoundPlaying(worldCurrent))) return;
+            Minecraft.getMinecraft().getSoundHandler().stopSound(worldCurrent);
+            worldCurrent = null;
+        }
+        while (!WORLD_VOICES.isEmpty()) {
+            var next = WORLD_VOICES.peek();
+            if (next.tick() > worldTicks) return;
+            WORLD_VOICES.remove();
+            if (!canHearVoices(next.pos())) continue;
+            worldCurrent = VoicePresets.sound(next.preset(), next.event(), (float) TableSettings.cachedVoiceVolume(), next.pos());
+            if (worldCurrent != null) {
+                worldVoiceStarted = Minecraft.getSystemTime();
+                Minecraft.getMinecraft().getSoundHandler().playSound(worldCurrent);
+                return;
+            }
+        }
+    }
+
+    @SubscribeEvent public static void disconnect(FMLNetworkEvent.ClientDisconnectionFromServerEvent event) {
+        Minecraft.getMinecraft().addScheduledTask(() -> clearWorld());
+    }
+
+    @SubscribeEvent public static void unload(WorldEvent.Unload event) {
+        if (event.getWorld().isRemote) clearWorld();
+    }
+
+    private static void stopWorldVoices() {
+        if (worldCurrent != null) Minecraft.getMinecraft().getSoundHandler().stopSound(worldCurrent);
+        worldCurrent = null;
+        WORLD_VOICES.clear();
+    }
+
+    private static void clearWorld() {
+        WORLD_EFFECTS.clear();
+        stopWorldVoices();
+    }
+
+    static void clearWorld(BlockPos pos) {
+        WORLD_EFFECTS.removeIf(e -> pos.equals(e.pos()));
+        WORLD_VOICES.removeIf(v -> pos.equals(v.pos()));
+    }
+
     void receive(TableScreen screen, TableView before, TableView after) {
         settings = screen.renderer.controller.settings;
         BlockPos pos = screen.renderer.controller.pos;
+        clearWorld(pos);
         var game = after.game();
         boolean fresh = before == null || !before.incarnation().equals(after.incarnation())
             || before.viewer() != after.viewer() || !before.variant().equals(after.variant());
@@ -137,7 +232,10 @@ final class TableAudio {
     }
 
     private void effect(String name, BlockPos pos) {
-        float volume = (float) settings.effectsVolume;
+        playEffect(name, pos, (float) settings.effectsVolume);
+    }
+
+    private static void playEffect(String name, BlockPos pos, float volume) {
         if (volume <= 0) return;
         var id = new ResourceLocation(MchjongLegacy.ID, "table." + name);
         var sound = new PositionedSoundRecord(id, pos == null ? SoundCategory.MASTER : SoundCategory.BLOCKS,

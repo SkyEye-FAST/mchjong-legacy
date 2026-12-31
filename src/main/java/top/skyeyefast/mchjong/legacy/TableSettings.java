@@ -22,12 +22,33 @@ final class TableSettings {
     GuideLines guideLines = GuideLines.HOVER;
     boolean actionTiles = true, highlightTiles = true, highlightMatching = true, animations = true, autoSeat = true;
     boolean recommendPatchouli = true;
-    private static volatile boolean notationInitialized;
+    private static volatile boolean cacheInitialized;
     private static volatile boolean cachedNotation;
+    private static volatile boolean cachedAnimations = true;
+    private static volatile boolean cachedVoices = true;
+    private static volatile double cachedEffectsVolume = .7;
+    private static volatile double cachedVoiceVolume = .8;
+    private static volatile String cachedVoicePreset = VoicePresets.DEFAULT;
 
-    static boolean notationPreference() {
-        if (!notationInitialized) new TableSettings();
-        return cachedNotation;
+    private static void ensureCache() {
+        if (!cacheInitialized) new TableSettings();
+    }
+
+    static boolean notationPreference() { ensureCache(); return cachedNotation; }
+    static boolean cachedAnimations() { ensureCache(); return cachedAnimations; }
+    static boolean cachedVoices() { ensureCache(); return cachedVoices; }
+    static double cachedEffectsVolume() { ensureCache(); return cachedEffectsVolume; }
+    static double cachedVoiceVolume() { ensureCache(); return cachedVoiceVolume; }
+    static String cachedVoicePreset() { ensureCache(); return cachedVoicePreset; }
+
+    private void updateCache() {
+        cachedNotation = notation;
+        cachedAnimations = animations;
+        cachedVoices = voices;
+        cachedEffectsVolume = effectsVolume;
+        cachedVoiceVolume = voiceVolume;
+        cachedVoicePreset = voicePreset;
+        cacheInitialized = true;
     }
 
     boolean show(Information key) {
@@ -63,8 +84,6 @@ final class TableSettings {
         for (var info : Information.values()) if (!config.get("information", info.key(), true).getBoolean()) hidden.add(info);
         doubleClick = config.get("controls", "discardMode", "SINGLE_CLICK").getString().equals("DOUBLE_CLICK");
         notation = config.get("controls", "tileLabels", "NAME").getString().equals("MPSZ");
-        cachedNotation = notation;
-        notationInitialized = true;
         try {
             guideLines = GuideLines.valueOf(config.get("controls", "guideLines", "HOVER").getString());
         } catch (IllegalArgumentException invalid) {
@@ -88,6 +107,7 @@ final class TableSettings {
         facePreset = config.get("appearance", "facePreset", VoicePresets.DEFAULT).getString();
         backPreset = config.get("appearance", "backPreset", VoicePresets.DEFAULT).getString();
         stickPreset = config.get("appearance", "stickPreset", VoicePresets.DEFAULT).getString();
+        updateCache();
     }
 
     private double volume(String key, double fallback) {
@@ -96,8 +116,7 @@ final class TableSettings {
     }
 
     boolean save() {
-        cachedNotation = notation;
-        notationInitialized = true;
+        updateCache();
         for (var info : Information.values()) config.get("information", info.key(), true).set(!hidden.contains(info));
         config.get("controls", "discardMode", "SINGLE_CLICK").set(doubleClick ? "DOUBLE_CLICK" : "SINGLE_CLICK");
         config.get("controls", "tileLabels", "NAME").set(notation ? "MPSZ" : "NAME");

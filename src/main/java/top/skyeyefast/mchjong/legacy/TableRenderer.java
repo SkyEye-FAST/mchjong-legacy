@@ -170,28 +170,35 @@ public final class TableRenderer {
     private void buildWorld(long now, boolean animated) {
         var state = board.state;
         var variant = state.seats().getFirst().variant();
+        var dims = TileDimensions.of(variant);
         handLean = controller.lean();
-        world = new TileMesh(TileDimensions.of(variant), TileFaces.of(variant, appearance), appearance);
-        int matchKind = controller.settings.highlightTiles && hovered >= 0 && !Tile.isFlower(hovered)
-            ? Tile.kind(hovered) : -1;
+        world = new TileMesh(dims, TileFaces.of(variant, appearance), appearance);
         for (var sample : animator.sample(now, animated)) {
             if (sample.area() == ChineseTableScene.Area.RIVER && !controller.settings.showRiver) continue;
             boolean own = sample.area() == ChineseTableScene.Area.HAND && sample.seat() == view.viewer();
             boolean focus = sample.area() == ChineseTableScene.Area.RIVER && state.focus() != null
                 && sample.tile() == state.focus().tile();
-            boolean match = matchKind >= 0 && sample.tile() >= 0 && !sample.back() && !Tile.isFlower(sample.tile())
-                && Tile.kind(sample.tile()) == matchKind && sample.area() != ChineseTableScene.Area.HAND;
+            boolean match = sample.area() != ChineseTableScene.Area.HAND && !sample.back()
+                && controller.settings.matches(sample.tile(), hovered);
             boolean picked = own && selected.test(sample.tile()) || handlingDrag.isSource(sample)
                 || (view.freePlay() != null && controller.settings.highlightTiles
                     && screen.isFreePlayPickable(view.freePlay(), sample));
             boolean glass = glassTile.test(sample.tile());
+            int outline = (picked || focus) ? MahjongUi.GOLD : match ? MahjongUi.POSITIVE : 0;
             float lean = own ? handLean : 0;
             world.place(sample, handlingDrag.offset(sample), picked ? .035 : own && sample.tile() == hovered ? .017 : 0,
-                picked || focus || match, lean, glass);
+                outline, lean, glass);
             if (sample.area() == ChineseTableScene.Area.HAND && !sample.flat() && !sample.back()
                 && sample.seat() != view.viewer() && glass && sample.tile() >= 0 && Math.abs(sample.pitch()) < 1e-3) {
                 world.placeProjectedFace(sample);
             }
+        }
+        if (view.freePlay() != null) {
+            int dealer = view.freePlay().markers().dealer();
+            int windTile = Tile.id(Tile.EAST + view.freePlay().markers().roundWind(), 0, false);
+            var markerPos = FreePlayTableScene.markerTilePosition(dealer, dims);
+            world.place(windTile, markerPos, Math.toRadians(dealer * 90f), -Math.PI / 2.0,
+                appearance.material() == Equipment.Material.GLASS, false);
         }
     }
 
@@ -207,22 +214,36 @@ public final class TableRenderer {
         var eye = Minecraft.getMinecraft().getRenderViewEntity();
         if (eye == null) return;
         var pos = controller.pos;
+        var mc = Minecraft.getMinecraft();
+        int light = mc.world != null ? mc.world.getCombinedLight(pos.up(), 0) : 0x00F000F0;
+        mc.entityRenderer.enableLightmap();
+        net.minecraft.client.renderer.OpenGlHelper.setLightmapTextureCoords(
+            net.minecraft.client.renderer.OpenGlHelper.lightmapTexUnit, light & 0xFFFF, light >>> 16);
         GlStateManager.pushMatrix();
-        GlStateManager.translate(pos.getX() + .5 - eye.lastTickPosX - (eye.posX - eye.lastTickPosX) * partial,
-            pos.getY() + TableGeometry.FELT_Y + .001 - eye.lastTickPosY - (eye.posY - eye.lastTickPosY) * partial,
-            pos.getZ() + .5 - eye.lastTickPosZ - (eye.posZ - eye.lastTickPosZ) * partial);
-        if (holeWall) WallOpenings.drawHole();
-        else WallOpenings.draw(openings, animated && animator.lifting(now));
-        if (tileBag) TileBagRenderer.render(animator.bagHeight(bagHeight, now, animated));
-        world.draw();
-        dice.render(console, board.state.dealer());
-        if (moving || handlingDrag.dragging()) world = null;
-        if (indicator != null) {
-            GlStateManager.scale(1.0 / 320, 1.0 / 320, 1.0 / 320);
-            indicator.draw(null, true);
-            if (console && !holeWall && !tileBag) TableIndicator.renderText(view, board.state);
+        try {
+            GlStateManager.translate(pos.getX() + .5 - eye.lastTickPosX - (eye.posX - eye.lastTickPosX) * partial,
+                pos.getY() + TableGeometry.FELT_Y + .001 - eye.lastTickPosY - (eye.posY - eye.lastTickPosY) * partial,
+                pos.getZ() + .5 - eye.lastTickPosZ - (eye.posZ - eye.lastTickPosZ) * partial);
+            if (holeWall) WallOpenings.drawHole();
+            else WallOpenings.draw(openings, animated && animator.lifting(now));
+            if (tileBag) TileBagRenderer.render(animator.bagHeight(bagHeight, now, animated));
+            world.draw();
+            if (view.freePlay() != null) {
+                var variant = board.state.seats().getFirst().variant();
+                FreePlayTableScene.renderMarkerSticks(view.freePlay().markers().dealer(),
+                    view.freePlay().markers().repeatCount(), TileDimensions.of(variant));
+            }
+            dice.render(console, board.state.dealer());
+            if (moving || handlingDrag.dragging()) world = null;
+            if (indicator != null) {
+                GlStateManager.scale(1.0 / 320, 1.0 / 320, 1.0 / 320);
+                indicator.draw(null, true);
+                if (console && !holeWall && !tileBag) TableIndicator.renderText(view, board.state);
+            }
+        } finally {
+            GlStateManager.popMatrix();
+            mc.entityRenderer.disableLightmap();
         }
-        GlStateManager.popMatrix();
     }
 
     void invalidate() { world = null; }
@@ -328,13 +349,12 @@ public final class TableRenderer {
         var draw = animator.activeDraw(now, animated);
         TableDeal deal = animated && animator.dealing(now) ? animator : null;
         boolean foregroundHand = hand != null && !screen.showingPointChanges();
-        int matchKind = controller.settings.highlightTiles && hovered >= 0 && !Tile.isFlower(hovered)
-            ? Tile.kind(hovered) : -1;
         immersive.render(board.state, discard == null ? Tile.ABSENT : discard.tile(), deal, now, foregroundHand,
-            controller.settings.showRiver, controller.settings.show(TableSettings.Information.TURN), animator, animated, matchKind);
+            controller.settings.showRiver, controller.settings.show(TableSettings.Information.TURN), animator, animated,
+            hovered, controller.settings);
         GlStateManager.disableDepth();
         if (!holeWall && !tileBag) ImmersiveConsole.render(view, board.state, controller.settings, TablePointDisplay.active(controller.pos));
-        if (foregroundHand) hand.draw(selection, hovered, deal, now, draw == null ? Tile.ABSENT : draw.tile());
+        if (foregroundHand) hand.draw(selection, hovered, deal, now, draw == null ? Tile.ABSENT : draw.tile(), controller.settings);
         if (discard != null && controller.settings.showRiver) {
             double progress = Math.clamp((now - discard.started()) / (double) discard.duration(), 0, 1);
             var oldSeat = discard.before().seats().get(discard.seat());

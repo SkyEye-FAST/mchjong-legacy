@@ -182,13 +182,17 @@ public final class ClientPresets {
         return face(list.get((list.indexOf(current.id()) + 1) % list.size()), current);
     }
 
+    static final List<String> BUILTIN_STICKS = List.of("mchjong:end_rod", "mchjong:ivory", "mchjong:red_lacquer", "mchjong:black_lacquer", "mchjong:jade");
+
+    static boolean isBuiltinStick(String id) { return BUILTIN_STICKS.contains(id); }
+
     static List<String> choices(Kind kind) {
         var result = new java.util.LinkedHashSet<String>();
         result.add(VoicePresets.DEFAULT);
         switch (kind) {
             case FACE -> TileFaces.BUILTINS.forEach(set -> result.add(set.id()));
             case BACK -> BuiltinPresets.BACKS.forEach(id -> result.add(id.toString()));
-            case STICK -> List.of("ivory", "red_lacquer", "black_lacquer", "jade").forEach(key -> result.add("mchjong:" + key));
+            case STICK -> result.addAll(BUILTIN_STICKS);
             case VOICE -> { return VoicePresets.choices(); }
         }
         var custom = switch (kind) {
@@ -210,6 +214,7 @@ public final class ClientPresets {
         }
         if (kind == Kind.BACK && backs.containsKey(id)) return backs.get(id).name();
         if (kind == Kind.STICK && sticks.containsKey(id)) return sticks.get(id).name();
+        if (kind == Kind.STICK && "mchjong:end_rod".equals(id)) return net.minecraft.init.Blocks.END_ROD.getLocalizedName();
         if (!choices(kind).contains(id)) return id;
         return I18n.format(switch (id) {
             case "mchjong:diamond" -> "item.diamond.name";
@@ -254,7 +259,11 @@ public final class ClientPresets {
         return fallback;
     }
 
-    record Stick(ResourceLocation texture, float length, float width, float height) {}
+    record Stick(ResourceLocation texture, float length, float width, float height, boolean endRod) {
+        Stick(ResourceLocation texture, float length, float width, float height) {
+            this(texture, length, width, height, false);
+        }
+    }
 
     static Stick stick(boolean own) {
         return stick(own ? stick : VoicePresets.DEFAULT);
@@ -262,10 +271,12 @@ public final class ClientPresets {
 
     static Stick stick(String selected) {
         var custom = sticks.get(selected);
-        if (custom != null) return new Stick(texture(custom.image()), custom.length(), custom.width(), custom.height());
-        var path = !selected.equals(VoicePresets.DEFAULT) && choices(Kind.STICK).contains(selected)
+        if (custom != null) return new Stick(texture(custom.image()), custom.length(), custom.width(), custom.height(), false);
+        if ("mchjong:end_rod".equals(selected))
+            return new Stick(new ResourceLocation("minecraft:textures/blocks/end_rod.png"), 11.2f, .96f, .4f, true);
+        var path = !selected.equals(VoicePresets.DEFAULT) && BUILTIN_STICKS.contains(selected)
             ? "preset/stick/" + selected.substring(8) : "item/riichi_stick";
-        return new Stick(new ResourceLocation("mchjong:textures/" + path + ".png"), 11.2f, .96f, .4f);
+        return new Stick(new ResourceLocation("mchjong:textures/" + path + ".png"), 11.2f, .96f, .4f, false);
     }
 
     private static ResourceLocation texture(byte[] image) {

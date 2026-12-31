@@ -87,34 +87,35 @@ final class WallOpenings {
     }
 
     static void drawHole() {
-        double inner = RiichiTableScene.HOLE_HALF, outer = inner + RiichiTableScene.HOLE_RIM;
-        double[] outerRing = new double[16], innerRing = new double[16];
-        FurnitureShape.octagon(outerRing, (float) outer);
-        FurnitureShape.octagon(innerRing, (float) inner);
+        float inner = (float) RiichiTableScene.HOLE_HALF;
+        float outer = inner + (float) RiichiTableScene.HOLE_RIM;
+        float well = inner - .008f;
         GlStateManager.disableLighting();
         GlStateManager.enableDepth();
         GlStateManager.depthMask(true);
-        GlStateManager.disableCull();
-        GlStateManager.disableTexture2D();
+        GlStateManager.enableTexture2D();
         GlStateManager.color(1, 1, 1, 1);
+        Minecraft.getMinecraft().getTextureManager().bindTexture(EDGE);
         var tess = Tessellator.getInstance();
         var out = tess.getBuffer();
-        out.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
-        for (int i = 0; i < 8; i++) {
-            int j = (i + 1) % 8;
-            // Brass/dark rim around the central Washizu hole.
-            out.pos(outerRing[2 * i], .002, outerRing[2 * i + 1]).color(58, 66, 70, 255).endVertex();
-            out.pos(outerRing[2 * j], .002, outerRing[2 * j + 1]).color(58, 66, 70, 255).endVertex();
-            out.pos(innerRing[2 * j], .002, innerRing[2 * j + 1]).color(36, 42, 46, 255).endVertex();
-            out.pos(innerRing[2 * i], .002, innerRing[2 * i + 1]).color(36, 42, 46, 255).endVertex();
-            // Dark recessed well floor.
-            out.pos(0, .001, 0).color(10, 14, 18, 255).endVertex();
-            out.pos(0, .001, 0).color(10, 14, 18, 255).endVertex();
-            out.pos(innerRing[2 * j], .001, innerRing[2 * j + 1]).color(18, 24, 30, 255).endVertex();
-            out.pos(innerRing[2 * i], .001, innerRing[2 * i + 1]).color(18, 24, 30, 255).endVertex();
-        }
+        out.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX_COLOR);
+        holeQuad(out, -outer, -outer, outer, -inner, .002f, 0xffb8c0c4);
+        holeQuad(out, -outer, inner, outer, outer, .002f, 0xffb8c0c4);
+        holeQuad(out, -outer, -inner, -inner, inner, .002f, 0xffb8c0c4);
+        holeQuad(out, inner, -inner, outer, inner, .002f, 0xffb8c0c4);
+        holeQuad(out, -inner, -inner, inner, -well, .002f, 0xff283236);
+        holeQuad(out, -inner, well, inner, inner, .002f, 0xff283236);
+        holeQuad(out, -inner, -well, -well, well, .002f, 0xff283236);
+        holeQuad(out, well, -well, inner, well, .002f, 0xff283236);
+        holeQuad(out, -well, -well, well, well, .002f, 0xff101417);
         tess.draw();
-        GlStateManager.enableTexture2D();
-        GlStateManager.enableCull();
+    }
+
+    private static void holeQuad(BufferBuilder out, float x0, float z0, float x1, float z1, float y, int color) {
+        int r = color >> 16 & 255, g = color >> 8 & 255, b = color & 255;
+        out.pos(x0, y, z1).tex(0, 1).color(r, g, b, 255).endVertex();
+        out.pos(x1, y, z1).tex(1, 1).color(r, g, b, 255).endVertex();
+        out.pos(x1, y, z0).tex(1, 0).color(r, g, b, 255).endVertex();
+        out.pos(x0, y, z0).tex(0, 0).color(r, g, b, 255).endVertex();
     }
 }

@@ -19,7 +19,8 @@ final class PublicBoardTest {
     @Test void concealedSnapshotsUseOnlyPublicFacesInEveryVariant() {
         for (var variant : MahjongVariant.values()) {
             var room = start(variant, false);
-            var hidden = PublicBoard.project(room, SpectatorHandVisibility.HIDDEN, true);
+            var ids = new PublicBoard.OpaqueIds();
+            var hidden = PublicBoard.project(room, SpectatorHandVisibility.HIDDEN, true, ids);
             var scene = TableBoard.spectator(room, SpectatorHandVisibility.HIDDEN, true);
             assertNotNull(hidden, variant.key());
             assertFalse(hidden.tiles().isEmpty(), variant.key());
@@ -33,7 +34,7 @@ final class PublicBoardTest {
             }
             if (!(room instanceof FreePlaySession)) assertTrue(hands > 0, variant.key());
             if (!(room instanceof RiichiSession))
-                assertEquals(hidden, PublicBoard.project(room, SpectatorHandVisibility.ALL, true));
+                assertEquals(hidden, PublicBoard.project(room, SpectatorHandVisibility.ALL, true, ids));
             roundTrip(hidden);
         }
     }
@@ -61,14 +62,16 @@ final class PublicBoardTest {
         assertEquals(SpectatorHandVisibility.HIDDEN, PublicTables.visibility(room, HOST, SpectatorHandVisibility.ALL));
         assertEquals(SpectatorHandVisibility.ALL, PublicTables.visibility(room, UUID.randomUUID(), SpectatorHandVisibility.ALL));
         assertEquals(SpectatorHandVisibility.HIDDEN, PublicTables.visibility(room, UUID.randomUUID(), null));
-        var hidden = PublicBoard.project(room, SpectatorHandVisibility.HIDDEN, true);
-        assertEquals(hidden, PublicBoard.project(room, SpectatorHandVisibility.FOLLOW_PLAYERS, true));
-        assertNotEquals(hidden, PublicBoard.project(room, SpectatorHandVisibility.ALL, true));
+        var ids = new PublicBoard.OpaqueIds();
+        var hidden = PublicBoard.project(room, SpectatorHandVisibility.HIDDEN, true, ids);
+        assertEquals(hidden, PublicBoard.project(room, SpectatorHandVisibility.FOLLOW_PLAYERS, true, ids));
+        assertNotEquals(hidden, PublicBoard.project(room, SpectatorHandVisibility.ALL, true, ids));
         var exposed = start(MahjongVariant.RIICHI, true);
-        assertEquals(PublicBoard.project(exposed, SpectatorHandVisibility.ALL, true),
-            PublicBoard.project(exposed, SpectatorHandVisibility.FOLLOW_PLAYERS, true));
-        assertNotEquals(PublicBoard.project(exposed, SpectatorHandVisibility.HIDDEN, true),
-            PublicBoard.project(exposed, SpectatorHandVisibility.FOLLOW_PLAYERS, true));
+        var exposedIds = new PublicBoard.OpaqueIds();
+        assertEquals(PublicBoard.project(exposed, SpectatorHandVisibility.ALL, true, exposedIds),
+            PublicBoard.project(exposed, SpectatorHandVisibility.FOLLOW_PLAYERS, true, exposedIds));
+        assertNotEquals(PublicBoard.project(exposed, SpectatorHandVisibility.HIDDEN, true, exposedIds),
+            PublicBoard.project(exposed, SpectatorHandVisibility.FOLLOW_PLAYERS, true, exposedIds));
     }
 
     @Test void copyIdsAndFaceDownIdentitiesAreDiscarded() {
@@ -93,12 +96,75 @@ final class PublicBoardTest {
         var data = Unpooled.buffer();
         try {
             hole.write(data);
-            data.setByte(data.writerIndex() - 1, 0x08);
+            // Pose flags byte is 4 bytes before the end of the single 14-byte pose (id:2, meta:1, index:1).
+            int flagOffset = data.writerIndex() - 5;
+            data.setByte(flagOffset, 0x08);
             assertThrows(IllegalArgumentException.class, () -> PublicBoard.read(data.duplicate()));
-            data.setByte(data.writerIndex() - 1, 0x03);
+            data.setByte(flagOffset, 0x03);
             assertThrows(IllegalArgumentException.class, () -> PublicBoard.read(data.duplicate()));
         } finally {
             data.release();
+        }
+    }
+
+    @Test void opaqueIdsDistinguishVisibleCopiesAndProjectForMemberShowsOnlyOwnHand() {
+        var room = start(MahjongVariant.RIICHI, false);
+        var ids = new PublicBoard.OpaqueIds();
+        var member = PublicBoard.projectForMember(room, HOST, true, ids);
+        assertNotNull(member);
+        assertEquals(room.seatOf(HOST), member.viewerSeat());
+        long ownVisible = member.tiles().stream()
+            .filter(p -> p.area() == ChineseTableScene.Area.HAND.ordinal() && p.seat() == member.viewerSeat() && p.tile() >= 0)
+            .count();
+        long otherVisible = member.tiles().stream()
+            .filter(p -> p.area() == ChineseTableScene.Area.HAND.ordinal() && p.seat() != member.viewerSeat() && p.tile() >= 0)
+            .count();
+        assertTrue(ownVisible > 0);
+        assertEquals(0, otherVisible);
+        var hiddenIds = member.tiles().stream()
+            .filter(p -> p.tile() < 0)
+            .mapToInt(PublicBoard.Pose::id).distinct().toArray();
+        assertTrue(hiddenIds.length == 0 || (hiddenIds.length == 1 && hiddenIds[0] == 0));
+
+        // Same visible engraving on two different tile copy IDs receives distinct opaque non-zero IDs.
+        var p1 = new ChineseTableScene.Piece(Tile.id(0, 0, false), 0, ChineseTableScene.Area.RIVER, 0, Vec3d.ZERO, 0, true, false, TileDimensions.SMALL);
+        var p2 = new ChineseTableScene.Piece(Tile.id(0, 1, false), 0, ChineseTableScene.Area.RIVER, 1, Vec3d.ZERO, 0, true, false, TileDimensions.SMALL);
+        int id1 = ids.idFor(p1, false);
+        int id2 = ids.idFor(p2, false);
+        assertTrue(id1 > 0 && id2 > 0);
+        assertNotEquals(id1, id2);
+        roundTrip(member);
+    }
+
+    @Test void audioCuesRoundTripInPublicUpdatePacket() {
+        var board = new PublicBoard(MahjongVariant.RIICHI, 0, 1, 0, 0, 1, 0b0001, 30, PublicBoard.Center.BAG,
+            List.of(24000L, 25000L, 25000L, 25000L), List.of(),
+            -1, true, true, 120, 10, 40, 2, 3 | (5 << 3), 17 | (17 << 5), 1 | (2 << 1) | (3 << 3),
+            List.of("mchjong:end_rod", VoicePresets.DEFAULT, VoicePresets.DEFAULT, VoicePresets.DEFAULT));
+        var packet = new PublicTables.Update();
+        packet.dimension = 0;
+        packet.pos = new BlockPos(1, 64, 2);
+        packet.instance = 99;
+        packet.board = board;
+        packet.audioSequence = 7;
+        packet.cues = List.of(new PublicBoard.AudioCue("tile_discard", null, 0, VoicePresets.DEFAULT),
+            new PublicBoard.AudioCue("tile_call", "pon", 4, "mchjong:voice_a"));
+        var buf = Unpooled.buffer();
+        try {
+            packet.toBytes(buf);
+            var copy = new PublicTables.Update();
+            copy.fromBytes(buf);
+            assertEquals(board, copy.board);
+            assertEquals(7, copy.audioSequence);
+            assertEquals(packet.cues, copy.cues);
+            assertEquals(0.12, copy.board.bagHeight(), 1e-6);
+            assertArrayEquals(new int[]{3, 5, 0}, copy.board.diceFaces());
+            assertTrue(copy.board.hasFreePlayMarker());
+            assertEquals(2, copy.board.markerRoundWind());
+            assertEquals(3, copy.board.markerRepeatCount());
+            assertEquals(List.of("mchjong:end_rod", VoicePresets.DEFAULT, VoicePresets.DEFAULT, VoicePresets.DEFAULT), copy.board.depositSticks());
+        } finally {
+            buf.release();
         }
     }
 
@@ -170,7 +236,7 @@ final class PublicBoardTest {
         var data = Unpooled.buffer();
         try {
             packet.toBytes(data);
-            assertTrue(data.readableBytes() <= 2048);
+            assertTrue(data.readableBytes() <= 4096);
             var copy = new PublicTables.Update();
             copy.fromBytes(data.duplicate());
             assertEquals(packet.dimension, copy.dimension);
@@ -181,7 +247,7 @@ final class PublicBoardTest {
             assertThrows(IllegalArgumentException.class, () -> copy.fromBytes(data.duplicate()));
             data.clear();
             board.write(data);
-            data.setByte(data.writerIndex() - 10 * board.tiles().size() - 1, PublicBoard.MAX_PIECES + 1);
+            data.setByte(data.writerIndex() - 14 * board.tiles().size() - 1, PublicBoard.MAX_PIECES + 1);
             assertThrows(IllegalArgumentException.class, () -> PublicBoard.read(data));
         } finally {
             data.release();

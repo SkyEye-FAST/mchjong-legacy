@@ -87,4 +87,29 @@ final class TableAnimatorTest {
         assertEquals(0.2, animator.bagHeight(0.2, 0, true), 1e-6);
         assertEquals(0.2, animator.bagHeight(0.2, 0, false), 1e-6);
     }
+
+    @Test void acceptPublicHandlesOpeningDealsAndOpaquePositions() {
+        var animator = new TableAnimator();
+        var p1 = new PublicBoard.Pose(0, (short) 0, (short) 0, (short) 0, (short) 0, -1, false,
+            42, ChineseTableScene.Area.RIVER.ordinal(), 0, 0);
+        var b1 = new PublicBoard(MahjongVariant.RIICHI, 0, 0, 0, 0, 0, 0, 70, PublicBoard.Center.NORMAL,
+            List.of(25000L, 25000L, 25000L, 25000L), List.of(p1),
+            -1, true, true, 0, 0, 0, 0, 0, 0, 0, List.of());
+        animator.acceptPublic(b1, true, 1000L);
+        assertFalse(animator.dealing(1050L));
+        var p2 = new PublicBoard.Pose(0, (short) 2048, (short) 0, (short) 0, (short) 0, -1, false,
+            42, ChineseTableScene.Area.RIVER.ordinal(), 0, 0);
+        var b2 = new PublicBoard(MahjongVariant.RIICHI, 0, 0, 0, 0, 0, 0, 69, PublicBoard.Center.NORMAL,
+            List.of(25000L, 25000L, 25000L, 25000L), List.of(p2),
+            -1, true, true, 0, 0, 0, 0, 0, 0, 0, List.of());
+        animator.acceptPublic(b2, true, 5000L);
+        assertTrue(animator.moving(5050L, true));
+        assertFalse(animator.moving(5050L, false));
+        // Second dealWaitTicks transition (0 -> positive) triggers dealing again (G7).
+        var b3 = new PublicBoard(MahjongVariant.RIICHI, 0, 0, 0, 0, 0, 0, 70, PublicBoard.Center.NORMAL,
+            List.of(25000L, 25000L, 25000L, 25000L), List.of(p2),
+            -1, true, true, 0, 20, 20, 0, 0, 0, 0, List.of());
+        animator.acceptPublic(b3, true, 6000L);
+        assertTrue(animator.dealing(6050L));
+    }
 }

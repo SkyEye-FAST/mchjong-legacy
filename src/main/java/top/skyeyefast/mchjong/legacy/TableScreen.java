@@ -266,7 +266,8 @@ public final class TableScreen extends GuiContainer {
             return;
         }
         if (renderer.live()) {
-            renderer.draw(x, y, view.freePlay() == null
+            boolean voteOpen = view.exitVote() != null;
+            renderer.draw(voteOpen ? -1 : x, voteOpen ? -1 : y, view.freePlay() == null
                 ? id -> actionStrip.choosingRiichi() && selectedTile != Tile.ABSENT ? selectedTile == id : selectedTile == id || preview.contains(id)
                 : freePlay::selected);
             int toolbarLeft = toolbar();

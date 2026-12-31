@@ -53,7 +53,9 @@ final class MahjongTableRenderer extends TileEntitySpecialRenderer<TableEntity> 
         GlStateManager.color(1, 1, 1, 1);
         for (var entry : model.surfaces.entrySet()) {
             String surface = entry.getKey().equals("wood_oak") ? "wood_" + wood.key : entry.getKey();
-            var texture = surface.equals("cloth") ? ClothTexture.get(clothColor) : MATERIALS.computeIfAbsent(surface, key -> switch (key) {
+            var texture = surface.equals("cloth") ? ClothTexture.get(clothColor, false)
+                : surface.equals("cloth_folded") ? ClothTexture.get(clothColor, true)
+                : MATERIALS.computeIfAbsent(surface, key -> switch (key) {
                 case "plate" -> new ResourceLocation("mchjong:textures/tile/plain.png");
                 case "green_dragon" -> TileFaces.KANSAI.texture(Tile.id(Tile.GREEN, 0, false));
                 default -> new ResourceLocation("mchjong:textures/" + (key.contains("/") ? "" : "furniture/") + key + ".png");

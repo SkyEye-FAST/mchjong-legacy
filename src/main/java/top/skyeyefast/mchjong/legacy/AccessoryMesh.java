@@ -8,7 +8,7 @@ final class AccessoryMesh extends FurnitureShape {
     AccessoryMesh() {
         bevel("felt", -.3125f, .1875f, -.28125f, .3125f, .24375f, .28125f, .015625f, 0xffc7c7c7);
         bevel("felt", -.3f, .235f, -.28125f, .3f, .3f, .28125f, .015625f, -1, false);
-        face("cloth", .284375f, .265625f, .3f, true);
+        face("cloth_folded", .284375f, .265625f, .3f, true);
     }
 
     AccessoryMesh(boolean card, int points) {

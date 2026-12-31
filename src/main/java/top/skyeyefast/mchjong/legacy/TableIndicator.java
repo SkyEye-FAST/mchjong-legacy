@@ -65,34 +65,48 @@ final class TableIndicator {
     }
 
     static void renderText(TableView view, TableBoardState state) {
-        boolean winds = showWinds(view);
+        renderConsoleLabels(showWinds(view), state.players(), state.dealer(), state.round(),
+            state.viewerSeat(), state.honba() < 0 ? TableHud.round(view, state) : "");
+    }
+
+    static void renderPublicText(PublicBoard board) {
+        String roundTitle = "";
+        if (board.honba() < 0 && board.variant() != top.skyeyefast.mchjong.engine.MahjongVariant.RIICHI) {
+            int players = board.scores().size();
+            roundTitle = net.minecraft.client.resources.I18n.format("ui.mchjong.round",
+                TableHud.wind(Math.min(3, board.round() / players)), board.round() % players + 1);
+        }
+        renderConsoleLabels(board.winds(), board.scores().size(), board.dealer(), board.round(),
+            board.viewerSeat(), roundTitle);
+    }
+
+    private static void renderConsoleLabels(boolean winds, int players, int dealer, int round, int viewerSeat, String roundTitle) {
         net.minecraft.client.renderer.GlStateManager.disableLighting();
         net.minecraft.client.renderer.GlStateManager.enableTexture2D();
         net.minecraft.client.renderer.GlStateManager.enableBlend();
         net.minecraft.client.renderer.GlStateManager.color(1, 1, 1, 1);
         MahjongUi.withAsciiNumbers(() -> {
-            for (int seat = 0; seat < state.players(); seat++) {
+            for (int seat = 0; seat < players; seat++) {
                 net.minecraft.client.renderer.GlStateManager.pushMatrix();
                 net.minecraft.client.renderer.GlStateManager.rotate(90 * seat, 0, 1, 0);
                 String seatLabel = winds
-                    ? TableHud.shortWind(Math.floorMod(seat - state.dealer(), state.players()))
+                    ? TableHud.shortWind(Math.floorMod(seat - dealer, players))
                     : Integer.toString(seat + 1);
                 drawLabel(seatLabel, -.119f * 320, .202f * 320, .05f * 320, .05f * 320);
-                if (seat == state.dealer()) {
+                if (seat == dealer) {
                     drawLabel(net.minecraft.client.resources.I18n.format("ui.mchjong.dealer"),
                         .10f * 320, .231f * 320, .08f * 320, .012f * 320);
                 }
                 net.minecraft.client.renderer.GlStateManager.popMatrix();
             }
             net.minecraft.client.renderer.GlStateManager.pushMatrix();
-            net.minecraft.client.renderer.GlStateManager.rotate(90 * Math.max(0, state.viewerSeat()), 0, 1, 0);
+            net.minecraft.client.renderer.GlStateManager.rotate(90 * Math.max(0, viewerSeat), 0, 1, 0);
             if (winds) {
-                drawLabel(TableHud.shortWind(Math.min(3, state.round() / state.players())),
+                drawLabel(TableHud.shortWind(Math.min(3, round / players)),
                     -.04f * 320, -.061f * 320, 16, 16);
             }
-            if (state.honba() < 0) {
-                String title = TableHud.round(view, state);
-                if (!title.isEmpty()) drawLabel(title, 0, .065f * 320, .23f * 320, .035f * 320);
+            if (roundTitle != null && !roundTitle.isEmpty()) {
+                drawLabel(roundTitle, 0, .065f * 320, .23f * 320, .035f * 320);
             }
             net.minecraft.client.renderer.GlStateManager.popMatrix();
         });

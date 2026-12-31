@@ -30,9 +30,11 @@ import top.skyeyefast.mchjong.config.PresetDirectory;
 /** A voice-compatible discovery notice precedes opt-in access to the other preset families. */
 @Mod.EventBusSubscriber(modid = MchjongLegacy.ID)
 public final class ServerVoices {
+    static final Set<String> BUILTIN_STICKS = Set.of("mchjong:end_rod", "mchjong:ivory", "mchjong:red_lacquer", "mchjong:black_lacquer", "mchjong:jade");
     private record Transfer(UUID player, Family family, int part) {}
     private static final Set<UUID> discover = new HashSet<>();
     private static final ArrayDeque<Transfer> queue = new ArrayDeque<>();
+    private static final Map<String, String> stickAppearances = new HashMap<>();
     private static Map<Kind, Family> families = Map.of();
     private static MinecraftServer server;
     private static ExecutorService executor;
@@ -64,7 +66,35 @@ public final class ServerVoices {
         ticks = 0;
         queue.clear();
         discover.clear();
+        stickAppearances.clear();
         families = Map.of();
+    }
+
+    static String publicStick(String requested) {
+        if (requested == null || requested.isEmpty()) return VoicePresets.DEFAULT;
+        if (BUILTIN_STICKS.contains(requested)) return requested;
+        var stickFamily = families.get(Kind.STICK);
+        return stickFamily != null && stickFamily.publicIds.contains(requested) ? requested : VoicePresets.DEFAULT;
+    }
+
+    static String stickOf(String playerName) {
+        return stickAppearances.getOrDefault(playerName, VoicePresets.DEFAULT);
+    }
+
+    static String voiceOf(String playerName) {
+        var voiceFamily = families.get(Kind.VOICE);
+        return voiceFamily == null ? VoicePresets.DEFAULT : voiceFamily.choices.getOrDefault(playerName, VoicePresets.DEFAULT);
+    }
+
+    static void chooseStick(EntityPlayerMP player, String requested) {
+        if (server == null) return;
+        String publicId = publicStick(requested);
+        String name = player.getGameProfile().getName();
+        String prior = VoicePresets.DEFAULT.equals(publicId) ? stickAppearances.remove(name) : stickAppearances.put(name, publicId);
+        if (publicId.equals(prior == null ? VoicePresets.DEFAULT : prior)) return;
+        for (var target : server.getPlayerList().getPlayers()) {
+            TableNetwork.sendStickAppearance(target, name, publicId);
+        }
     }
 
     private static final class Family {
@@ -178,13 +208,21 @@ public final class ServerVoices {
     }
 
     @SubscribeEvent public static void login(PlayerEvent.PlayerLoggedInEvent event) {
-        if (event.player instanceof EntityPlayerMP player && families.values().stream().anyMatch(f -> f.bundle.length > 0))
+        if (!(event.player instanceof EntityPlayerMP player)) return;
+        if (families.values().stream().anyMatch(f -> f.bundle.length > 0))
             PresetNetwork.send(player, families.get(Kind.VOICE).notice);
+        stickAppearances.forEach((name, preset) -> TableNetwork.sendStickAppearance(player, name, preset));
     }
 
     @SubscribeEvent public static void logout(PlayerEvent.PlayerLoggedOutEvent event) {
         if (event.player instanceof EntityPlayerMP player) {
             unsubscribe(player);
+            String name = player.getGameProfile().getName();
+            if (stickAppearances.remove(name) != null && server != null) {
+                for (var target : server.getPlayerList().getPlayers()) {
+                    if (target != player) TableNetwork.sendStickAppearance(target, name, VoicePresets.DEFAULT);
+                }
+            }
             for (var family : families.values()) family.cooldown.remove(player.getUniqueID());
         }
     }

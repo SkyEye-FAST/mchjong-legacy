@@ -990,9 +990,10 @@ final class TableEquipment extends ItemStackHandler {
                 tile.isEmpty() ? "" : Equipment.preset(tile));
         }
         int glassBack = glassDesign != null ? glassDesign.back() : -1;
+        String glassBackPreset = glassDesign != null ? glassDesign.backPreset() : "";
         return new TableAppearance(wood, color, getStackInSlot(SCORER).getItem() == Equipment.SCORER,
             selected.material(), selected.back(), selected.preset(), glassBack, table.manualPayments(),
-            selected.backPreset());
+            selected.backPreset(), glassBackPreset);
     }
 
     TableAppearance appearance() { return appearance; }

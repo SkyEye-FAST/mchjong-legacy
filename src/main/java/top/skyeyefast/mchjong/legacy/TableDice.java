@@ -105,6 +105,12 @@ final class TableDice {
     }
 
     void render(boolean console, int dealer) {
+        renderWorld(count, faces, console, dealer);
+    }
+
+    static void renderWorld(int count, int[] faces, boolean console, int dealer) {
+        if (count <= 0) return;
+        var stack = new ItemStack(MchjongLegacy.DICE);
         float scale = console ? .09f : .12f;
         for (int i = 0; i < count; i++) {
             int face = Math.max(1, faces[i]);

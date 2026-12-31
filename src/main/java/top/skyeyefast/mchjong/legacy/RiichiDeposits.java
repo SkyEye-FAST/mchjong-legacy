@@ -34,10 +34,19 @@ final class RiichiDeposits {
 
     static void render(ImmersiveTable mesh, TableBoardState view, boolean console, boolean immersive,
                        TableAnimator animator, boolean animated, long now) {
+        render(mesh, view, console, immersive, animator, animated, now, null);
+    }
+
+    static void render(ImmersiveTable mesh, TableBoardState view, boolean console, boolean immersive,
+                       TableAnimator animator, boolean animated, long now, List<String> publicSticks) {
         for (var deposit : placements(view)) {
             boolean own = deposit.seat() == view.viewerSeat();
             var stick = ClientPresets.stick(own);
-            if (!own && view.viewerSeat() >= 0 && Minecraft.getMinecraft().currentScreen instanceof TableScreen screen
+            if (view.viewerSeat() < 0) {
+                String id = publicSticks != null && deposit.seat() < publicSticks.size()
+                    ? publicSticks.get(deposit.seat()) : VoicePresets.DEFAULT;
+                stick = ClientPresets.stick(id);
+            } else if (!own && Minecraft.getMinecraft().currentScreen instanceof TableScreen screen
                 && screen.currentView() != null && deposit.seat() < screen.currentView().members().size()) {
                 String name = screen.currentView().members().get(deposit.seat()).name();
                 stick = ClientPresets.stick(ClientVoices.forPlayer(Kind.STICK, name));
@@ -66,7 +75,9 @@ final class RiichiDeposits {
                 lane = startLane + (lane - startLane) * progress;
                 surface += Math.sin(progress * Math.PI) * 0.09 * 320;
             }
-            mesh.stick(side, lane, length, width, surface + deposit.layer() * (height + .64), height, stick.texture());
+            double bottom = surface + deposit.layer() * (height + .64);
+            if (stick.endRod()) mesh.endRodStick(side, lane, length, width, bottom, height);
+            else mesh.stick(side, lane, length, width, bottom, height, stick.texture());
         }
     }
 }

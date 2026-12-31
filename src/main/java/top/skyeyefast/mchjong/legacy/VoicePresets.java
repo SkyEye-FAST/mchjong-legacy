@@ -87,18 +87,25 @@ final class VoicePresets {
     }
 
     static ISound sound(String selected, String event, float volume) {
+        return sound(selected, event, volume, null);
+    }
+
+    static ISound sound(String selected, String event, float volume, @javax.annotation.Nullable net.minecraft.util.math.BlockPos pos) {
         var id = new ResourceLocation(MchjongLegacy.ID, "voice." + event);
+        var category = pos == null ? SoundCategory.MASTER : SoundCategory.BLOCKS;
+        var attenuation = pos == null ? ISound.AttenuationType.NONE : ISound.AttenuationType.LINEAR;
+        float sx = pos == null ? 0 : pos.getX() + .5f;
+        float sy = pos == null ? 0 : pos.getY() + .94f;
+        float sz = pos == null ? 0 : pos.getZ() + .5f;
         var preset = server.presets().getOrDefault(selected, local.presets().get(selected));
         if (preset == null) {
             var accessor = Minecraft.getMinecraft().getSoundHandler().getAccessor(id);
             if (accessor == null || accessor.getWeight() == 0) return null;
-            return new PositionedSoundRecord(id, SoundCategory.MASTER, volume, 1, false, 0,
-                ISound.AttenuationType.NONE, 0, 0, 0);
+            return new PositionedSoundRecord(id, category, volume, 1, false, 0, attenuation, sx, sy, sz);
         }
         String clip = preset.clips().get(event);
         if (clip == null) return null;
-        return new PositionedSoundRecord(id, SoundCategory.MASTER, volume, 1, false, 0,
-            ISound.AttenuationType.NONE, 0, 0, 0) {
+        return new PositionedSoundRecord(id, category, volume, 1, false, 0, attenuation, sx, sy, sz) {
             @Override public SoundEventAccessor createAccessor(SoundHandler handler) {
                 sound = new Sound(clip, 1, 1, 1, Sound.Type.FILE, false);
                 // Preserve the subtitle from the original resource-pack event.

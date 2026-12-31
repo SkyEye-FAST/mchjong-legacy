@@ -1,12 +1,15 @@
 package top.skyeyefast.mchjong.legacy;
 
 import java.io.IOException;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.network.NetHandlerPlayClient;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
+import net.minecraftforge.fml.common.gameevent.TickEvent;
 import net.minecraftforge.fml.common.network.FMLNetworkEvent;
 import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
 import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
@@ -18,11 +21,41 @@ import top.skyeyefast.mchjong.config.PresetArchives.Kind;
 @Mod.EventBusSubscriber(modid = MchjongLegacy.ID, value = Side.CLIENT)
 public final class ClientVoices {
     private static final PresetDownloads downloads = new PresetDownloads();
+    private static final Map<String, String> stickAppearances = new HashMap<>();
     private static NetHandlerPlayClient connection;
     private static PresetNetwork.Notice manifest;
     private static String voice = VoicePresets.DEFAULT, stick = VoicePresets.DEFAULT;
+    private static boolean sentStickChoice;
 
     private ClientVoices() {}
+
+    static void receiveStickAppearance(MessageContext context, String name, String preset) {
+        var source = context.getClientHandler();
+        var mc = Minecraft.getMinecraft();
+        mc.addScheduledTask(() -> {
+            if (source != mc.getConnection()) return;
+            if (VoicePresets.DEFAULT.equals(preset)) stickAppearances.remove(name);
+            else if (stickAppearances.size() < 4096 || stickAppearances.containsKey(name)) stickAppearances.put(name, preset);
+            ClientPresets.refresh();
+        });
+    }
+
+    @SubscribeEvent public static void tick(TickEvent.ClientTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) return;
+        var mc = Minecraft.getMinecraft();
+        var live = mc.getConnection();
+        if (live != null && mc.player != null && (!sentStickChoice || live != connection)) {
+            if (live != connection) {
+                reset();
+                connection = live;
+                var settings = new TableSettings();
+                voice = settings.voicePreset;
+                stick = settings.stickPreset;
+            }
+            sentStickChoice = true;
+            TableNetwork.sendStickChoice(stick);
+        }
+    }
 
     static void receive(MessageContext context, IMessage message) {
         var source = context.getClientHandler();
@@ -108,6 +141,7 @@ public final class ClientVoices {
     static void selectStick(String id) {
         stick = id;
         publish(Kind.STICK, id);
+        if (Minecraft.getMinecraft().getConnection() != null) TableNetwork.sendStickChoice(id);
     }
 
     private static void publish(Kind kind, String id) {
@@ -120,6 +154,11 @@ public final class ClientVoices {
     static String forPlayer(String name) { return forPlayer(Kind.VOICE, name); }
 
     static String forPlayer(Kind kind, String name) {
+        if (kind == Kind.STICK) {
+            String chosen = stickAppearances.get(name);
+            if (chosen != null && (ClientPresets.isBuiltinStick(chosen) || ClientPresets.shared(Kind.STICK, chosen)))
+                return chosen;
+        }
         String id = downloads.forPlayer(kind, name);
         return id != null && ClientPresets.shared(kind, id) ? id : VoicePresets.DEFAULT;
     }
@@ -139,6 +178,8 @@ public final class ClientVoices {
     private static void reset() {
         clear();
         downloads.enable(false);
+        stickAppearances.clear();
+        sentStickChoice = false;
         connection = null;
         manifest = null;
         voice = stick = VoicePresets.DEFAULT;

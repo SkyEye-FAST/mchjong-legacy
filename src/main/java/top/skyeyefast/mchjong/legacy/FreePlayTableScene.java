@@ -15,7 +15,43 @@ import top.skyeyefast.mchjong.engine.Tile;
 
 /** Shared 3D geometry and board projection for free play tables. */
 final class FreePlayTableScene {
+    private static final int MAX_REPEAT_STICKS = 8;
+    private static AccessoryMesh markerStickMesh;
+
     private FreePlayTableScene() {}
+
+    static Vec3d markerTilePosition(int dealer, TileDimensions dimensions) {
+        double cornerX = TableGeometry.FELT_HALF_WIDTH - dimensions.width() / 2.0 - .02;
+        double cornerZ = TableGeometry.FELT_HALF_WIDTH - dimensions.height() / 2.0 - .02;
+        return TableGeometry.orient(cornerX, TableGeometry.FELT_Y + dimensions.depth() / 2.0, cornerZ, dealer);
+    }
+
+    static void renderMarkerSticks(int dealer, int repeatCount, TileDimensions dimensions) {
+        int sticks = Math.min(MAX_REPEAT_STICKS, Math.max(0, repeatCount));
+        if (sticks <= 0) return;
+        if (markerStickMesh == null) markerStickMesh = new AccessoryMesh(false, 100);
+        double cornerX = TableGeometry.FELT_HALF_WIDTH - dimensions.width() / 2.0 - .02;
+        double cornerZ = TableGeometry.FELT_HALF_WIDTH - dimensions.height() / 2.0 - .02;
+        float halfLength = .11f * .65f;
+        float halfWidth = .011f;
+        float height = .012f;
+        float lengthScale = halfLength / .35f;
+        float widthScale = halfWidth / .03f;
+        float heightScale = height / .025f;
+        for (int i = 0; i < sticks; i++) {
+            int row = i % 4;
+            int layer = i / 4;
+            double stickX = cornerX - dimensions.width() / 2.0 - .02 - halfLength;
+            double stickZ = cornerZ + dimensions.height() / 2.0 - .015 - row * (halfWidth * 2 + .004);
+            var stickPos = TableGeometry.orient(stickX, .001 + layer * (height + .002), stickZ, dealer);
+            net.minecraft.client.renderer.GlStateManager.pushMatrix();
+            net.minecraft.client.renderer.GlStateManager.translate(stickPos.x, stickPos.y, stickPos.z);
+            net.minecraft.client.renderer.GlStateManager.rotate(dealer * 90f, 0, 1, 0);
+            net.minecraft.client.renderer.GlStateManager.scale(lengthScale, heightScale, widthScale);
+            MahjongTableRenderer.draw(markerStickMesh, Equipment.Material.OAK, -1);
+            net.minecraft.client.renderer.GlStateManager.popMatrix();
+        }
+    }
     static TileDimensions dimensions(FreePlayProfile profile) {
         return ClientVariantDefinitions.get(profile.variant()).tileDimensions();
     }
