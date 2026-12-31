@@ -50,6 +50,23 @@ final class TileFaces {
         return custom != null ? custom.name() : I18n.format("preset.mchjong." + id.substring(id.indexOf(':') + 1));
     }
 
+    static String tileLabel(int id, boolean notation, String facePresetId) {
+        if (Tile.isFlower(id)) {
+            int index = id - 136;
+            if (notation) return (index + 1) + "q";
+            String flower = index < 4 ? List.of("spring", "summer", "autumn", "winter").get(index) : switch (facePresetId) {
+                case "mchjong:kanto" -> List.of("fortune", "prosperity", "longevity", "nobility").get(index - 4);
+                case "mchjong:kansai" -> List.of("plum", "orchid", "bamboo", "chrysanthemum").get(index - 4);
+                default -> List.of("plum", "orchid", "chrysanthemum", "bamboo").get(index - 4);
+            };
+            return I18n.format("flower.mchjong." + flower);
+        }
+        int kind = Tile.kind(id);
+        if (notation) return Tile.red(id) ? "0" + "mps".charAt(kind / 9) : Tile.notation(kind);
+        String label = I18n.format("tile.mchjong." + Tile.notation(kind));
+        return Tile.red(id) ? I18n.format("tile.mchjong.red", label) : label;
+    }
+
     static TileFaces valueOf(String name) {
         String id = "mchjong:" + name.toLowerCase(Locale.ROOT);
         for (var builtin : BUILTINS) if (builtin.id.equals(id)) return builtin;

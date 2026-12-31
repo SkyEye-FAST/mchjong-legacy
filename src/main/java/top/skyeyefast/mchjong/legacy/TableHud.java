@@ -10,6 +10,7 @@ import net.minecraft.client.resources.I18n;
 import net.minecraft.util.ResourceLocation;
 import top.skyeyefast.mchjong.engine.MahjongVariant;
 import top.skyeyefast.mchjong.engine.PlayerPresence;
+import top.skyeyefast.mchjong.engine.RiichiHandAnalyzer;
 import top.skyeyefast.mchjong.engine.RiichiView;
 import top.skyeyefast.mchjong.engine.Tile;
 import top.skyeyefast.mchjong.engine.VariantDefinitions;
@@ -23,6 +24,8 @@ final class TableHud extends Gui {
     private static final ResourceLocation BACK = new ResourceLocation("mchjong:textures/tile/back.png");
     private final TableScreen screen;
     private final FontRenderer font = Minecraft.getMinecraft().fontRenderer;
+    private RiichiView furitenView;
+    private boolean furiten;
 
     TableHud(TableScreen screen) { this.screen = screen; }
 
@@ -286,6 +289,22 @@ final class TableHud extends Gui {
             screen.hint(washizuLedgerTooltip(washizu));
     }
 
+    private boolean furiten(RiichiView view) {
+        if (furitenView == view) return furiten;
+        furitenView = view;
+        furiten = false;
+        if (view == null || view.viewerSeat() < 0 || view.viewerSeat() >= view.seats().size()
+                || view.phase() != RiichiView.Phase.TURN && view.phase() != RiichiView.Phase.REACTION
+                    && view.phase() != RiichiView.Phase.DRAW) return false;
+        if (view.ronBlocked()) return furiten = true;
+        var self = view.seats().get(view.viewerSeat());
+        var concealed = new ArrayList<>(self.hand());
+        if (concealed.size() % 3 == 2 && self.drawn() >= 0) concealed.remove(Integer.valueOf(self.drawn()));
+        if (concealed.size() + self.melds().size() * 3 != 13 || concealed.stream().anyMatch(t -> t < 0)) return false;
+        var waits = RiichiHandAnalyzer.waits(concealed, self.melds());
+        return furiten = self.river().stream().anyMatch(discard -> waits.contains(Tile.kind(discard.tile())));
+    }
+
     void render(TableView view, TableBoardState state, int toolbarLeft) {
         var renderer = screen.renderer;
         boolean immersive = renderer.controller.immersive();
@@ -301,6 +320,7 @@ final class TableHud extends Gui {
             var member = view.members().get(seat);
             var player = state.seats().get(seat);
             boolean own = seat == state.viewerSeat(), turn = settings.show(TURN) && seat == state.turn();
+            boolean isFuriten = own && view.riichi() != null && settings.show(STATUS) && furiten(view.riichi());
             String name = member.externalBotId() != null ? view.botName(member)
                 : member.bot() ? I18n.format("ui.mchjong.bot.short", seat + 1) : member.name();
             if (!member.seated() && settings.show(STATUS)) name = "(" + name + ")";
@@ -319,7 +339,8 @@ final class TableHud extends Gui {
                 int side = TableBoard.side(seat, state.viewerSeat(), state.players());
                 int immersiveClr = scoreColor(state, seat, differences, MUTED);
                 String immersiveScore = badge == null ? score : score.isEmpty() ? badge.text() : score + " " + badge.text();
-                if (immersiveSeat(member, side, name, immersiveScore, badge != null && !differences ? badge.color() : immersiveClr, turn, toolbarLeft))
+                if (immersiveSeat(member, side, name, immersiveScore, badge != null && !differences ? badge.color() : immersiveClr,
+                        turn, toolbarLeft, isFuriten, washizu != null))
                     details(view, state, seat, name, washizu != null, differences);
                 continue;
             }
@@ -354,6 +375,13 @@ final class TableHud extends Gui {
                     left += (int) Math.ceil(group.width() * size / group.dimensions().width()) + 2;
                 }
             }
+            if (isFuriten) {
+                String label = I18n.format("ui.mchjong.furiten");
+                int fW = Math.min(w, font.getStringWidth(label) + 8);
+                int fY = y + h + 2;
+                fit(label, x, fY, fW, SEAL_TEXT);
+                if (screen.hovering(x, fY, fW, 12)) screen.hint(I18n.format("ui.mchjong.furiten_hint"));
+            }
         }
     }
 
@@ -362,7 +390,7 @@ final class TableHud extends Gui {
     }
 
     private boolean immersiveSeat(TableView.Member member, int side, String name, String score, int scoreColor,
-                                  boolean turn, int toolbarLeft) {
+                                  boolean turn, int toolbarLeft, boolean isFuriten, boolean washizu) {
         var renderer = screen.renderer;
         int margin = renderer.margin(), top = renderer.top();
         boolean row = side == 0 || side == 2, labels = renderer.controller.settings.faceViewer && !score.isEmpty();
@@ -395,6 +423,13 @@ final class TableHud extends Gui {
             && member.presence() == PlayerPresence.DISCONNECTED ? NEGATIVE : IVORY);
         if (labels) fit(score, row ? left + width - 3 - scoreWidth : left + 3, strip + (row ? 1 : 11), scoreWidth, scoreColor);
         if (turn) drawRect(left, bottom, left + width, bottom + 1, BRASS);
+        if (side == 0 && isFuriten) {
+            String badgeText = I18n.format("ui.mchjong.furiten");
+            int fW = Math.min(width, font.getStringWidth(badgeText) + 8);
+            int fY = washizu ? y - 12 : bottom + 2;
+            fit(badgeText, left, fY, fW, SEAL_TEXT);
+            if (screen.hovering(left, fY, fW, 12)) screen.hint(I18n.format("ui.mchjong.furiten_hint"));
+        }
         return screen.hovering(left, strip, width, bottom - strip) || screen.hovering(row ? x : x - 8, y, 16, 16);
     }
 }

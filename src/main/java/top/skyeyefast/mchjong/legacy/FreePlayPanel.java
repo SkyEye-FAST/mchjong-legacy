@@ -62,7 +62,7 @@ final class FreePlayPanel extends Gui {
 
     void draw(TableView view) {
         var next = view.freePlay();
-        if (!view.incarnation().equals(incarnation) || view.vote() != 0 || view.paused()
+        if (!view.incarnation().equals(incarnation) || view.exitVote() != null || view.paused()
                 || next.proposal() != null || view.drawers() == null) showDrawers = false;
         if (showDrawers) {
             screen.clearTargets();
@@ -96,7 +96,7 @@ final class FreePlayPanel extends Gui {
             }
         }
 
-        active = view.vote() == 0 && !view.paused() && table.proposal() == null && table.dealWaitTicks() == 0;
+        active = view.exitVote() == null && !view.paused() && table.proposal() == null && table.dealWaitTicks() == 0;
         if (active && view.drawers() != null)
             screen.button(width - 102, 82, 94, I18n.format("legacy.mchjong.drawers"), Style.TILE, () -> showDrawers = true);
         int actionY = screen.renderer.controller.immersive() ? screen.renderer.top() + (int) (578 * screen.renderer.scale()) - 45 : height - 49;
@@ -106,7 +106,7 @@ final class FreePlayPanel extends Gui {
             wall(actionY, opening);
         }
 
-        if (view.vote() != 0) return;
+        if (view.exitVote() != null) return;
         if (table.proposal() != null) {
             proposal(table.proposal(), actionY);
             return;

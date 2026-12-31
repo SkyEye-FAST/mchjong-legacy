@@ -231,6 +231,10 @@ public final class TableRenderer {
     }
 
     void invalidate() { world = null; }
+    void clearHover() { if (hovered != Tile.ABSENT) { hovered = Tile.ABSENT; invalidate(); } }
+    int immersiveHandTop() {
+        return hand == null ? top() + (int) Math.round(570 * scale()) : top() + (int) Math.round(hand.top() * scale());
+    }
 
     double scale() { return Math.min(screen.width / 1280.0, screen.height / 800.0); }
     int margin() { return (int) Math.round(screen.width * .5 - 640 * scale()); }

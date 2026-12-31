@@ -30,7 +30,7 @@ final class TableHandlingDrag extends Gui {
 
     void update(TableView view, boolean tileBag) {
         if (view == null || view.game() == null || view.game().handling() == null || view.viewer() < 0
-            || view.vote() != 0 || view.paused()) {
+            || view.exitVote() != null || view.paused()) {
             clearState();
             return;
         }

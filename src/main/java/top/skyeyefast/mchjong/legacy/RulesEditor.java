@@ -138,7 +138,7 @@ final class RulesEditor {
     }
 
     private boolean stale() { return view.roomDecision() != baseline; }
-    private boolean editable() { return !pending && !stale() && view.host() == view.viewer() && view.vote() == 0; }
+    private boolean editable() { return !pending && !stale() && view.host() == view.viewer() && view.exitVote() == null; }
 
     private boolean canCustomize(int option) {
         return editable() && (view.worldPolicy().allowCustomRules() || model instanceof HongKongRules

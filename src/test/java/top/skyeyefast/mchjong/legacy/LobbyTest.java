@@ -357,12 +357,14 @@ final class LobbyTest {
     @Test void variantHudFieldsRoundTripViaGson() {
         var seat = new TableView.Seat(100, List.of(0), List.of(), List.of(), List.of(), Tile.ABSENT, 4, true, 2, true, true);
         var claim = new TableView.ClaimBanner(12, List.of(1, 3));
-        var game = new TableView.Game(5, 2, 1, 40, -1, 15, null, 0, List.of(1, 3), List.of(10L, -10L),
+        var clock = new TimeControl.Clock(100, 300, true);
+        var game = new TableView.Game(5, 2, 1, 40, -1, clock, null, 0, List.of(1, 3), List.of(10L, -10L),
             List.of(), "REACTION", true, false, List.of(seat), List.of(), List.of(), List.of(), false, List.of(),
-            1, 2, 8, true, List.of(claim));
+            1, 2, 8, true, List.of(claim), true);
         var decoded = JSON.fromJson(JSON.toJson(game), TableView.Game.class);
         require(decoded.roundWind() == 1 && decoded.continuation() == 2 && decoded.matchHands() == 8, "round fields");
-        require(decoded.robKongFocus(), "robKongFocus");
+        require(decoded.robKongFocus() && decoded.responded(), "robKongFocus and responded");
+        require(decoded.clock().equals(clock) && decoded.seconds() == 20, "clock and seconds()");
         require(decoded.multiWinClaims().size() == 1 && decoded.multiWinClaims().getFirst().tile() == 12
             && decoded.multiWinClaims().getFirst().winners().equals(List.of(1, 3)), "multiWinClaims");
         var ds = decoded.seats().getFirst();
@@ -375,12 +377,14 @@ final class LobbyTest {
         var note = new TableView.BillNote("hong_kong.mchjong.liability_payment", 1, 0, 16, "hong_kong");
         var transfer = new PointTransfer(1, 0, 16);
         var timing = new SettlementTiming.View(SettlementTiming.Stage.POINTS, 120, 1);
-        var view = new TableView(UUID.randomUUID(), 1, "sichuan", 0, 0, null, List.of(), List.of(), false, 0, false,
+        var vote = new ExitVote(77L, 0, 400, 3, List.of(0, 2));
+        var view = new TableView(UUID.randomUUID(), 1, "sichuan", 0, 0, null, List.of(), List.of(), false, vote, false,
             true, false, null, null, List.of(), null, null, false, null, false, false, false, 0, 0, null, null,
             LegacyWorldSettings.Policy.DEFAULT, false, null, List.of(), bill,
             timing, List.of(bill), List.of(note), List.of(transfer),
             List.of("sichuan.mchjong.draw.ready"), List.of(List.of(0, 4)));
         var decoded = JSON.fromJson(JSON.toJson(view), TableView.class);
+        require(decoded.exitVote().equals(vote) && decoded.exitVote().secondsLeft() == 20, "exitVote round trip");
         require(decoded.settlementTiming().stage() == SettlementTiming.Stage.POINTS
             && decoded.settlementTiming().ticks() == 120 && decoded.settlementTiming().skipped() == 1, "timing");
         require(decoded.scoreBills().size() == 1 && decoded.scoreBills().getFirst().totalArg2() == 8, "scoreBills");
@@ -388,6 +392,33 @@ final class LobbyTest {
         require(decoded.settlementTransfers().size() == 1 && decoded.settlementTransfers().getFirst().points() == 16, "transfers");
         require(decoded.drawStatuses().equals(List.of("sichuan.mchjong.draw.ready")), "drawStatuses");
         require(decoded.drawWaits().equals(List.of(List.of(0, 4))), "drawWaits");
+    }
+
+    @Test void actionDecisionKeepsPendingAcrossHeartbeats() {
+        var id = UUID.randomUUID();
+        var actions = List.of(new TableView.Action("pass", List.of(), -1));
+        var first = new TableView(id, 1, "riichi", 0, 0, null, List.of(), List.of(), false, null, false,
+            false, false, new TableView.Game(10, 1, 0, 50, -1, null, null, 0, List.of(), List.of(),
+                List.of(), "REACTION", false, false, List.of(), actions, List.of(), List.of(), false),
+            null, List.of(), null, null, false, null, false, false, false, 0, 0, null, null,
+            LegacyWorldSettings.Policy.DEFAULT, false, null, List.of(), null);
+        var heartbeat = new TableView(id, 1, "riichi", 0, 0, null, List.of(), List.of(), false, null, false,
+            false, false, new TableView.Game(10, 1, 0, 50, -1, new TimeControl.Clock(80, 300, true), null, 0, List.of(), List.of(),
+                List.of(), "REACTION", false, false, List.of(), actions, List.of(), List.of(), false),
+            null, List.of(), null, null, false, null, false, false, false, 0, 0, null, null,
+            LegacyWorldSettings.Policy.DEFAULT, false, null, List.of(), null);
+        var next = new TableView(id, 1, "riichi", 0, 0, null, List.of(), List.of(), false, null, false,
+            false, false, new TableView.Game(11, 1, 1, 49, -1, null, null, 0, List.of(), List.of(),
+                List.of(), "TURN", false, false, List.of(), List.of(), List.of(), List.of(), false),
+            null, List.of(), null, null, false, null, false, false, false, 0, 0, null, null,
+            LegacyWorldSettings.Policy.DEFAULT, false, null, List.of(), null);
+
+        var guard = new ActionDecision();
+        require(guard.receive(first) && !guard.pending(), "initial decision");
+        require(guard.submit(first, 0) && guard.pending(), "submit marks pending");
+        require(!guard.submit(first, 0), "double submit blocked");
+        require(!guard.receive(heartbeat) && guard.pending(), "heartbeat does not clear pending");
+        require(guard.receive(next) && !guard.pending(), "new decision clears pending");
     }
 
     @Test void emptyLobbyRetainsVariantRulesAndClock() {

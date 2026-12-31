@@ -58,7 +58,7 @@ final class TableAudio {
                 voices.add(new Voice(cue.voice(), remote, ticks + cue.delay()));
             }
         }
-        if (game != null && !after.paused() && !after.settlement() && after.vote() == 0) {
+        if (game != null && !after.paused() && !after.settlement() && after.exitVote() == null) {
             if (decision != game.decision()) {
                 decision = game.decision();
                 lastSecond = -1;

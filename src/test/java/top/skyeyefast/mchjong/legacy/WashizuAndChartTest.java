@@ -43,10 +43,15 @@ final class WashizuAndChartTest {
 
     @Test void tableSettingsInformationIncludesNewToggles() {
         var info = TableSettings.Information.values();
-        assertEquals(14, info.length);
+        assertEquals(18, info.length);
         assertEquals("seat_cards", TableSettings.Information.SEAT_CARDS.key());
         assertEquals("round_status", TableSettings.Information.ROUND_STATUS.key());
+        assertEquals("rules", TableSettings.Information.RULES.key());
+        assertEquals("focus", TableSettings.Information.FOCUS.key());
         assertEquals("roles", TableSettings.Information.ROLES.key());
+        assertEquals("results", TableSettings.Information.RESULTS.key());
+        assertEquals("explanation_marks", TableSettings.Information.EXPLANATION_MARKS.key());
+        assertEquals(3, TableSettings.GuideLines.values().length);
     }
 
     @Test void tableAppearanceGlassBackAndForGlass() {

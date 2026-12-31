@@ -90,6 +90,7 @@ final class PersonalSettings extends ReplayPage implements SettingsHost {
         if (view == null || worldPage < 0 || !view.canEditWorld()) worldChoice = null;
         int total = worldChoice != null ? 5 : worldPage >= 0 ? 12 : switch (tab) {
             case 0 -> TableSettings.Information.values().length;
+            case 1 -> 8;
             case 2 -> 5;
             default -> 6;
         };
@@ -323,11 +324,14 @@ final class PersonalSettings extends ReplayPage implements SettingsHost {
 
     private void controls() {
         choice(0, "discard", settings.doubleClick ? "double_click" : "single_click", () -> settings.doubleClick = !settings.doubleClick);
-        toggle(1, "action_tiles", settings.actionTiles, () -> settings.actionTiles = !settings.actionTiles);
-        toggle(2, "highlight", settings.highlightTiles, () -> settings.highlightTiles = !settings.highlightTiles);
-        toggle(3, "animations", settings.animations, () -> settings.animations = !settings.animations);
-        choice(4, "tile_labels", settings.notation ? "mpsz" : "name", () -> settings.notation = !settings.notation);
-        toggle(5, "auto_seat", settings.autoSeat, () -> settings.autoSeat = !settings.autoSeat);
+        choice(1, "guides", settings.guideLines.name().toLowerCase(Locale.ROOT),
+            () -> settings.guideLines = TableSettings.GuideLines.values()[(settings.guideLines.ordinal() + 1) % TableSettings.GuideLines.values().length]);
+        toggle(2, "action_tiles", settings.actionTiles, () -> settings.actionTiles = !settings.actionTiles);
+        toggle(3, "highlight", settings.highlightTiles, () -> settings.highlightTiles = !settings.highlightTiles);
+        toggle(4, "highlight_matching", settings.highlightMatching, () -> settings.highlightMatching = !settings.highlightMatching);
+        toggle(5, "animations", settings.animations, () -> settings.animations = !settings.animations);
+        choice(6, "tile_labels", settings.notation ? "mpsz" : "name", () -> settings.notation = !settings.notation);
+        toggle(7, "auto_seat", settings.autoSeat, () -> settings.autoSeat = !settings.autoSeat);
     }
 
     private void camera() {
@@ -360,7 +364,8 @@ final class PersonalSettings extends ReplayPage implements SettingsHost {
             case 0 -> settings.hidden.clear();
             case 1 -> {
                 settings.doubleClick = settings.notation = false;
-                settings.actionTiles = settings.highlightTiles = settings.animations = settings.autoSeat = true;
+                settings.guideLines = TableSettings.GuideLines.HOVER;
+                settings.actionTiles = settings.highlightTiles = settings.highlightMatching = settings.animations = settings.autoSeat = true;
             }
             case 2 -> {
                 resetCamera();

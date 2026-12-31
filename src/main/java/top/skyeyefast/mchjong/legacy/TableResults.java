@@ -84,7 +84,7 @@ final class TableResults extends Gui {
     private void riichi(TableView view, TableView.Game game, RiichiView state) {
         int width = screen.width, height = screen.height;
         var washizu = state.washizu();
-        if (view.vote() != 0 || view.standings()) table = false;
+        if (view.exitVote() != null || view.standings()) table = false;
         if (!table) {
             if (tab == 1 && !view.standings()) drawRect(0, 0, width, height, 0x50000000);
             else panel(4, 4, width - 8, height - 8);
@@ -125,7 +125,7 @@ final class TableResults extends Gui {
             }
             scores(view, game, top);
         }
-        if (view.vote() != 0 || view.standings()) return;
+        if (view.exitVote() != null || view.standings()) return;
         int available = width - 32 - actionWidth() - 6;
         boolean calculator = !game.calculations().isEmpty();
         String label = format("calculator.mchjong.open");

@@ -23,6 +23,18 @@ final class TableAutomation extends Gui {
 
     void received() { pendingUntil = 0; }
 
+    int occupiedWidth(TableView view) {
+        if (options(view).isEmpty()) return 0;
+        boolean immersive = screen.renderer.controller.immersive();
+        return (expanded ? Math.clamp((screen.width - 28) / 3, 96, 124) : (immersive ? 20 : 24)) + 8;
+    }
+
+    int immersiveRight(TableView view) {
+        int base = screen.renderer.margin() + 4;
+        if (options(view).isEmpty()) return base;
+        return base + (expanded ? Math.clamp((screen.width - 28) / 3, 96, 124) : 20);
+    }
+
     private List<Option> options(TableView view) {
         if (!screen.acceptsKeys() || view.automation() == null) return List.of();
         var result = new ArrayList<Option>(5);

@@ -4,20 +4,32 @@ import java.util.EnumSet;
 import java.util.Locale;
 import net.minecraftforge.common.config.Configuration;
 import net.minecraftforge.fml.common.Loader;
+import top.skyeyefast.mchjong.engine.Tile;
 
 final class TableSettings {
     enum Information {
-        ROUND, REMAINING, DEPOSITS, DORA, TURN, SEAT_CARDS, ROUND_STATUS, NAMES, WINDS, ROLES, POINTS, RANKS, STATUS, MELDS;
+        SEAT_CARDS, ROUND_STATUS,
+        RULES, ROUND, REMAINING, DEPOSITS, TURN, DORA, FOCUS,
+        NAMES, WINDS, ROLES, POINTS, RANKS, STATUS, MELDS, RESULTS, EXPLANATION_MARKS;
 
         String key() { return name().toLowerCase(Locale.ROOT); }
     }
 
+    enum GuideLines { ALWAYS, HOVER, OFF }
+
     final EnumSet<Information> hidden = EnumSet.noneOf(Information.class);
     boolean doubleClick, notation;
-    boolean actionTiles = true, highlightTiles = true, animations = true, autoSeat = true;
+    GuideLines guideLines = GuideLines.HOVER;
+    boolean actionTiles = true, highlightTiles = true, highlightMatching = true, animations = true, autoSeat = true;
+    boolean recommendPatchouli = true;
 
     boolean show(Information key) {
         return key == Information.REMAINING && !showRiver || !hidden.contains(key);
+    }
+
+    boolean matches(int tile, int hovered) {
+        return highlightMatching && tile >= 0 && hovered >= 0 && !Tile.isFlower(tile) && !Tile.isFlower(hovered)
+            && Tile.kind(tile) == Tile.kind(hovered);
     }
 
     boolean showRemainingWithoutHeader() {
@@ -44,10 +56,17 @@ final class TableSettings {
         for (var info : Information.values()) if (!config.get("information", info.key(), true).getBoolean()) hidden.add(info);
         doubleClick = config.get("controls", "discardMode", "SINGLE_CLICK").getString().equals("DOUBLE_CLICK");
         notation = config.get("controls", "tileLabels", "NAME").getString().equals("MPSZ");
+        try {
+            guideLines = GuideLines.valueOf(config.get("controls", "guideLines", "HOVER").getString());
+        } catch (IllegalArgumentException invalid) {
+            guideLines = GuideLines.HOVER;
+        }
         actionTiles = config.get("controls", "actionTiles", true).getBoolean();
         highlightTiles = config.get("controls", "highlightTiles", true).getBoolean();
+        highlightMatching = config.get("controls", "highlightMatching", true).getBoolean();
         animations = config.get("controls", "animations", true).getBoolean();
         autoSeat = config.get("controls", "autoSeat", true).getBoolean();
+        recommendPatchouli = config.get("general", "recommendPatchouli", true).getBoolean();
         cameraDistance = Math.clamp(config.get("view", "cameraDistance", 2.0).getDouble(), MIN_CAMERA_DISTANCE, MAX_CAMERA_DISTANCE);
         cameraHeight = Math.clamp(config.get("view", "cameraHeight", 2.10).getDouble(), MIN_CAMERA_HEIGHT, MAX_CAMERA_HEIGHT);
         showRiver = config.get("view", "showRiver", true).getBoolean();
@@ -71,10 +90,13 @@ final class TableSettings {
         for (var info : Information.values()) config.get("information", info.key(), true).set(!hidden.contains(info));
         config.get("controls", "discardMode", "SINGLE_CLICK").set(doubleClick ? "DOUBLE_CLICK" : "SINGLE_CLICK");
         config.get("controls", "tileLabels", "NAME").set(notation ? "MPSZ" : "NAME");
+        config.get("controls", "guideLines", "HOVER").set(guideLines.name());
         config.get("controls", "actionTiles", true).set(actionTiles);
         config.get("controls", "highlightTiles", true).set(highlightTiles);
+        config.get("controls", "highlightMatching", true).set(highlightMatching);
         config.get("controls", "animations", true).set(animations);
         config.get("controls", "autoSeat", true).set(autoSeat);
+        config.get("general", "recommendPatchouli", true).set(recommendPatchouli);
         config.get("view", "cameraDistance", 2.0).set(cameraDistance);
         config.get("view", "cameraHeight", 2.10).set(cameraHeight);
         config.get("view", "showRiver", true).set(showRiver);

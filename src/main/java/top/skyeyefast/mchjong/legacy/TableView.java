@@ -8,7 +8,7 @@ import top.skyeyefast.mchjong.engine.*;
 
 /** Only the intended recipient's legal choices and visible tiles cross the network. */
 record TableView(UUID incarnation, long roomDecision, String variant, int viewer, int host, Lobby lobby,
-                 List<Member> members, List<Option> controls, boolean invite, long vote, boolean finished, boolean settlement,
+                 List<Member> members, List<Option> controls, boolean invite, ExitVote exitVote, boolean finished, boolean settlement,
                  boolean standings, Game scored, RiichiView riichi, List<LiveHand> riichiCalculations,
                  String profile, FreePlayView freePlay, boolean paused,
                  PaymentDrawers.View drawers, boolean allowHints, boolean hints, boolean freeCalculator,
@@ -30,27 +30,27 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
     }
 
     TableView(UUID incarnation, long roomDecision, String variant, int viewer, int host, Lobby lobby,
-              List<Member> members, List<Option> controls, boolean invite, long vote, boolean finished, boolean settlement,
+              List<Member> members, List<Option> controls, boolean invite, ExitVote exitVote, boolean finished, boolean settlement,
               boolean standings, Game scored, RiichiView riichi, List<LiveHand> riichiCalculations,
               String profile, FreePlayView freePlay, boolean paused,
               PaymentDrawers.View drawers, boolean allowHints, boolean hints, boolean freeCalculator,
               int dealTicks, int dealWaitTicks, MatchAutomation automation, BotServiceState botService,
               LegacyWorldSettings.Policy worldPolicy, boolean canEditWorld, TaiwanBill taiwanBill,
               List<Wait> waits, ScoreBill scoreBill) {
-        this(incarnation, roomDecision, variant, viewer, host, lobby, members, controls, invite, vote, finished, settlement,
+        this(incarnation, roomDecision, variant, viewer, host, lobby, members, controls, invite, exitVote, finished, settlement,
             standings, scored, riichi, riichiCalculations, profile, freePlay, paused, drawers, allowHints, hints, freeCalculator,
             dealTicks, dealWaitTicks, automation, botService, worldPolicy, canEditWorld, taiwanBill, waits, scoreBill,
             null, scoreBill == null ? List.of() : List.of(scoreBill), List.of(), List.of(), List.of(), List.of());
     }
 
     TableView(UUID incarnation, long roomDecision, String variant, int viewer, int host, Lobby lobby,
-              List<Member> members, List<Option> controls, boolean invite, long vote, boolean finished, boolean settlement,
+              List<Member> members, List<Option> controls, boolean invite, ExitVote exitVote, boolean finished, boolean settlement,
               boolean standings, Game scored, RiichiView riichi, List<LiveHand> riichiCalculations,
               String profile, FreePlayView freePlay, boolean paused,
               PaymentDrawers.View drawers, boolean allowHints, boolean hints, boolean freeCalculator,
               int dealTicks, int dealWaitTicks, MatchAutomation automation, BotServiceState botService,
               LegacyWorldSettings.Policy worldPolicy, boolean canEditWorld, TaiwanBill taiwanBill) {
-        this(incarnation, roomDecision, variant, viewer, host, lobby, members, controls, invite, vote, finished, settlement,
+        this(incarnation, roomDecision, variant, viewer, host, lobby, members, controls, invite, exitVote, finished, settlement,
             standings, scored, riichi, riichiCalculations, profile, freePlay, paused, drawers, allowHints, hints, freeCalculator,
             dealTicks, dealWaitTicks, automation, botService, worldPolicy, canEditWorld, taiwanBill, List.of(), null);
     }
@@ -140,27 +140,38 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
     record Action(String name, List<Integer> tiles, int suit) {
         Action(Enum<?> type, List<Integer> tiles) { this(type.name().toLowerCase(Locale.ROOT), tiles, -1); }
     }
-    record Game(long decision, int handNumber, int turn, int remaining, int focus, int seconds, ManualHandlingView handling,
-                int dealer, List<Integer> winners, List<Long> deltas,
+    record Game(long decision, int handNumber, int turn, int remaining, int focus, TimeControl.Clock clock,
+                ManualHandlingView handling, int dealer, List<Integer> winners, List<Long> deltas,
                 List<Integer> wall, String phase, boolean eastWestLongWall, boolean openHands,
                 List<Seat> seats, List<Action> actions, List<LiveHand> calculations,
                 List<Integer> selfDraws, boolean exhaustiveDraw, List<Integer> handlingSources,
-                int roundWind, int continuation, int matchHands, boolean robKongFocus, List<ClaimBanner> multiWinClaims) {
-        Game(long decision, int handNumber, int turn, int remaining, int focus, int seconds, ManualHandlingView handling,
-             int dealer, List<Integer> winners, List<Long> deltas,
+                int roundWind, int continuation, int matchHands, boolean robKongFocus, List<ClaimBanner> multiWinClaims,
+                boolean responded) {
+        Game(long decision, int handNumber, int turn, int remaining, int focus, TimeControl.Clock clock,
+             ManualHandlingView handling, int dealer, List<Integer> winners, List<Long> deltas,
+             List<Integer> wall, String phase, boolean eastWestLongWall, boolean openHands,
+             List<Seat> seats, List<Action> actions, List<LiveHand> calculations,
+             List<Integer> selfDraws, boolean exhaustiveDraw, List<Integer> handlingSources,
+             int roundWind, int continuation, int matchHands, boolean robKongFocus, List<ClaimBanner> multiWinClaims) {
+            this(decision, handNumber, turn, remaining, focus, clock, handling, dealer, winners, deltas,
+                wall, phase, eastWestLongWall, openHands, seats, actions, calculations, selfDraws, exhaustiveDraw,
+                handlingSources, roundWind, continuation, matchHands, robKongFocus, multiWinClaims, false);
+        }
+        Game(long decision, int handNumber, int turn, int remaining, int focus, TimeControl.Clock clock,
+             ManualHandlingView handling, int dealer, List<Integer> winners, List<Long> deltas,
              List<Integer> wall, String phase, boolean eastWestLongWall, boolean openHands,
              List<Seat> seats, List<Action> actions, List<LiveHand> calculations,
              List<Integer> selfDraws, boolean exhaustiveDraw, List<Integer> handlingSources) {
-            this(decision, handNumber, turn, remaining, focus, seconds, handling, dealer, winners, deltas,
+            this(decision, handNumber, turn, remaining, focus, clock, handling, dealer, winners, deltas,
                 wall, phase, eastWestLongWall, openHands, seats, actions, calculations, selfDraws, exhaustiveDraw,
-                handlingSources, -1, 0, 0, false, List.of());
+                handlingSources, -1, 0, 0, false, List.of(), false);
         }
-        Game(long decision, int handNumber, int turn, int remaining, int focus, int seconds, ManualHandlingView handling,
-             int dealer, List<Integer> winners, List<Long> deltas,
+        Game(long decision, int handNumber, int turn, int remaining, int focus, TimeControl.Clock clock,
+             ManualHandlingView handling, int dealer, List<Integer> winners, List<Long> deltas,
              List<Integer> wall, String phase, boolean eastWestLongWall, boolean openHands,
              List<Seat> seats, List<Action> actions, List<LiveHand> calculations,
              List<Integer> selfDraws, boolean exhaustiveDraw) {
-            this(decision, handNumber, turn, remaining, focus, seconds, handling, dealer, winners, deltas,
+            this(decision, handNumber, turn, remaining, focus, clock, handling, dealer, winners, deltas,
                 wall, phase, eastWestLongWall, openHands, seats, actions, calculations, selfDraws, exhaustiveDraw, List.of());
         }
         Game {
@@ -168,6 +179,9 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
             if (selfDraws == null) selfDraws = List.of();
             if (handlingSources == null) handlingSources = List.of();
             if (multiWinClaims == null) multiWinClaims = List.of();
+        }
+        int seconds() {
+            return clock != null && clock.active() ? (clock.moveTicks() + clock.reserveTicks() + 19) / 20 : -1;
         }
         List<Integer> indicators() { return wall.stream().filter(tile -> tile >= 0).toList(); }
     }
@@ -233,7 +247,7 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
         return new TableView(room.incarnation(), room.decision(), room.variant().key(), room.viewerSeat(),
             room.host(), lobby, members, controls,
             session.canAddCompanion(actor) && !session.full() && room.seating() == RoomSeating.Stage.GATHERING,
-            room.exitVote() == null ? 0 : room.exitVote().id(), room.lifecycle() == TableSession.Lifecycle.FINISHED,
+            room.exitVote(), room.lifecycle() == TableSession.Lifecycle.FINISHED,
             room.settlement() != null, room.settlement() != null && room.settlement().standings(),
             room.lobby() || free != null || live != null ? null : project(session, actor, room.viewerSeat(),
                 canImport && room.convenienceHints(), results),
@@ -483,10 +497,6 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
             Tile.ABSENT, p.drawn(), p.won(), p.voidSuit(), false, false);
     }
 
-    private static int seconds(TimeControl.Clock clock) {
-        return clock != null && clock.active() ? (clock.moveTicks() + clock.reserveTicks() + 19) / 20 : -1;
-    }
-
     private static List<Long> deltas(List<Integer> changes) {
         return changes.stream().map(Integer::longValue).toList();
     }
@@ -503,7 +513,8 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
             calculations = calculations.stream().map(hand -> hand.withRules(rules)).toList();
         }
         return new Game(v.decision(), v.handNumber(), v.turn(), v.remaining(),
-            v.focus() == null ? -1 : v.focus().tile(), seconds(v.clocks().get(viewer)), v.handling(),
+            v.focus() == null ? -1 : v.focus().tile(),
+            viewer < 0 || viewer >= v.clocks().size() ? null : v.clocks().get(viewer), v.handling(),
             v.dealer(), v.wins().stream().map(RiichiView.Win::seat).toList(), deltas(v.deltas()),
             v.wall(), v.phase().name(), false, v.openHands() && !v.exhaustiveDraw(),
             v.seats().stream().map(TableView::seat).toList(),
@@ -543,7 +554,7 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
                     }
                 }
                 yield new Game(v.decision(), v.handNumber(), v.turn(), v.remaining(),
-                    v.focus() == null ? -1 : v.focus().tile(), viewer < 0 ? -1 : seconds(match.clocks().get(viewer)), v.handling(), v.dealer(),
+                    v.focus() == null ? -1 : v.focus().tile(), viewer < 0 ? null : match.clocks().get(viewer), v.handling(), v.dealer(),
                     v.result() instanceof McrSettlement.Win win ? List.of(win.winner()) : List.of(),
                     combinedDeltas, v.wall(), v.phase().name(), false, false,
                     v.seats().stream().map(TableView::seat).toList(),
@@ -552,13 +563,13 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
                         : canImport ? LiveHand.current(CalculatorImports.fromHand(v)) : List.of(),
                     v.result() instanceof McrSettlement.Win win && win.fromSeat() < 0 ? List.of(win.winner()) : List.of(),
                     v.result() != null && !(v.result() instanceof McrSettlement.Win), List.of(),
-                    v.roundWind() - Tile.EAST, 0, 0, false, List.of());
+                    v.roundWind() - Tile.EAST, 0, 0, false, List.of(), v.responded());
             }
             case HongKongSession s -> {
                 var match = s.view(actor);
                 var v = match.game();
                 yield new Game(v.decision(), v.handNumber(), v.turn(), v.remaining(),
-                    v.focus() == null ? -1 : v.focus().tile(), viewer < 0 ? -1 : seconds(match.clocks().get(viewer)), v.handling(), v.dealer(),
+                    v.focus() == null ? -1 : v.focus().tile(), viewer < 0 ? null : match.clocks().get(viewer), v.handling(), v.dealer(),
                     v.result() == null || v.result().draw() ? List.of() : List.of(v.result().win().winner()),
                     v.result() == null ? List.of() : deltas(v.result().deltas()), v.wall(), v.phase().name(), false, false,
                     v.seats().stream().map(TableView::seat).toList(),
@@ -567,13 +578,13 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
                         : canImport ? LiveHand.current(CalculatorImports.fromHand(v)) : List.of(),
                     v.result() != null && !v.result().draw() && v.result().win().fromSeat() < 0
                         ? List.of(v.result().win().winner()) : List.of(), v.result() != null && v.result().draw(), List.of(),
-                    -1, 0, 0, v.focus() != null && v.focus().claim() != HongKongGame.Claim.DISCARD, List.of());
+                    -1, 0, 0, v.focus() != null && v.focus().claim() != HongKongGame.Claim.DISCARD, List.of(), v.responded());
             }
             case ZungJungSession s -> {
                 var match = s.view(actor);
                 var v = match.game();
                 yield new Game(v.decision(), v.handNumber(), v.turn(), v.remaining(),
-                    v.focus() == null ? -1 : v.focus().tile(), viewer < 0 ? -1 : seconds(match.clocks().get(viewer)), v.handling(), v.dealer(),
+                    v.focus() == null ? -1 : v.focus().tile(), viewer < 0 ? null : match.clocks().get(viewer), v.handling(), v.dealer(),
                     v.result() == null || v.result().draw() ? List.of() : List.of(v.result().win().winner()),
                     v.result() == null ? List.of() : deltas(v.result().deltas()), v.wall(), v.phase().name(), false, false,
                     v.seats().stream().map(TableView::seat).toList(),
@@ -581,7 +592,8 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
                     results ? LiveHand.positions(CalculatorImports.fromLive(v))
                         : canImport ? LiveHand.current(CalculatorImports.fromHand(v)) : List.of(),
                     v.result() != null && !v.result().draw() && v.result().win().fromSeat() < 0
-                        ? List.of(v.result().win().winner()) : List.of(), v.result() != null && v.result().draw());
+                        ? List.of(v.result().win().winner()) : List.of(), v.result() != null && v.result().draw(), List.of(),
+                    -1, 0, 0, false, List.of(), v.responded());
             }
             case TaiwanSession s -> {
                 var match = s.view(actor);
@@ -592,7 +604,7 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
                     p.flowers().stream().map(FlowerTile::id).toList(), p.river(), Tile.ABSENT, p.drawn(), false,
                     -1, p.ready() != TaiwanWinContext.Ready.NONE, false));
                 yield new Game(v.decision(), match.handNumber(), v.turn(), v.drawable(),
-                    v.focus() == null ? -1 : v.focus().tile(), seconds(match.clock()), v.handling(), v.dealer(),
+                    v.focus() == null ? -1 : v.focus().tile(), match.clock(), v.handling(), v.dealer(),
                     v.result() == null || v.result().winner() == null ? List.of() : List.of(v.result().winner()),
                     v.result() == null ? List.of() : v.result().deltas(), v.wall(), v.phase().name(), false, false, seats,
                     v.actions().stream().map(a -> new Action(a.type(), a.tiles())).toList(),
@@ -600,7 +612,7 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
                         : canImport ? LiveHand.current(CalculatorImports.fromHand(v)) : List.of(),
                     v.result() != null && v.result().winner() != null && v.result().supplier() == null
                         ? List.of(v.result().winner()) : List.of(), v.result() != null && v.result().winner() == null, List.of(),
-                    v.roundWind() - Tile.EAST, v.continuation(), 0, false, List.of());
+                    v.roundWind() - Tile.EAST, v.continuation(), 0, false, List.of(), v.responded());
             }
             case SichuanSession s -> {
                 var match = s.view(actor);
@@ -617,7 +629,7 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
                     if (grouped.size() > 1) claims.add(new ClaimBanner(win.tile(), grouped));
                 }
                 yield new Game(v.decision(), v.handNumber(), v.turn(), v.wall().remaining(), v.focus(),
-                    viewer < 0 ? -1 : seconds(match.clocks().get(viewer)), v.handling(), v.dealer(),
+                    viewer < 0 ? null : match.clocks().get(viewer), v.handling(), v.dealer(),
                     v.winners().stream().map(SichuanView.Winner::seat).toList(),
                     v.result() == null ? List.of() : deltas(v.result().deltas()), v.wall().slots(), v.phase().name(),
                     v.wall().eastWestLongWall(), false, seats,
@@ -626,7 +638,7 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
                         : canImport ? LiveHand.current(CalculatorImports.fromHand(v)) : List.of(),
                     v.winners().stream().filter(SichuanView.Winner::selfDraw).map(SichuanView.Winner::seat).toList(),
                     v.result() != null && v.result().exhaustive(), List.of(),
-                    -1, 0, v.rules().matchHands(), false, claims);
+                    -1, 0, v.rules().matchHands(), false, claims, v.submitted());
             }
             default -> throw new IllegalStateException("Unsupported table variant " + session.variant());
         };

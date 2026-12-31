@@ -15,7 +15,7 @@ import org.lwjgl.opengl.GL11;
 final class MahjongUi extends Gui {
     static final int IVORY = 0xfff1ead6, GOLD = 0xffe3c082, INK = 0xff2b2218;
     static final int BRASS = 0xffdab25c, MUTED = 0xffb8d4c6, DISABLED = 0xff7f948c;
-    static final int POSITIVE = 0xff8ce084, NEGATIVE = 0xffff7868, LEAD = 0xff7cc8ff, INPUT = 0xff0e2822, HOVER = 0xff275f52;
+    static final int POSITIVE = 0xff8ce084, NEGATIVE = 0xffff7868, LEAD = 0xff7cc8ff, SEAL_TEXT = 0xffec6050, INPUT = 0xff0e2822, HOVER = 0xff275f52;
     private static final ResourceLocation FELT = texture("felt"), FRAME = texture("frame"),
         GROOVE = texture("groove"), PLAQUE = texture("plaque"), BLACK = texture("material/lacquer_black"),
         BONE = texture("material/bone"), JADE = texture("material/jade"), METAL = texture("material/brass"),

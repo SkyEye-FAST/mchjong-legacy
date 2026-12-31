@@ -51,7 +51,7 @@ final class RoomLobby extends LobbyUi {
         view = next;
     }
 
-    private boolean host() { return view.viewer() == view.host() && view.vote() == 0; }
+    private boolean host() { return view.viewer() == view.host() && view.exitVote() == null; }
     private boolean gathering() { return view.lobby().stage() == RoomSeating.Stage.GATHERING; }
 
     private Runnable action(String name, Integer... args) {
@@ -117,7 +117,7 @@ final class RoomLobby extends LobbyUi {
             Runnable click = switch (i) {
                 case 0 -> screen::openSettings;
                 case 1 -> action("leave_room");
-                default -> host() ? () -> screen.choose(EXIT, view.roomDecision(), 0) : null;
+                default -> host() ? screen::requestExit : null;
             };
             control(x, 16, w, 22, label, i == 0 ? Style.TILE : Style.DANGER, click);
         }
