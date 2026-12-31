@@ -207,7 +207,7 @@ final class TileMesh {
 
     static void item(net.minecraft.item.ItemStack stack) {
         var appearance = new TableAppearance(Equipment.Material.OAK, -1, false, Equipment.material(stack),
-            Equipment.color(stack), Equipment.preset(stack));
+            Equipment.color(stack), Equipment.preset(stack), -1, false, Equipment.backPreset(stack));
         var mesh = new TileMesh(TileDimensions.CANONICAL, TileFaces.of(null, appearance), appearance);
         int tile = Equipment.tileId(stack);
         mesh.item = true;

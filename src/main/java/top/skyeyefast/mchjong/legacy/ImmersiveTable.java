@@ -300,7 +300,7 @@ final class ImmersiveTable {
     private void artwork(Vertex[] vertices, int tile, boolean back, boolean dim, float aspect, boolean glass) {
         if ((back && !glass) || tile < 0) {
             faces.add(new Face(vertices, backTexture, 0, 0, 1, 1, backColor, false));
-            faces.add(new Face(vertices, ClientPresets.back(BACK), 0, 0, 1, 1, 0xffffffff, false));
+            faces.add(new Face(vertices, ClientPresets.back(glassAppearance.backPreset(), BACK), 0, 0, 1, 1, 0xffffffff, false));
             return;
         }
         var crop = TileFaces.crop(aspect);

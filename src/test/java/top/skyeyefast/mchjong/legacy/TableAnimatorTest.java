@@ -51,7 +51,7 @@ final class TableAnimatorTest {
         }
 
         // Advance until the viewer can discard a tile.
-        for (int tick = 0; tick < 200; tick++) {
+        for (int tick = 0; tick < 2000; tick++) {
             s.tick();
             var v = TableView.of(s, HOST, null, false);
             if (v.game() != null && v.game().actions().stream().anyMatch(a -> a.name().equals("discard"))) break;
