@@ -158,16 +158,24 @@ public final class TableRenderer {
         var variant = state.seats().getFirst().variant();
         handLean = controller.lean();
         world = new TileMesh(TileDimensions.of(variant), TileFaces.of(variant, appearance), appearance);
+        int matchKind = controller.settings.highlightTiles && hovered >= 0 && !Tile.isFlower(hovered)
+            ? Tile.kind(hovered) : -1;
         for (var sample : animator.sample(now, animated)) {
             if (sample.area() == ChineseTableScene.Area.RIVER && !controller.settings.showRiver) continue;
             boolean own = sample.area() == ChineseTableScene.Area.HAND && sample.seat() == view.viewer();
             boolean focus = sample.area() == ChineseTableScene.Area.RIVER && state.focus() != null
                 && sample.tile() == state.focus().tile();
+            boolean match = matchKind >= 0 && sample.tile() >= 0 && !sample.back() && !Tile.isFlower(sample.tile())
+                && Tile.kind(sample.tile()) == matchKind && sample.area() != ChineseTableScene.Area.HAND;
             boolean picked = own && selected.test(sample.tile()) || handlingDrag.isSource(sample);
             boolean glass = glassTile.test(sample.tile());
             float lean = own ? handLean : 0;
             world.place(sample, handlingDrag.offset(sample), picked ? .035 : own && sample.tile() == hovered ? .017 : 0,
-                picked || focus, lean, glass);
+                picked || focus || match, lean, glass);
+            if (sample.area() == ChineseTableScene.Area.HAND && !sample.flat() && !sample.back()
+                && sample.seat() != view.viewer() && glass && sample.tile() >= 0 && Math.abs(sample.pitch()) < 1e-3) {
+                world.placeProjectedFace(sample);
+            }
         }
     }
 
@@ -253,8 +261,10 @@ public final class TableRenderer {
         var draw = animator.activeDraw(now, animated);
         TableDeal deal = animated && animator.dealing(now) ? animator : null;
         boolean foregroundHand = hand != null && !screen.showingPointChanges();
+        int matchKind = controller.settings.highlightTiles && hovered >= 0 && !Tile.isFlower(hovered)
+            ? Tile.kind(hovered) : -1;
         immersive.render(board.state, discard == null ? Tile.ABSENT : discard.tile(), deal, now, foregroundHand,
-            controller.settings.showRiver, controller.settings.show(TableSettings.Information.TURN), animator, animated);
+            controller.settings.showRiver, controller.settings.show(TableSettings.Information.TURN), animator, animated, matchKind);
         GlStateManager.disableDepth();
         if (!holeWall && !tileBag) ImmersiveConsole.render(board.state, controller.settings);
         if (foregroundHand) hand.draw(selection, hovered, deal, now, draw == null ? Tile.ABSENT : draw.tile());

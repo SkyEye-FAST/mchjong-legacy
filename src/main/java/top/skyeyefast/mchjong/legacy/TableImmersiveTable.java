@@ -44,6 +44,7 @@ final class TableImmersiveTable {
     private final int viewer, players;
     private final TableAppearance appearance;
     private boolean holeWall, tileBag;
+    private int highlightKind = -1;
     private java.util.function.IntPredicate glassTile = _ -> false;
     TableImmersiveTable(TableBoardState view, TableAppearance appearance) {
         this(view, appearance, TileFaces.of(view.seats().getFirst().variant(), appearance));
@@ -83,6 +84,12 @@ final class TableImmersiveTable {
 
     void render(TableBoardState view, int suppressed, TableDeal deal, long now, boolean foregroundHand,
                 boolean showRiver, boolean showTurn, TableAnimator animator, boolean animated) {
+        render(view, suppressed, deal, now, foregroundHand, showRiver, showTurn, animator, animated, -1);
+    }
+
+    void render(TableBoardState view, int suppressed, TableDeal deal, long now, boolean foregroundHand,
+                boolean showRiver, boolean showTurn, TableAnimator animator, boolean animated, int highlightKind) {
+        this.highlightKind = highlightKind;
         rivers.clear(); publicAreas.clear(); riverPositions.clear();
         if (ClientVariantDefinitions.get(view.seats().getFirst().variant()).usesChinesePublicArea()) {
             var occupied = new ArrayList<ChineseTableLayout.Bounds>();
@@ -239,7 +246,15 @@ final class TableImmersiveTable {
             if (!left) x -= span;
             for (var part : meldLayout.parts()) {
                 double scale = publicAreas.containsKey(seat) ? WORLD_SCALE : w / (double) dimensions.width();
-                tile(part.tile(), side, x + part.x() * scale, z + part.z() * scale, w, part.back(), part.sideways(), false, 0);
+                double px = x + part.x() * scale;
+                double pz = z + part.z() * scale;
+                if (!part.back() && highlightKind >= 0 && part.tile() >= 0 && !top.skyeyefast.mchjong.engine.Tile.isFlower(part.tile())
+                    && top.skyeyefast.mchjong.engine.Tile.kind(part.tile()) == highlightKind) {
+                    double hw = (part.sideways() ? w * ratio : w) / 2 + 2;
+                    double hd = (part.sideways() ? w : w * ratio) / 2 + 2;
+                    mesh.flat(side, px - hw, pz - hd, px + hw, pz + hd, .2, 0xffd9b468);
+                }
+                tile(part.tile(), side, px, pz, w, part.back(), part.sideways(), false, 0);
             }
             x += left ? span + 5 : -5;
         }
@@ -298,8 +313,11 @@ final class TableImmersiveTable {
             rivers.put(discard.tile(), new RiverPose(side(seat), x + width / 2, z, standing));
             if (discard.tile() == suppressed) continue;
             boolean focus = view.focus() != null && view.focus().tile() == discard.tile();
-            if (focus || view.markTedashi() && !discard.tsumogiri())
-                mesh.flat(side(seat), x - 2, z - depth / 2 - 2, x + width + 2, z + depth / 2 + 2, .2, MahjongUi.GOLD);
+            boolean match = highlightKind >= 0 && discard.tile() >= 0 && !top.skyeyefast.mchjong.engine.Tile.isFlower(discard.tile())
+                && top.skyeyefast.mchjong.engine.Tile.kind(discard.tile()) == highlightKind;
+            if (focus || view.markTedashi() && !discard.tsumogiri() || match)
+                mesh.flat(side(seat), x - 2, z - depth / 2 - 2, x + width + 2, z + depth / 2 + 2, .2,
+                    focus ? MahjongUi.GOLD : match ? 0xffd9b468 : MahjongUi.GOLD);
             tile(discard.tile(), side(seat), x + width / 2, z, tileWidth, false, discard.riichi(),
                 view.dimTsumogiri() && discard.tsumogiri(), 0);
         }

@@ -14,8 +14,11 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
                  PaymentDrawers.View drawers, boolean allowHints, boolean hints, boolean freeCalculator,
                  int dealTicks, int dealWaitTicks, MatchAutomation automation, BotServiceState botService,
                  LegacyWorldSettings.Policy worldPolicy, boolean canEditWorld, TaiwanBill taiwanBill,
-                 List<Wait> waits) {
+                 List<Wait> waits, ScoreBill scoreBill) {
     record Wait(int kind, int remaining) {}
+    record BillRow(String key, String suffix, String valueKey, int valueArg) {}
+    record ScoreBill(int winner, int fromSeat, int winTile, String sourceKey, String totalKey, int totalArg,
+                     List<BillRow> rows) {}
 
     TableView(UUID incarnation, long roomDecision, String variant, int viewer, int host, Lobby lobby,
               List<Member> members, List<Option> controls, boolean invite, long vote, boolean finished, boolean settlement,
@@ -26,7 +29,7 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
               LegacyWorldSettings.Policy worldPolicy, boolean canEditWorld, TaiwanBill taiwanBill) {
         this(incarnation, roomDecision, variant, viewer, host, lobby, members, controls, invite, vote, finished, settlement,
             standings, scored, riichi, riichiCalculations, profile, freePlay, paused, drawers, allowHints, hints, freeCalculator,
-            dealTicks, dealWaitTicks, automation, botService, worldPolicy, canEditWorld, taiwanBill, List.of());
+            dealTicks, dealWaitTicks, automation, botService, worldPolicy, canEditWorld, taiwanBill, List.of(), null);
     }
 
     TableView {
@@ -181,7 +184,56 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
             free == null && room.lifecycle() == TableSession.Lifecycle.PLAYING ? room.automation() : null, botService,
             worldPolicy, canEditWorld,
             results && session instanceof TaiwanSession taiwan ? TaiwanBill.of(taiwan.view(actor).game()) : null,
-            waits);
+            waits, results ? scoreBill(session, actor) : null);
+    }
+
+    private static ScoreBill scoreBill(TableSession session, UUID actor) {
+        return switch (session) {
+            case McrSession s -> {
+                var v = s.view(actor).game();
+                if (!(v.result() instanceof McrSettlement.Win w)) yield null;
+                var rows = w.score().fans().stream().map(f -> new BillRow(
+                    "mcr.mchjong.fan." + (f.mixedKongPair() ? "mixed_kong_pair" : f.id().toLowerCase(Locale.ROOT)),
+                    f.count() > 1 ? " ×" + f.count() : "", null, f.points())).toList();
+                yield new ScoreBill(w.winner(), w.fromSeat(), w.tile(),
+                    w.fromSeat() < 0 ? "mcr.mchjong.action.self_drawn" : "mcr.mchjong.win_from",
+                    "mcr.mchjong.total_fan", w.score().totalFan(), rows);
+            }
+            case HongKongSession s -> {
+                var v = s.view(actor).game();
+                var win = v.result() == null ? null : v.result().win();
+                if (win == null) yield null;
+                var rows = win.score().awards().stream().map(a -> new BillRow(
+                    "hong_kong.mchjong.pattern." + a.id(), "", "hong_kong.mchjong.faan", a.faan())).toList();
+                String source = switch (win.context().method()) {
+                    case SELF_DRAW -> win.score().shape() == null
+                        ? "hong_kong.mchjong.action.flower_win" : "hong_kong.mchjong.action.self_drawn";
+                    case DISCARD -> "hong_kong.mchjong.win_from_discard";
+                    case ROB_ADDED_KONG, ROB_CONCEALED_KONG -> "hong_kong.mchjong.win_from_kong";
+                };
+                yield new ScoreBill(win.winner(), win.fromSeat(), win.tile(), source,
+                    "hong_kong.mchjong.faan", win.score().faan(), rows);
+            }
+            case ZungJungSession s -> {
+                var v = s.view(actor).game();
+                var win = v.result() == null ? null : v.result().win();
+                if (win == null) yield null;
+                var score = win.score();
+                var rows = score.awards().isEmpty()
+                    ? List.of(new BillRow("zung_jung.mchjong.chicken_hand", "", null, score.points()))
+                    : score.awards().stream().map(a -> new BillRow(
+                        "zung_jung.mchjong.pattern." + a.id(), "", null, a.points())).toList();
+                String source = switch (win.context().method()) {
+                    case SELF_DRAW -> "zung_jung.mchjong.action.self_drawn";
+                    case DISCARD -> "zung_jung.mchjong.win_from_discard";
+                    case ROBBING_KONG -> "zung_jung.mchjong.win_from_kong";
+                };
+                yield new ScoreBill(win.winner(), win.fromSeat(), win.tile(), source,
+                    score.points() == 1 ? "ui.mchjong.score_points.one" : "ui.mchjong.score_points.other",
+                    score.points(), rows);
+            }
+            default -> null;
+        };
     }
 
     private static List<Wait> computeWaits(TableSession session, UUID actor, RiichiView live) {

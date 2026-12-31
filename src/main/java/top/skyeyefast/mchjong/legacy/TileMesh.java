@@ -78,7 +78,8 @@ final class TileMesh {
     private record Pose(Vec3d p, double cy, double sy, double cp, double sp, boolean highlight, boolean glass) {}
     private final List<Pose> opaqueTiles = new ArrayList<>(), glassTiles = new ArrayList<>();
     private final Map<ResourceLocation, List<Pose>> opaqueFaces = new LinkedHashMap<>(),
-        glassFaces = new LinkedHashMap<>(), glassRearFaces = new LinkedHashMap<>();
+        glassFaces = new LinkedHashMap<>(), glassRearFaces = new LinkedHashMap<>(),
+        projectedFaces = new LinkedHashMap<>();
     private final TileFaces faceset;
     private final TableAppearance glassAppearance;
     private final ResourceLocation glassMaterial;
@@ -163,6 +164,17 @@ final class TileMesh {
         add(tile, position, yaw, pitch, false, glass);
     }
 
+    void placeProjectedFace(TableAnimator.Sample sample) {
+        if (sample.tile() < 0) return;
+        Vec3d outward = TableGeometry.orient(0, 0, 1, sample.seat());
+        Vec3d pos = sample.position().subtract(outward.scale(sample.dimensions().depth() / 2.0 + 0.005 + sample.dimensions().height() / 2.0));
+        double yaw = Math.toRadians(sample.yaw());
+        double pitch = -Math.PI / 2.0;
+        var pose = new Pose(new Vec3d(pos.x, TableGeometry.FELT_Y + 0.002, pos.z),
+            Math.cos(yaw), Math.sin(yaw), Math.cos(pitch), Math.sin(pitch), false, true);
+        projectedFaces.computeIfAbsent(faceset.texture(sample.tile(), !item), _ -> new ArrayList<>()).add(pose);
+    }
+
     void deal(RiichiView view, ChineseTableScene.Piece target,
               double fraction, long started, long now, float lean) {
         deal(view, target, fraction, started, now, lean, false, false);
@@ -230,6 +242,9 @@ final class TileMesh {
             draw(glassMaterial, REAR, glassTiles, glassAppearance.backTint());
             draw(glassMaterial, BODY, glassTiles, glassAppearance.bodyTint());
             draw(ClientPresets.back(BACK), PATTERN, glassTiles, 0x80ffffff);
+        }
+        if (!projectedFaces.isEmpty()) {
+            projectedFaces.forEach((texture, poses) -> draw(texture, artwork, poses, 0xe8ffffff));
         }
         GlStateManager.disableBlend();
     }

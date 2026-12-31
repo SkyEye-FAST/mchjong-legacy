@@ -12,6 +12,7 @@ import net.minecraft.client.gui.Gui;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.resources.I18n;
 import top.skyeyefast.mchjong.engine.MahjongVariant;
+import top.skyeyefast.mchjong.engine.RiichiHandAnalyzer;
 import top.skyeyefast.mchjong.engine.RiichiView;
 import top.skyeyefast.mchjong.engine.ScoreAnnouncements;
 import top.skyeyefast.mchjong.engine.Tile;
@@ -170,7 +171,7 @@ final class TableResults extends Gui {
         if (view.standings()) title = "ui.mchjong.result_page.2";
         else if (riichi != null && I18n.hasKey("result.mchjong." + riichi.result())) title = "result.mchjong." + riichi.result();
         centered(format(title), screen.width / 2 + 12, 14, screen.width - 208, IVORY);
-        boolean details = !view.standings() && view.taiwanBill() != null;
+        boolean details = !view.standings() && (view.taiwanBill() != null || view.scoreBill() != null);
         if (details) {
             int half = Math.min(140, screen.width / 2 - 14);
             screen.button(screen.width / 2 - half - 2, 35, half, format("ui.mchjong.result_page.0"),
@@ -178,7 +179,8 @@ final class TableResults extends Gui {
             screen.button(screen.width / 2 + 2, 35, half, format("ui.mchjong.result_page.1"),
                 tab == 1 ? Style.SELECTED : Style.DOWN, () -> tab = 1);
             if (tab == 0) {
-                taiwan(game, view.taiwanBill());
+                if (view.taiwanBill() != null) taiwan(game, view.taiwanBill());
+                else chineseBill(view, game, view.scoreBill());
                 return;
             }
         }
@@ -217,11 +219,27 @@ final class TableResults extends Gui {
                 String score = String.format(Locale.ROOT, "%+.1f", riichi.finalScores().get(i));
                 centered(format("ui.mchjong.final_score", score), 102, mid + 2, 60, GOLD);
             } else if (!view.standings() && riichi != null && riichi.exhaustiveDraw()) {
-                centered(format(seat.exposed() ? "ui.mchjong.tenpai" : "ui.mchjong.noten"), 122, mid + 2, 24, MUTED);
+                centered(format(seat.exposed() ? "ui.mchjong.tenpai" : "ui.mchjong.noten"), 122, mid + 2, 24,
+                    seat.exposed() ? POSITIVE : MUTED);
             } else if (won) centered(format("action.mchjong.win"), 122, mid + 2, 24, GOLD);
             int size = Math.min(23, (row - 10) * 2 / 3);
-            SeatTiles.draw(seat, i, view.viewer(), count, view.variant(),
+            int endX = SeatTiles.draw(seat, i, view.viewer(), count, view.variant(),
                 138, mid - size * 3 / 4, screen.width - 156, size, true);
+            if (!view.standings() && riichi != null && riichi.exhaustiveDraw() && seat.exposed()
+                && seat.hand().stream().noneMatch(t -> t < 0)) {
+                var waits = RiichiHandAnalyzer.waits(seat.hand(), seat.melds()).stream()
+                    .filter(k -> !riichi.rules().sanma() || k == 0 || k >= 8)
+                    .map(k -> Tile.id(k, 0, false)).toList();
+                int ws = Math.max(8, Math.min(12, size * 2 / 3));
+                int wx = endX + 6;
+                int wy = mid - Math.round(ws * TileDimensions.LARGE.ratio()) / 2;
+                if (!waits.isEmpty() && wx + waits.size() * ws <= screen.width - 18) {
+                    for (int tile : waits) {
+                        TableHud.riichiTile(screen.renderer.appearance(), tile, wx, wy, ws, 1, true);
+                        wx += ws;
+                    }
+                }
+            }
         }
     }
 
@@ -338,6 +356,40 @@ final class TableResults extends Gui {
     }
 
     private record Line(String name, String value) {}
+
+    private void chineseBill(TableView view, TableView.Game game, TableView.ScoreBill bill) {
+        var variant = MahjongVariant.valueOf(view.variant().toUpperCase(Locale.ROOT));
+        int width = Math.min(540, screen.width - 24), left = (screen.width - width) / 2;
+        String source = bill.fromSeat() >= 0
+            ? format(bill.sourceKey(), screen.name(bill.fromSeat()))
+            : format(bill.sourceKey());
+        centered(screen.name(bill.winner()), left + width / 4, 60, width / 2 - 4, GOLD);
+        centered(source, left + 3 * width / 4, 60, width / 2 - 4, IVORY);
+        int top = 74;
+        var winnerSeat = game.seats().get(bill.winner());
+        if (bill.winTile() >= 0 && !winnerSeat.hand().isEmpty()) {
+            var hand = new ArrayList<>(winnerSeat.hand());
+            hand.remove(Integer.valueOf(bill.winTile()));
+            var display = new TableView.Seat(winnerSeat.points(), hand, winnerSeat.melds(), winnerSeat.extras(), List.of());
+            int size = Math.min(18, Math.max(10, (width - 24) / Math.max(14, hand.size() + 4)));
+            int endX = SeatTiles.draw(display, bill.winner(), view.viewer(), game.seats().size(), view.variant(),
+                left + 8, top, width - size - 20, size, true);
+            TableScreen.tile(bill.winTile(), endX + 4, top, size, variant);
+            outline(endX + 4, top, size - 1, Math.round(size * 1.5f) - 1, GOLD);
+            top += Math.round(size * 1.5f) + 6;
+        }
+        int height = screen.height - 36 - top, split = left + width * 2 / 3;
+        receipt(left, top, width, height);
+        drawRect(split, top + 7, split + 1, top + height - 7, 0xffb4a684);
+        var rows = bill.rows().stream().map(r -> new Line(
+            format(r.key()) + r.suffix(),
+            r.valueKey() == null ? Integer.toString(r.valueArg()) : format(r.valueKey(), r.valueArg()))).toList();
+        lines(rows, left + 8, top + 6, split - left - 16, height - 12);
+        int cx = split + width / 6, cy = top + height / 2;
+        centered(format(bill.totalKey(), bill.totalArg()), cx, cy - 11, width / 3 - 10, INK);
+        long gain = bill.winner() < game.deltas().size() ? game.deltas().get(bill.winner()) : 0;
+        centered(TableHud.pointsText(variant, gain), cx, cy + 2, width / 3 - 10, INK);
+    }
 
     private void taiwan(TableView.Game game, TableView.TaiwanBill bill) {
         int width = Math.min(540, screen.width - 24), left = (screen.width - width) / 2;

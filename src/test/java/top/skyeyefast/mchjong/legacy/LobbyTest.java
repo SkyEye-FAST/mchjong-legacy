@@ -272,6 +272,15 @@ final class LobbyTest {
         require(profiles.load(HOST, "Host", replays).totalMatches() == 0, "washizu excluded from player profiles");
     }
 
+    @Test void scoreBillAndWaitHintsRoundTripThroughGson() {
+        var bill = new TableView.ScoreBill(0, 1, 4, "mcr.mchjong.win_from", "mcr.mchjong.total_fan", 16,
+            List.of(new TableView.BillRow("mcr.mchjong.fan.pure_straight", "", null, 16)));
+        var decoded = JSON.fromJson(JSON.toJson(bill), TableView.ScoreBill.class);
+        require(bill.equals(decoded), "score bill round trip");
+        var wait = new TableView.Wait(4, 3);
+        require(wait.equals(JSON.fromJson(JSON.toJson(wait), TableView.Wait.class)), "wait hint round trip");
+    }
+
     private static TableSession room(MahjongVariant variant, boolean manual) {
         var s = VariantDefinitions.createDefaultSession(UUID.randomUUID(), 42);
         s.configureWorld(WorldPolicy.DEFAULT);
