@@ -51,8 +51,13 @@ public final class TableScreen extends GuiContainer {
     private long lastClickAt;
 
     TableScreen(TableContainer container) {
+        this(container, false);
+    }
+
+    TableScreen(TableContainer container, boolean openDrawers) {
         super(container);
         renderer = new TableRenderer(this, container.table().getPos());
+        showPayments = openDrawers;
     }
 
     static void receiveProfile(int window, top.skyeyefast.mchjong.engine.stats.ProfileView profile) {
@@ -226,9 +231,15 @@ public final class TableScreen extends GuiContainer {
             int toolbarLeft = toolbar();
             renderer.hud(toolbarLeft);
             renderer.renderStatuses(width, height);
-            if (!renderer.controller.immersive() && view.game() != null) {
-                boolean canPickUpDice = view.game().actions().stream().anyMatch(a -> a.name().equals("pick_up_dice"));
-                renderer.dice.renderOverlay(x, y, canPickUpDice);
+            if (!renderer.controller.immersive()) {
+                if (view.game() != null) {
+                    boolean canPickUpDice = view.game().actions().stream().anyMatch(a -> a.name().equals("pick_up_dice"));
+                    renderer.dice.renderOverlay(x, y, canPickUpDice);
+                } else if (view.freePlay() != null) {
+                    var fp = view.freePlay();
+                    boolean canPickUpDice = !fp.diceHeld() && fp.builtSides() == (1 << fp.seatCount()) - 1;
+                    renderer.dice.renderOverlay(x, y, canPickUpDice);
+                }
             }
         } else panel(0, 0, width, height);
         if (view == null) return;
@@ -398,8 +409,7 @@ public final class TableScreen extends GuiContainer {
         List<Integer> highlighted = advice.tiles();
         for (int index : choices) {
             var action = game.actions().get(index);
-            String title = action.suit() >= 0 ? I18n.format("sichuan.mchjong.suit." + action.suit())
-                : I18n.format("action.mchjong." + action.name());
+            String title = actionLabel(game, action);
             boolean skipPreview = action.name().equals("added_kan") && renderer.controller.immersive() && width < 480;
             int icons = settings.actionTiles && !skipPreview ? Math.min(4, action.tiles().size()) * 10 : 0;
             button(x, y, 100, "", advice.recommends(index) ? Style.PRIMARY : Style.TILE, () -> choose(PLAY, game.decision(), index));
@@ -426,6 +436,19 @@ public final class TableScreen extends GuiContainer {
             preview = highlighted;
             renderer.invalidate();
         }
+    }
+
+    private String actionLabel(TableView.Game game, TableView.Action action) {
+        if (action.suit() >= 0) return I18n.format("sichuan.mchjong.suit." + action.suit());
+        String key;
+        if (action.name().equals("win") && "TURN".equals(game.phase())) {
+            key = view.variant() + ".mchjong.action.self_drawn";
+        } else if (view.variant().equals("mcr") && action.name().equals("melded_kong") && "TURN".equals(game.phase())) {
+            key = "mcr.mchjong.action.added_kong";
+        } else {
+            key = view.variant() + ".mchjong.action." + action.name();
+        }
+        return I18n.hasKey(key) ? I18n.format(key) : I18n.format("action.mchjong." + action.name());
     }
 
     private MahjongVariant gameVariant() {
@@ -694,10 +717,47 @@ public final class TableScreen extends GuiContainer {
             }
         }
         if (!acceptsKeys() || shortcut(button - 100)) return;
-        if (!renderer.controller.immersive() && view.game() != null && renderer.dice.hit(x, y)) {
-            for (int i = 0; i < view.game().actions().size(); i++) {
-                if (view.game().actions().get(i).name().equals("pick_up_dice")) {
-                    choose(PLAY, view.game().decision(), i);
+        if (!renderer.controller.immersive() && renderer.dice.hit(x, y)) {
+            if (view.game() != null) {
+                for (int i = 0; i < view.game().actions().size(); i++) {
+                    if (view.game().actions().get(i).name().equals("pick_up_dice")) {
+                        choose(PLAY, view.game().decision(), i);
+                        return;
+                    }
+                }
+            } else if (view.freePlay() != null) {
+                var fp = view.freePlay();
+                if (!fp.diceHeld() && fp.builtSides() == (1 << fp.seatCount()) - 1) {
+                    TableNetwork.choose(inventorySlots.windowId, view.incarnation(), FREE_PLAY, fp.sequence(),
+                        top.skyeyefast.mchjong.engine.FreePlayAction.Type.PICK_UP_DICE.ordinal(), List.of());
+                    return;
+                }
+            }
+        }
+        if (!renderer.controller.immersive() && view.freePlay() != null && !freePlay.modal()) {
+            var fp = view.freePlay();
+            if (!fp.opened() && !fp.diceHeld() && !fp.dice().isEmpty() && fp.dice().getFirst() > 0) {
+                var hitWall = renderer.controller.pickPiece(renderer.board(),
+                    p -> p.area() == ChineseTableScene.Area.WALL, x, y, width, height);
+                if (hitWall != null) {
+                    int seats = fp.seatCount(), total = fp.wall().size();
+                    for (int side = 0; side < seats; side++) {
+                        int first = top.skyeyefast.mchjong.engine.FreePlayWallLayout.sideOffset(seats, total, side);
+                        int stacks = top.skyeyefast.mchjong.engine.FreePlayWallLayout.stacks(seats, total, side);
+                        if (hitWall.index() >= first && hitWall.index() < first + 2 * stacks) {
+                            TableNetwork.choose(inventorySlots.windowId, view.incarnation(), FREE_PLAY, fp.sequence(),
+                                top.skyeyefast.mchjong.engine.FreePlayAction.Type.OPEN_WALL.ordinal(),
+                                List.of(side, (hitWall.index() - first) / 2));
+                            return;
+                        }
+                    }
+                }
+            } else if (fp.opened() && fp.lastDiscard() >= 0) {
+                var hitDiscard = renderer.controller.pickPiece(renderer.board(),
+                    p -> p.area() == ChineseTableScene.Area.RIVER && p.tile() == fp.lastDiscard(), x, y, width, height);
+                if (hitDiscard != null) {
+                    TableNetwork.choose(inventorySlots.windowId, view.incarnation(), FREE_PLAY, fp.sequence(),
+                        top.skyeyefast.mchjong.engine.FreePlayAction.Type.TAKE_DISCARD.ordinal(), List.of(fp.lastDiscard()));
                     return;
                 }
             }
@@ -714,7 +774,14 @@ public final class TableScreen extends GuiContainer {
             }
         }
         int id = renderer.pick(x, y);
-        if (id < 0) return;
+        if (id < 0) {
+            if (!renderer.controller.immersive() && canPay()
+                && renderer.controller.pickDrawer(x, y, width, height) >= 0) {
+                renderer.controller.release();
+                showPayments = true;
+            }
+            return;
+        }
         if (choosingRiichi && view.game() != null) {
             for (int i = 0; i < view.game().actions().size(); i++) {
                 var action = view.game().actions().get(i);

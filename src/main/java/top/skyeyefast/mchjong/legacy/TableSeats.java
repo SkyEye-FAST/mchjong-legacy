@@ -82,20 +82,28 @@ public final class TableSeats {
     }
 
     static void open(EntityPlayer player, TableEntity table) {
+        open(player, table, TableNetwork.PLAY_TABLE);
+    }
+
+    static void openDrawers(EntityPlayer player, TableEntity table) {
+        open(player, table, TableNetwork.PLAY_DRAWERS);
+    }
+
+    private static void open(EntityPlayer player, TableEntity table, int guiId) {
         if (!physical(table)) {
-            sit(player, table, -1);
+            sit(player, table, -1, guiId);
             return;
         }
         int assigned = table.session() == null ? -1 : table.session().seatOf(player.getUniqueID());
         if (assigned >= 0) {
-            sit(player, table, assigned);
+            sit(player, table, assigned, guiId);
             return;
         }
         int nearest = nearest(player, table.getPos());
         for (int i = 0; i < 4; i++) {
             int seat = (nearest + i) % 4;
             if (available(table, seat)) {
-                sit(player, table, seat);
+                sit(player, table, seat, guiId);
                 return;
             }
         }
@@ -103,6 +111,10 @@ public final class TableSeats {
     }
 
     static boolean sit(EntityPlayer player, TableEntity table, int seat) {
+        return sit(player, table, seat, TableNetwork.PLAY_TABLE);
+    }
+
+    private static boolean sit(EntityPlayer player, TableEntity table, int seat, int guiId) {
         var world = table.getWorld();
         var pos = table.getPos();
         if (world.isRemote || player.world != world || !player.isEntityAlive() || player.isSpectator()
@@ -126,7 +138,7 @@ public final class TableSeats {
             return false;
         }
         if (!(player.openContainer instanceof TableContainer container && container.belongsTo(table)))
-            player.openGui(MchjongLegacy.INSTANCE, TableNetwork.PLAY_TABLE, world, pos.getX(), pos.getY(), pos.getZ());
+            player.openGui(MchjongLegacy.INSTANCE, guiId, world, pos.getX(), pos.getY(), pos.getZ());
         return true;
     }
 

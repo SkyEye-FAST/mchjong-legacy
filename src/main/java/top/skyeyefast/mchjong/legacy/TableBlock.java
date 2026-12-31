@@ -65,7 +65,7 @@ public final class TableBlock extends Block {
         if (player.isSpectator()) return true;
         var held = player.getHeldItem(hand);
         if (table.manualPayments() && TableGeometry.drawerSide(new net.minecraft.util.math.Vec3d(x - 0.5, y, z - 0.5)) >= 0) {
-            if (table.session() != null && !table.session().lobby()) TableSeats.open(player, table);
+            if (table.session() != null && !table.session().lobby()) TableSeats.openDrawers(player, table);
             else table.openStorage(player);
             return true;
         }

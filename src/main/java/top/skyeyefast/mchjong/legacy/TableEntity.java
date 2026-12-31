@@ -599,8 +599,12 @@ public final class TableEntity extends TileEntity implements ITickable {
                     var table = free.view(actor).table();
                     if (table.dealWaitTicks() != 0 || table.proposal() != null) return;
                 } else if (!paymentDrawersEnabled() || !session.handInPlay()) return;
-                if (!drawers.transfer(room.viewerSeat(), token, index,
-                        request.arguments.get(0), request.arguments.get(1))) return;
+                int col = request.arguments.get(0);
+                int amount = request.arguments.get(1);
+                boolean paid = col == -1
+                    ? drawers.payExact(room.viewerSeat(), token, index, amount)
+                    : drawers.transfer(room.viewerSeat(), token, index, col, amount);
+                if (!paid) return;
                 drawers.publish(session);
             }
             case PLAY -> {

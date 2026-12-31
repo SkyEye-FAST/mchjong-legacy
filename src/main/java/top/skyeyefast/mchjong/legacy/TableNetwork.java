@@ -25,6 +25,7 @@ import top.skyeyefast.mchjong.engine.stats.LeaderboardView;
 public final class TableNetwork implements IGuiHandler {
     static final int PLAY_TABLE = 0;
     static final int EQUIPMENT = 1;
+    static final int PLAY_DRAWERS = 2;
     static final int MATCH_MONITOR = 6;
     private static final SimpleNetworkWrapper CHANNEL = NetworkRegistry.INSTANCE.newSimpleChannel(MchjongLegacy.ID);
     private static final Gson JSON = new Gson();
@@ -72,7 +73,7 @@ public final class TableNetwork implements IGuiHandler {
         if (!(world.getTileEntity(new BlockPos(x, y, z)) instanceof TableEntity table)) return null;
         if (id == EQUIPMENT && table.canEquip(player) && player.world == world && player.getDistanceSq(table.getPos()) <= 64)
             return new EquipmentContainer(table, player);
-        if (id == PLAY_TABLE && table.session() != null && table.session().viewerSeat(player.getUniqueID()) >= 0)
+        if ((id == PLAY_TABLE || id == PLAY_DRAWERS) && table.session() != null && table.session().viewerSeat(player.getUniqueID()) >= 0)
             return new TableContainer(table, player);
         return null;
     }
@@ -87,6 +88,7 @@ public final class TableNetwork implements IGuiHandler {
         return switch (id) {
             case EQUIPMENT -> new EquipmentScreen(new EquipmentContainer(table, player));
             case PLAY_TABLE -> new TableScreen(new TableContainer(table, player));
+            case PLAY_DRAWERS -> new TableScreen(new TableContainer(table, player), true);
             default -> null;
         };
     }

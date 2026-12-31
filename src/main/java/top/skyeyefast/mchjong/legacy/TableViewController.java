@@ -191,6 +191,27 @@ final class TableViewController {
         return result;
     }
 
+    int pickDrawer(int x, int y, int width, int height) {
+        if (!active()) return -1;
+        double focal = height / (2 * Math.tan(Math.toRadians(fov) / 2));
+        var origin = camera.eye(seat);
+        var forward = eye.getLookVec();
+        var right = Vec3d.fromPitchYaw(0, eye.rotationYaw + 90);
+        var up = right.crossProduct(forward);
+        var end = origin.add(forward.add(right.scale((x + .5 - width / 2.0) / focal))
+            .add(up.scale((height / 2.0 - y - .5) / focal)).scale(6));
+        double nearest = Double.MAX_VALUE;
+        int result = -1;
+        for (int side = 0; side < 4; side++) {
+            var hit = TableGeometry.drawerBounds(side).grow(0.004).calculateIntercept(origin, end);
+            if (hit != null && hit.hitVec.squareDistanceTo(origin) < nearest) {
+                nearest = hit.hitVec.squareDistanceTo(origin);
+                result = side;
+            }
+        }
+        return result;
+    }
+
     int pick(TableBoard board, int x, int y, int width, int height) {
         if (!active()) return Tile.ABSENT;
         var hit = pickPiece(board, p -> p.seat() == seat && p.area() == ChineseTableScene.Area.HAND && p.tile() >= 0,

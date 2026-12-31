@@ -43,4 +43,15 @@ final class PaymentDrawersTest {
         assertEquals(0, restored.view(1).holdings().get(1));
         assertFalse(restored.transfer(1, 0, 4, debt, 1));
     }
+
+    @Test void payExactTransfersRepresentableAmountsAtomically() {
+        var drawers = new PaymentDrawers(PaymentMedium.POINT_STICKS, 25000, 4, false, new int[0]);
+        var view = drawers.view(0);
+        assertEquals(3900, PaymentDrawers.maxPayable(view.values(), view.counts(), 3900));
+        assertEquals(0, PaymentDrawers.maxPayable(view.values(), view.counts(), 3950));
+        assertFalse(drawers.payExact(0, 0, 0, 1000));
+        assertFalse(drawers.payExact(0, 0, 1, 3950));
+        assertTrue(drawers.payExact(0, 0, 1, 3900));
+        assertEquals(List.of(21100L, 28900L, 25000L, 25000L), drawers.view(0).holdings());
+    }
 }
