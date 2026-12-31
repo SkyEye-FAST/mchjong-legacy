@@ -186,8 +186,7 @@ public final class StoolBlock extends Block {
 
         @Override public void getSubItems(CreativeTabs tab, NonNullList<ItemStack> items) {
             if (!isInCreativeTab(tab)) return;
-            for (var wood : Equipment.Material.values())
-                if (wood.wood()) for (int color = 0; color < 16; color++) items.add(stack(wood, color));
+            for (int color = 0; color < 16; color++) items.add(stack(Equipment.Material.OAK, color));
         }
 
         @Override public String getItemStackDisplayName(ItemStack stack) {

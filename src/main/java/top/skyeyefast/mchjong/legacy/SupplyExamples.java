@@ -59,7 +59,7 @@ public final class SupplyExamples {
                 add(examples, "dye", List.of(blank, dye));
                 add(examples, "dye", List.of(Equipment.print(blank, 4, true, 1, "kansai"), dye));
                 add(examples, "dye", List.of(Equipment.print(blank, 41, false, 1, "taiwan"), dye));
-                if (material.wood() && stool != null && stool != Items.AIR) {
+                if (material.wood() && material.ordinal() < 6 && stool != null && stool != Items.AIR) {
                     var seat = Equipment.dyed(new ItemStack(stool), (color.getMetadata() + 1) % 16);
                     Equipment.tag(seat).setString("MchjongWood", material.key);
                     add(examples, "dye", List.of(seat, dye));
@@ -76,7 +76,7 @@ public final class SupplyExamples {
                     new ItemStack(Equipment.UNDO)));
             }
             // The ordinary viewer already lists the default oak upgrade.
-            if (material.wood() && material != Equipment.Material.OAK) {
+            if (material.wood() && material.ordinal() < 6 && material != Equipment.Material.OAK) {
                 var iron = new ItemStack(Items.IRON_INGOT);
                 var gold = new ItemStack(Items.GOLD_INGOT);
                 var lift = new ItemStack(Equipment.ELEVATOR);
