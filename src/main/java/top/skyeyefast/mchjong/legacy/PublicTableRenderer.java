@@ -1,10 +1,12 @@
 package top.skyeyefast.mchjong.legacy;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GlStateManager;
+import net.minecraft.util.math.Vec3d;
 import net.minecraftforge.event.world.ChunkEvent;
 import net.minecraftforge.event.world.WorldEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -17,9 +19,12 @@ import top.skyeyefast.mchjong.engine.Tile;
 /** Client-only meshes are scoped to the actual loaded tile, not a reusable coordinate. */
 @Mod.EventBusSubscriber(modid = MchjongLegacy.ID, value = Side.CLIENT)
 public final class PublicTableRenderer {
+    private static final long INTERPOLATION_MS = 300;
     private static final Map<TableEntity, PublicTableRenderer> BOARDS = new WeakHashMap<>();
     private final long instance;
     private PublicBoard board;
+    private Map<Integer, PublicBoard.Pose> previousPoses = Map.of();
+    private long transitionStart = -10000;
     private long expires;
     private TileMesh mesh;
     private TableAppearance appearance;
@@ -47,6 +52,17 @@ public final class PublicTableRenderer {
                 BOARDS.put(table, cached);
             }
             if (!packet.board.equals(cached.board)) {
+                if (cached.board != null) {
+                    var prev = new HashMap<Integer, PublicBoard.Pose>();
+                    for (var pose : cached.board.tiles()) {
+                        if (pose.tile() >= 0) prev.put(pose.tile(), pose);
+                    }
+                    cached.previousPoses = prev;
+                    cached.transitionStart = Minecraft.getSystemTime();
+                } else {
+                    cached.previousPoses = Map.of();
+                    cached.transitionStart = -10000;
+                }
                 cached.board = packet.board;
                 cached.mesh = null;
             }
@@ -81,8 +97,11 @@ public final class PublicTableRenderer {
         }
         var appearance = table.appearance();
         var faces = TileFaces.of(cached.board.variant(), appearance);
-        if (cached.mesh == null || !appearance.equals(cached.appearance) || faces != cached.faces || console != cached.console)
-            cached.bake(appearance, faces, console);
+        long now = Minecraft.getSystemTime();
+        boolean animating = !cached.previousPoses.isEmpty() && now < cached.transitionStart + INTERPOLATION_MS;
+        if (animating || cached.mesh == null || !appearance.equals(cached.appearance) || faces != cached.faces || console != cached.console) {
+            cached.bake(appearance, faces, console, animating ? (now - cached.transitionStart) / (double) INTERPOLATION_MS : 1.0);
+        }
         GlStateManager.pushMatrix();
         GlStateManager.translate(0, TableGeometry.FELT_Y + .001, 0);
         if (cached.board.center() == PublicBoard.Center.HOLE) WallOpenings.drawHole();
@@ -98,13 +117,27 @@ public final class PublicTableRenderer {
         return true;
     }
 
-    private void bake(TableAppearance appearance, TileFaces faces, boolean console) {
+    private void bake(TableAppearance appearance, TileFaces faces, boolean console, double fraction) {
         this.appearance = appearance;
         this.faces = faces;
         this.console = console;
         var dimensions = TileDimensions.of(board.variant());
         mesh = new TileMesh(dimensions, faces, appearance);
-        for (var pose : board.tiles()) mesh.place(pose);
+        double progress = ImmersiveMotion.smooth(Math.clamp(fraction, 0, 1));
+        for (var pose : board.tiles()) {
+            var prev = fraction < 1.0 && pose.tile() >= 0 ? previousPoses.get(pose.tile()) : null;
+            if (prev != null && prev.position().squareDistanceTo(pose.position()) > 0.0004) {
+                Vec3d pos = prev.position().add(pose.position().subtract(prev.position()).scale(progress))
+                    .add(0, Math.sin(Math.PI * fraction) * 0.08, 0);
+                double dy = pose.yaw() - prev.yaw();
+                dy -= Math.floor((dy + Math.PI) / (2 * Math.PI)) * 2 * Math.PI;
+                double yaw = prev.yaw() + dy * progress;
+                int tilt = fraction < 0.5 ? prev.tilt() : pose.tilt();
+                mesh.place(pose.tile(), pos, yaw, tilt * Math.PI / 2, pose.glass());
+            } else {
+                mesh.place(pose);
+            }
+        }
         indicator = null;
         boolean showConsole = console && board.center() == PublicBoard.Center.NORMAL;
         if (showConsole || board.deposits() > 0) {

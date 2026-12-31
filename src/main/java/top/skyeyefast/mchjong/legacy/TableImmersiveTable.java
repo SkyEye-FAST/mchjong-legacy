@@ -78,6 +78,11 @@ final class TableImmersiveTable {
 
     void render(TableBoardState view, int suppressed, TableDeal deal, long now, boolean foregroundHand,
                 boolean showRiver, boolean showTurn) {
+        render(view, suppressed, deal, now, foregroundHand, showRiver, showTurn, null, false);
+    }
+
+    void render(TableBoardState view, int suppressed, TableDeal deal, long now, boolean foregroundHand,
+                boolean showRiver, boolean showTurn, TableAnimator animator, boolean animated) {
         rivers.clear(); publicAreas.clear(); riverPositions.clear();
         if (ClientVariantDefinitions.get(view.seats().getFirst().variant()).usesChinesePublicArea()) {
             var occupied = new ArrayList<ChineseTableLayout.Bounds>();
@@ -141,7 +146,7 @@ final class TableImmersiveTable {
             mesh.flat(0, -bag / 2, -bag / 2, bag / 2, bag / 2, 40.2, 0xff241a2b);
         }
         mesh.paint();
-        RiichiDeposits.render(mesh, view, true, true);
+        RiichiDeposits.render(mesh, view, true, true, animator, animated, now);
         if (showTurn && view.turn() >= 0)
             mesh.flat(side(view.turn()), -57, 81, 57, 88, 8.5, MahjongUi.GOLD);
         for (int seat = 0; seat < players; seat++) {

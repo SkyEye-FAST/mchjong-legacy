@@ -139,8 +139,28 @@ final class TileMesh {
             Math.toRadians(piece.yaw()), Math.toRadians(SeatedLean.pitch(piece, lean)), highlight, glass);
     }
 
+    void place(TableAnimator.Sample sample, Vec3d extraOffset, double lift, boolean highlight, float lean, boolean glass) {
+        boolean applyLean = lean > 0 && !sample.flat() && sample.pitch() == 0;
+        Vec3d pos = sample.position();
+        double pitch = sample.pitch();
+        if (applyLean) {
+            double yawRad = Math.toRadians(sample.yaw());
+            double pitchRad = Math.toRadians(-lean);
+            double half = sample.dimensions().height() / 2.0;
+            double z = half * Math.sin(pitchRad);
+            pos = pos.add(z * Math.sin(yawRad), half * (Math.cos(pitchRad) - 1), z * Math.cos(yawRad));
+            pitch = -lean;
+        }
+        add(sample.back() && !glass ? -1 : sample.tile(), pos.add(extraOffset).add(0, lift, 0),
+            Math.toRadians(sample.yaw()), Math.toRadians(pitch), highlight, glass);
+    }
+
     void place(PublicBoard.Pose pose) {
         add(pose.tile(), pose.position(), pose.yaw(), pose.tilt() * Math.PI / 2, false, pose.glass());
+    }
+
+    void place(int tile, Vec3d position, double yaw, double pitch, boolean glass) {
+        add(tile, position, yaw, pitch, false, glass);
     }
 
     void deal(RiichiView view, ChineseTableScene.Piece target,

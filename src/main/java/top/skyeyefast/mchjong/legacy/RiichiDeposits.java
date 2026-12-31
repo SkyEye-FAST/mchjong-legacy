@@ -29,6 +29,11 @@ final class RiichiDeposits {
     }
 
     static void render(ImmersiveTable mesh, TableBoardState view, boolean console, boolean immersive) {
+        render(mesh, view, console, immersive, null, false, 0);
+    }
+
+    static void render(ImmersiveTable mesh, TableBoardState view, boolean console, boolean immersive,
+                       TableAnimator animator, boolean animated, long now) {
         for (var deposit : placements(view)) {
             boolean own = deposit.seat() == view.viewerSeat();
             var stick = ClientPresets.stick(own);
@@ -43,12 +48,23 @@ final class RiichiDeposits {
             double height = .012 * 320 * stick.height() / .4;
             double surface = immersive ? 9 : (console ? .044 : .002) * 320;
             double lane = .136 * 320;
+            double progress = view.freePlaySticks() == 0 && animator != null && animated
+                ? animator.riichiProgress(deposit.seat(), now, true) : 1.0;
             if (immersive) {
-                lane = view.freePlaySticks() > 0 ? 58 : IMMERSIVE_LANE;
+                double targetLane = view.freePlaySticks() > 0 ? 58 : IMMERSIVE_LANE;
                 if (view.freePlaySticks() == 0) {
                     width = Math.min(width, IMMERSIVE_WIDTH);
                     height = Math.min(height, IMMERSIVE_HEIGHT);
+                    double startLane = TableImmersiveTable.outerRail(side);
+                    lane = startLane + (targetLane - startLane) * progress;
+                    surface += Math.sin(progress * Math.PI) * 28;
+                } else {
+                    lane = targetLane;
                 }
+            } else if (view.freePlaySticks() == 0) {
+                double startLane = RiichiTableScene.HAND_Z * 320;
+                lane = startLane + (lane - startLane) * progress;
+                surface += Math.sin(progress * Math.PI) * 0.09 * 320;
             }
             mesh.stick(side, lane, length, width, surface + deposit.layer() * (height + .64), height, stick.texture());
         }

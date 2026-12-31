@@ -179,6 +179,10 @@ final class TableHand {
     }
 
     void draw(java.util.function.IntPredicate selected, int hovered, TableDeal deal, long now) {
+        draw(selected, hovered, deal, now, Tile.ABSENT);
+    }
+
+    void draw(java.util.function.IntPredicate selected, int hovered, TableDeal deal, long now, int suppressed) {
         GlStateManager.disableDepth();
         int start = tiles.isEmpty() && melds.isEmpty() && bonusTiles.isEmpty() ? rowLeft + rowSpan / 2 : rowLeft;
         int railLeft = Math.max(leftClearance, start - 24);
@@ -192,44 +196,56 @@ final class TableHand {
         GlStateManager.disableDepth();
         for (int i = 0; i < tiles.size(); i++) {
             int tile = tiles.get(i);
+            if (tile == suppressed) continue;
             int x = x(i), top = y(i, tile, selected, hovered);
             if (deal != null) {
                 double fraction = deal.dealProgress(owner, i, now);
                 if (fraction <= 0) continue;
                 top += (int) Math.round((800 - top) * (1 - ImmersiveMotion.smooth(fraction)));
             }
-            // The near edge (not the far edge) exposes a narrow strip of material and the dyed back.
-            boolean glass = glassTile.test(tile);
-            var tileAppearance = glass ? glassAppearance : appearance;
-            var tileBody = glass ? glassTexture : bodyTexture;
-            var tileBack = glass ? glassTexture : backTexture;
-            int bottom = top + tileHeight, end = x + tileWidth;
-            int depth = standingDepth(tileWidth), rear = Math.max(1, depth / 3);
-            strip(tileBody, x, bottom, depth - rear, ImmersiveTable.shade(tileAppearance.bodyTint(), .92));
-            strip(tileBack, x, bottom + depth - rear, rear, tileAppearance.backTint());
-            if (tile >= 0) {
-                Gui.drawRect(x, top, end, bottom, glass ? 0xd0f4eedb : 0xfff4eedb);
-                faceset.draw(tile, x + 1, top + 1, tileWidth - 2, tileHeight - 2);
-            } else {
-                strip(tileBack, x, top, tileHeight, tileAppearance.backTint());
-                strip(ClientPresets.back(BACK), x, top, tileHeight, 0xffffffff);
-            }
-            Gui.drawRect(x + 1, top + 1, end - 1, top + 2, 0x55ffffff);
-            Gui.drawRect(x + 1, top + 2, x + 2, bottom - 1, 0x33ffffff);
-            Gui.drawRect(end - 2, top + 2, end - 1, bottom - 1, 0x33000000);
-            Gui.drawRect(x + 2, bottom - 2, end - 1, bottom - 1, 0x44000000);
-            MahjongUi.outline(x, top, tileWidth, tileHeight, selected.test(tile) ? MahjongUi.GOLD : 0xffa99c80);
+            drawSingleTile(tile, x, top, tileWidth, tileHeight, selected.test(tile));
         }
     }
 
-    private void strip(ResourceLocation texture, int x, int y, int height, int color) {
+    void drawFlyingTile(int tile, int centerX, int centerY, int width, boolean glass) {
+        int height = Math.round(width * tileDimensions.ratio());
+        drawSingleTile(tile, centerX - width / 2, centerY - height / 2, width, height, false, glass);
+    }
+
+    private void drawSingleTile(int tile, int x, int top, int width, int height, boolean selected) {
+        drawSingleTile(tile, x, top, width, height, selected, glassTile.test(tile));
+    }
+
+    private void drawSingleTile(int tile, int x, int top, int width, int height, boolean selected, boolean glass) {
+        var tileAppearance = glass ? glassAppearance : appearance;
+        var tileBody = glass ? glassTexture : bodyTexture;
+        var tileBack = glass ? glassTexture : backTexture;
+        int bottom = top + height, end = x + width;
+        int depth = standingDepth(width), rear = Math.max(1, depth / 3);
+        strip(tileBody, x, bottom, depth - rear, ImmersiveTable.shade(tileAppearance.bodyTint(), .92), width, height);
+        strip(tileBack, x, bottom + depth - rear, rear, tileAppearance.backTint(), width, height);
+        if (tile >= 0) {
+            Gui.drawRect(x, top, end, bottom, glass ? 0xd0f4eedb : 0xfff4eedb);
+            faceset.draw(tile, x + 1, top + 1, width - 2, height - 2);
+        } else {
+            strip(tileBack, x, top, height, tileAppearance.backTint(), width, height);
+            strip(ClientPresets.back(BACK), x, top, height, 0xffffffff, width, height);
+        }
+        Gui.drawRect(x + 1, top + 1, end - 1, top + 2, 0x55ffffff);
+        Gui.drawRect(x + 1, top + 2, x + 2, bottom - 1, 0x33ffffff);
+        Gui.drawRect(end - 2, top + 2, end - 1, bottom - 1, 0x33000000);
+        Gui.drawRect(x + 2, bottom - 2, end - 1, bottom - 1, 0x44000000);
+        MahjongUi.outline(x, top, width, height, selected ? MahjongUi.GOLD : 0xffa99c80);
+    }
+
+    private void strip(ResourceLocation texture, int x, int y, int height, int color, int width, int fullHeight) {
         if (height <= 0) return;
         GlStateManager.enableBlend();
         GlStateManager.color((color >> 16 & 255) / 255f, (color >> 8 & 255) / 255f,
             (color & 255) / 255f, (color >>> 24) / 255f);
         Minecraft.getMinecraft().getTextureManager().bindTexture(texture);
-        Gui.drawScaledCustomSizeModalRect(x, y, 0, 0, 16, Math.clamp(Math.round(16f * height / tileHeight), 1, 16),
-            tileWidth, height, 16, 16);
+        Gui.drawScaledCustomSizeModalRect(x, y, 0, 0, 16, Math.clamp(Math.round(16f * height / Math.max(1, fullHeight)), 1, 16),
+            width, height, 16, 16);
         GlStateManager.color(1, 1, 1, 1);
         GlStateManager.disableBlend();
     }
