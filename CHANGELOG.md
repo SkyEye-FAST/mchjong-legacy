@@ -84,7 +84,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Fixed a client freeze when the connection was closed from a scheduled client task.
 - Fixed clicks and keys that were lost right after a table update, and drags that Free Play updates cancelled.
 - Fixed wrong wall tiles for hand-dealt packets in the Chinese variants, a wrong Taiwan round wind after dealer repeats, and Sichuan suits that could not be confirmed by keyboard.
-- Fixed replays that kept the previous hand's winner or seat, dropped a Taiwan flower award, or ignored the chosen face preset. The deposit box now also appears when riichi sticks remain without repeat counters.
+- Fixed replays that kept the previous hand's winner or seat, dropped a Taiwan flower award, or ignored the chosen face preset. The deposit box no longer appears with counts of -1 for variants without deposits.
 - Restricted `mahjong_stool` creative tab and JEI/HEI entries to one default wood variant (oak) per dye color instead of listing all wood × color combinations, and limited JEI wood recipe examples to the six craftable 1.12 woods.
 - Included MCR hand penalties in projected score deltas and displayed penalty notes on draw result screens.
 - Kept empty table sessions persisted so variant, rule, and time control settings remain after all players leave.
