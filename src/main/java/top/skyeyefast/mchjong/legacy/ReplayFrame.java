@@ -6,7 +6,8 @@ import java.util.List;
 import top.skyeyefast.mchjong.engine.*;
 
 /** Only sealed replay hands can supply the concealed tiles of every seat. */
-record ReplayFrame(List<TableView.Seat> players, int dealer, int turn, int remaining, int rawCursor,
+/** {@code focus} is the tile that the other players may claim. */
+record ReplayFrame(List<TableView.Seat> players, int dealer, int turn, int focus, int remaining, int rawCursor,
                    int replacements, int sticks, ReplayPlayback.Frame riichi, ReplayCue cue) {
     record Decision(int step, int seat) {}
     record Timeline(List<ReplayFrame> frames, List<Decision> decisions) {
@@ -54,7 +55,7 @@ record ReplayFrame(List<TableView.Seat> players, int dealer, int turn, int remai
                     }
                     int remaining = Math.max(0, h.wall().tiles().size() - 14 - used);
                     frames.add(new ReplayFrame(seatViews, h.dealer(),
-                        f.event() == null ? -1 : f.event().seat(), remaining, f.rawCursor(), replacements, sticks, f,
+                        f.event() == null ? -1 : f.event().seat(), Tile.ABSENT, remaining, f.rawCursor(), replacements, sticks, f,
                         ReplayCue.riichi(f, h.result())));
                 }
                 for (var choice : h.decisions()) {
@@ -67,7 +68,7 @@ record ReplayFrame(List<TableView.Seat> players, int dealer, int turn, int remai
                 for (var f : McrReplayPlayback.timeline(match, hand).frames()) {
                     var v = f.view();
                     frames.add(new ReplayFrame(v.seats().stream().map(TableView::seat).toList(), v.dealer(), v.turn(),
-                        v.remaining(), f.event() == null ? 0 : f.event().actionCursor(), 0, 0, null, ReplayCue.mcr(f.event())));
+                        v.focus() == null ? Tile.ABSENT : v.focus().tile(), v.remaining(), f.event() == null ? 0 : f.event().actionCursor(), 0, 0, null, ReplayCue.mcr(f.event())));
                 }
                 int index = 0;
                 for (var choice : match.payload(McrReplay.class).hands().get(hand).decisions()) {
@@ -88,7 +89,7 @@ record ReplayFrame(List<TableView.Seat> players, int dealer, int turn, int remai
                         default -> {}
                     }
                     frames.add(new ReplayFrame(v.seats().stream().map(TableView::seat).toList(), v.dealer(), v.turn(),
-                        v.remaining(), frames.size(), v.replacementsTaken(), 0, null, ReplayCue.hongKong(f.move(), before)));
+                        v.focus() == null ? Tile.ABSENT : v.focus().tile(), v.remaining(), frames.size(), v.replacementsTaken(), 0, null, ReplayCue.hongKong(f.move(), before)));
                     before = v;
                 }
             }
@@ -102,7 +103,7 @@ record ReplayFrame(List<TableView.Seat> players, int dealer, int turn, int remai
                         default -> {}
                     }
                     frames.add(new ReplayFrame(v.seats().stream().map(TableView::seat).toList(), v.dealer(), v.turn(),
-                        v.remaining(), frames.size(), v.replacementsTaken(), 0, null, ReplayCue.zungJung(f.move(), before)));
+                        v.focus() == null ? Tile.ABSENT : v.focus().tile(), v.remaining(), frames.size(), v.replacementsTaken(), 0, null, ReplayCue.zungJung(f.move(), before)));
                     before = v;
                 }
             }
@@ -111,7 +112,7 @@ record ReplayFrame(List<TableView.Seat> players, int dealer, int turn, int remai
                     var seats = new ArrayList<TableView.Seat>();
                     for (var p : f.seats()) seats.add(TableView.seat(p, f.scores().get(seats.size())));
                     var state = f.state();
-                    frames.add(new ReplayFrame(List.copyOf(seats), state.wall().dealer(), state.turn(),
+                    frames.add(new ReplayFrame(List.copyOf(seats), state.wall().dealer(), state.turn(), state.focus(),
                         (int) state.wall().slots().stream().filter(id -> id != Tile.ABSENT).count(),
                         f.event() == null ? 0 : f.event().actionCursor(), 0, 0, null, ReplayCue.sichuan(f)));
                 }
@@ -134,6 +135,7 @@ record ReplayFrame(List<TableView.Seat> players, int dealer, int turn, int remai
                             p.flowers().stream().map(FlowerTile::id).toList(), p.river(), Tile.ABSENT, drawn, false));
                     }
                     frames.add(new ReplayFrame(List.copyOf(seats), state.opening().dealer(), state.turn(),
+                        state.offer() == null ? Tile.ABSENT : state.offer().tile(),
                         f.drawable(), f.event().actionCursor(), 0, 0, null, ReplayCue.taiwan(f.event())));
                 }
                 int index = 0;
@@ -172,10 +174,13 @@ record ReplayFrame(List<TableView.Seat> players, int dealer, int turn, int remai
                 TableBoardState.currentDepositSeats(riichi.seats(), sticks, riichi.settled()), 0);
         }
         var variant = match.variant();
+        // Sichuan and Taiwanese mahjong do not record which discards were just drawn.
+        boolean marked = variant != MahjongVariant.SICHUAN && variant != MahjongVariant.TAIWAN;
         var seats = players(variant, viewer).stream().map(p -> new TableBoardState.Seat(p.points(), p.hand(), p.drawn(), p.melds(),
-            p.river().stream().map(id -> new TableBoardState.Discard(id, false, false, false)).toList(),
+            java.util.stream.IntStream.range(0, p.river().size())
+                .mapToObj(i -> new TableBoardState.Discard(p.river().get(i), false, false, p.tsumogiri(i))).toList(),
             p.extras(), p.exposed(), variant)).toList();
         return new TableBoardState(viewer, players.size(), dealer, hand, -1, 0, turn, remaining,
-            seats, null, true, true, variant != MahjongVariant.TAIWAN);
+            seats, focus < 0 ? null : new TableBoardState.Focus(focus), marked, true, variant != MahjongVariant.TAIWAN);
     }
 }

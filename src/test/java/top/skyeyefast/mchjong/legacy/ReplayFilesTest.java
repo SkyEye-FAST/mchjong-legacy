@@ -89,6 +89,9 @@ final class ReplayFilesTest {
                         && timeline.decisions().contains(new ReplayFrame.Decision(back, seat)));
                 }
             }
+            var last = timeline.frames().getLast().board(match, 0, 0);
+            assertEquals(last.markTedashi(), last.seats().stream().flatMap(seat -> seat.river().stream())
+                .anyMatch(TableBoardState.Discard::tsumogiri), "Without records, no discard stands out: " + variant.key());
             for (var choice : timeline.decisions()) {
                 assertEquals(choice.step(), timeline.jump(choice.seat(), choice.step() - 1, true));
                 assertEquals(choice.step(), timeline.jump(choice.seat(), choice.step() + 1, false));
