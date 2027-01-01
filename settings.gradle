@@ -1,5 +1,14 @@
 pluginManagement {
     repositories {
+        // The Cleanroom repository passes these on from Forge, which is not always available.
+        exclusiveContent {
+            forRepository { maven { url = 'https://repo.spongepowered.org/repository/maven-public' } }
+            filter { includeModule 'net.minecraftforge', 'srgutils' }
+        }
+        exclusiveContent {
+            forRepository { gradlePluginPortal() }
+            filter { includeModule 'net.minecraftforge', 'renamer-gradle' }
+        }
         maven { url = 'https://maven.cleanroommc.com' }
         gradlePluginPortal()
     }
