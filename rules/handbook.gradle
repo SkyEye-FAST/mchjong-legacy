@@ -44,6 +44,7 @@ def handbook = tasks.register('generateHandbook') {
         def rewriteRecipe = { String recipe ->
             if (!recipe) return null
             switch (recipe) {
+                case 'mchjong:mahjong_table': return 'mchjong:mahjong_table_oak'
                 case 'mchjong:mahjong_stool_white': return 'mchjong:mahjong_stool_oak_white'
                 case 'mchjong:mahjong_manual': return 'mchjong:guide_from_tile'
                 default: return recipe
