@@ -162,7 +162,9 @@ final class PublicTablesTest {
         for (var variant : MahjongVariant.values()) {
             var room = start(variant, false, true);
             assertNull(CalculatorUse.draft(room, UUID.randomUUID(), true));
-            assertNull(CalculatorUse.draft(room, HOST, false));
+            // Away from the seat, the rules and the public counters are offered without the hand.
+            var standing = CalculatorUse.draft(room, HOST, false);
+            assertTrue(standing.hand().concealed().isEmpty() && standing.hand().melds().isEmpty());
             if (room instanceof HongKongSession hk) {
                 // A dealt flower can still be in the requester's hand after the initial animation.
                 var opening = hk.view(HOST).game();

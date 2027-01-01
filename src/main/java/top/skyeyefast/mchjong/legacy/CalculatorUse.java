@@ -65,15 +65,17 @@ final class CalculatorUse {
     /** Only the requester's authorized import may leave the server, never the full table snapshot. */
     static Draft draft(TableSession room, UUID player, boolean seated) {
         if (room == null || closedBook(room) || room.seatOf(player) < 0) return null;
-        if (!room.lobby() && (!seated || room.viewerSeat(player) < 0)) return null;
+        if (!room.lobby() && room.viewerSeat(player) < 0) return null;
+        // The rules and the public counters are for every member, the hand only for a seated one.
+        boolean importsHand = room.lobby() || seated;
         var view = TableView.of(room, player, null, true);
         var points = view.calculatorPoints();
         var free = view.freePlay();
         var game = view.game();
-        if (free != null && view.freeCalculator()) {
+        if (free != null && importsHand && view.freeCalculator()) {
             var input = FreePlayCalculator.load(free);
             if (input != null) return new Draft(LiveHand.current(input).getFirst(), points);
-        } else if (game != null && !view.settlement() && !game.calculations().isEmpty()) {
+        } else if (game != null && importsHand && !view.settlement() && !game.calculations().isEmpty()) {
             return new Draft(game.calculations().getFirst(), points);
         }
 
