@@ -59,7 +59,7 @@ final class ImmersiveConsole {
             if (sichuan) {
                 var badge = settings.show(STATUS) ? TableHud.consoleSichuanBadge(view, seat) : null;
                 label = badge == null ? "" : badge.text();
-                if (badge != null && view.scored().seats().get(seat).exposed()) baseColor = MahjongUi.POSITIVE;
+                if (badge != null && TableHud.won(view, seat)) baseColor = MahjongUi.POSITIVE;
             } else {
                 label = settings.show(WINDS) ? I18n.format("wind.mchjong." + WIND_KEYS[wind] + ".short") : "";
             }

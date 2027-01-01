@@ -32,7 +32,7 @@ public final class StoolRenderer extends TileEntitySpecialRenderer<StoolBlock.Fu
         }
         boolean fresh = lastMount != mount.getEntityId();
         boolean automatic = mc.currentScreen instanceof TableScreen screen ? screen.renderer.controller.settings.autoSeat
-            : fresh ? new TableSettings().autoSeat : lastPreference;
+            : fresh ? TableSettings.get().autoSeat : lastPreference;
         if (fresh || automatic != lastPreference) {
             TableSeats.preference(mount, automatic);
             lastMount = mount.getEntityId();

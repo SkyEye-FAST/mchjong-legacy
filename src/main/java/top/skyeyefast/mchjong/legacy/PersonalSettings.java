@@ -22,7 +22,6 @@ final class PersonalSettings extends ReplayPage implements SettingsHost {
     private final GuiScreen parent;
     private final TableScreen table;
     private final TableSettings settings;
-    private final TableAudio audio;
     private final AudioPanel sound = new AudioPanel(this);
     private final List<Hit> targets = new ArrayList<>();
     private int tab, mouseX, mouseY, left, span, dragging;
@@ -36,13 +35,11 @@ final class PersonalSettings extends ReplayPage implements SettingsHost {
     PersonalSettings(GuiScreen parent) {
         this.parent = parent;
         table = parent instanceof TableScreen screen ? screen : null;
-        settings = table == null ? new TableSettings() : table.renderer.controller.settings;
-        audio = table == null ? new TableAudio() : table.audio;
+        settings = TableSettings.get();
     }
 
     @Override public boolean doesGuiPauseGame() { return table == null; }
     @Override public TableSettings settings() { return settings; }
-    @Override public TableAudio audio() { return audio; }
     @Override public void clearTargets() { targets.clear(); }
 
     @Override public boolean target(int x, int y, int w, int h, Runnable click) {
@@ -61,15 +58,11 @@ final class PersonalSettings extends ReplayPage implements SettingsHost {
         clearTargets();
     }
 
-    @Override public void updateScreen() {
-        if (table == null) audio.tick();
-    }
-
     @Override public void onGuiClosed() {
         releaseSliders();
         if (!settings.save()) saveFailed = true;
-        if (table == null) audio.close();
-        else table.renderer.invalidate();
+        if (table == null) TableAudio.settingsChanged();
+        ClientTable.refreshAll();
     }
 
     private void close() {
@@ -101,7 +94,7 @@ final class PersonalSettings extends ReplayPage implements SettingsHost {
             return;
         }
         int total = worldChoice != null ? 5 : showParticipants ? view.members().size()
-            : roomPage >= 0 ? 6 : worldPage >= 0 ? 12 : switch (tab) {
+            : roomPage >= 0 ? roomRows(view) : worldPage >= 0 ? 12 : switch (tab) {
             case 0 -> TableSettings.Information.values().length;
             case 1 -> 8;
             case 2 -> 5;
@@ -242,7 +235,7 @@ final class PersonalSettings extends ReplayPage implements SettingsHost {
         else page = next;
     }
 
-    void scroll(int delta) {
+    @Override void scroll(int delta) {
         if (delta == 0) return;
         if (rulesEditor != null) { rulesEditor.scroll(delta); return; }
         if (worldChoice != null || showParticipants || pages < 2) return;
@@ -321,6 +314,7 @@ final class PersonalSettings extends ReplayPage implements SettingsHost {
     @Override public void option(int index, String key, String value, Boolean checked, Runnable change) {
         int y = row(index);
         if (y < 0) return;
+        boolean over = mouseX >= left && mouseX < left + span && mouseY >= y && mouseY < y + 20;
         boolean hover = change != null && target(left, y, span, 20, change);
         if (hover) {
             drawRect(left, y, left + span, y + 20, HOVER);
@@ -334,21 +328,41 @@ final class PersonalSettings extends ReplayPage implements SettingsHost {
         if (checked != null) checkbox(end - 18, y + 5, checked, change != null);
         else {
             int color = change == null ? DISABLED : hover ? IVORY : MUTED;
-            if (value != null) caption(value, end - 22 - valueWidth, y + 6, valueWidth, color);
-            if (worldPage >= 0) Icon.DROP.draw(end - 17, y + 7, color);
+            if (value != null) caption(value, end - (change == null && worldPage < 0 ? 16 : 22) - valueWidth, y + 6, valueWidth, color);
+            if (change == null && worldPage < 0) { }
+            else if (worldPage >= 0) Icon.DROP.draw(end - 17, y + 7, color);
             else Icon.RIGHT.draw(end - 12, y + 6, color);
         }
-        if (hover && key.equals("auto_seat")) tooltip = format("settings.mchjong.auto_seat_help");
-        else if (hover && key.equals("panel_text")) tooltip = format("settings.mchjong.panel_text.help");
-        else if (hover && key.equals("voice")) tooltip = format("settings.mchjong.voice_preset_note");
-        else if (hover && key.equals("open_hands")) tooltip = format("settings.mchjong.open_hands.description");
-        else if (hover && key.equals("manual_timeout")) tooltip = format("settings.mchjong.manual_timeout.description");
-        else if (hover && key.equals("convenience_hints")) tooltip = format("settings.mchjong.convenience_hints_help");
-        else if (hover && key.equals("spectator_hand_visibility.label"))
-            tooltip = format("settings.mchjong.spectator_hand_visibility.help");
-        else if (hover && (fontRenderer.getStringWidth(label) > available
-                || value != null && fontRenderer.getStringWidth(value) > valueWidth))
-            tooltip = value == null ? label : label + ": " + value;
+        if (!over) return;
+        // A disabled row is explained too, and why it is.
+        String help = help(key, change == null), full = value == null ? label : label + ": " + value;
+        if (help != null) tooltip = full + "\n" + help;
+        else if (fontRenderer.getStringWidth(label) > available || value != null && fontRenderer.getStringWidth(value) > valueWidth)
+            tooltip = full;
+    }
+
+    private String help(String key, boolean locked) {
+        if (worldPage >= 0 && locked) return format("settings.mchjong.world_locked");
+        return switch (key) {
+            case "auto_seat" -> format("settings.mchjong.auto_seat_help");
+            case "panel_text" -> format("settings.mchjong.panel_text.help");
+            case "voice" -> format("settings.mchjong.voice_preset_note");
+            case "manual_timeout" -> format("settings.mchjong.manual_timeout.description");
+            case "convenience_hints" -> format("settings.mchjong.convenience_hints_help");
+            case "spectator_hand_visibility.label" -> format("settings.mchjong.spectator_hand_visibility.help");
+            // The room page belongs to a running match, where the display of the hands is settled.
+            case "hand_visibility.label" -> format("rules.mchjong.phase_locked");
+            case "open_hands" -> format("settings.mchjong.open_hands.description") + "\n" + format("rules.mchjong.phase_locked");
+            default -> null;
+        };
+    }
+
+    private static int roomRows(TableView view) {
+        var info = view.effectiveRoom();
+        if (info == null) return 1;
+        boolean free = view.profile() != null;
+        return 1 + (free || info.rules() != null ? 1 : 0) + (!free && info.clock() != null ? info.manual() ? 2 : 1 : 0)
+            + (info.visibility() != null ? 2 : 0) + (free ? 0 : 1);
     }
 
     private void roomOptions(TableView view) {
@@ -403,6 +417,7 @@ final class PersonalSettings extends ReplayPage implements SettingsHost {
             if (info.manual()) toggle(idx++, "manual_timeout", info.manualTimeout(), null);
         }
         if (info.visibility() != null) {
+            option(idx++, "hand_visibility.label", RoomLobby.visibility(info.visibility()), null, null);
             toggle(idx++, "open_hands", info.openHands(), null);
         }
         if (!free) {
@@ -443,12 +458,12 @@ final class PersonalSettings extends ReplayPage implements SettingsHost {
             int textW = span - btnW - 4;
             int inset = 0;
             if (!empty) {
-                RoomLobby.portrait(m, left, y + 2, 10);
+                PlayerPortrait.draw(m, left, y + 2, 10);
                 inset = 14;
             }
             String displayName = empty ? format("room.mchjong.empty")
                 : m.externalBotId() != null ? view.botName(m)
-                : m.bot() ? format("ui.mchjong.bot", seat + 1) : m.name();
+                : m.bot() && !m.maid() ? format("ui.mchjong.bot", seat + 1) : RoomMembers.name(m.name());
             caption(displayName, left + inset, y + 3, textW - inset, disconnected ? NEGATIVE : empty ? MUTED : IVORY);
             var statusParts = new ArrayList<String>();
             if (washizu) statusParts.add(format(TableHud.washizuRoleKey(seat)));
@@ -511,7 +526,7 @@ final class PersonalSettings extends ReplayPage implements SettingsHost {
         }
         option(2, "reset_view", null, null, () -> {
             if (table != null) table.renderer.controller.reset();
-            else resetCamera();
+            else settings.camera().reset(settings.cameraDistance, settings.cameraHeight);
         });
         toggle(3, "river", settings.showRiver, () -> settings.showRiver = !settings.showRiver);
         choice(4, "panel_text", settings.faceViewer ? "viewer" : "seats", () -> settings.faceViewer = !settings.faceViewer);
@@ -521,6 +536,7 @@ final class PersonalSettings extends ReplayPage implements SettingsHost {
         settings.cameraDistance = 2;
         settings.cameraHeight = 2.10;
         if (table != null) table.renderer.controller.reset();
+        else settings.camera().reset(settings.cameraDistance, settings.cameraHeight);
     }
 
     private void reset() {
@@ -545,11 +561,8 @@ final class PersonalSettings extends ReplayPage implements SettingsHost {
         double value = Math.clamp((x - left - 6) / (double) (span - 12), 0, 1);
         if (dragging == 1) settings.cameraDistance = 1.6 + value * 1.2;
         else settings.cameraHeight = 1.35 + value * 1.15;
-        if (table != null) {
-            var controller = table.renderer.controller;
-            controller.camera.configure(settings.cameraDistance, settings.cameraHeight);
-            controller.sync();
-        }
+        settings.camera().configure(settings.cameraDistance, settings.cameraHeight);
+        if (table != null) table.renderer.controller.sync();
     }
 
     private void releaseSliders() {

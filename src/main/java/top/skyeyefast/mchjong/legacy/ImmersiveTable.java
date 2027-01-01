@@ -229,10 +229,11 @@ final class ImmersiveTable {
                 vertex(side, x - w / 2.0, z + coreFront - .05, h),
                 vertex(side, x - w / 2.0, z + coreFront - .05, 0),
                 vertex(side, x + w / 2.0, z + coreFront - .05, 0)}, 0xfff4f0e5);
-            artwork(new Vertex[]{vertex(side, x + w / 2.0 - 1, z + coreFront - .1, h - 2),
-                vertex(side, x - w / 2.0 + 1, z + coreFront - .1, h - 2),
-                vertex(side, x - w / 2.0 + 1, z + coreFront - .1, 2),
-                vertex(side, x + w / 2.0 - 1, z + coreFront - .1, 2)}, tile, false, false, (float) ((h - 4) / (w - 2)), true);
+            // Seen from behind, the engraving reads mirrored: its corners follow the front of the plate.
+            artwork(new Vertex[]{vertex(side, x - w / 2.0 + 1, z + coreFront - .1, h - 2),
+                vertex(side, x + w / 2.0 - 1, z + coreFront - .1, h - 2),
+                vertex(side, x + w / 2.0 - 1, z + coreFront - .1, 2),
+                vertex(side, x - w / 2.0 + 1, z + coreFront - .1, 2)}, tile, false, false, (float) ((h - 4) / (w - 2)), true);
             texturedBox(side, x, z + (coreBack + coreFront) / 2, w, coreFront - coreBack, 0, h, tileBodyTex, tileBodyColor, w);
             texturedBox(side, x, z + (coreBack - d / 2) / 2, w, coreBack + d / 2, 0, h, tileBackTex, tileBackColor, w);
         } else {
@@ -336,7 +337,7 @@ final class ImmersiveTable {
     }
 
     private void artwork(Vertex[] vertices, int tile, boolean back, boolean dim, float aspect, boolean glass) {
-        if ((back && !glass) || tile < 0) {
+        if (back || tile < 0) {
             faces.add(new Face(vertices, backTexture, 0, 0, 1, 1, backColor, false));
             faces.add(new Face(vertices, ClientPresets.back(glass ? glassAppearance.backPreset() : appearance.backPreset(), BACK),
                 0, 0, 1, 1, 0xffffffff, false));

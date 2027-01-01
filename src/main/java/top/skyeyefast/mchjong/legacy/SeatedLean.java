@@ -1,10 +1,20 @@
 package top.skyeyefast.mchjong.legacy;
 
+import net.minecraft.client.Minecraft;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 
 /** The viewer's standing tiles pivot about their bottom edge, never the spectators' physical tiles. */
 final class SeatedLean {
     private SeatedLean() {}
+
+    /** Seated at this table in first person, the player reads their standing hand from above without its screen. */
+    static float degrees(BlockPos table) {
+        var client = Minecraft.getMinecraft();
+        return client.player != null && client.player.getRidingEntity() instanceof SeatEntity seat
+            && seat.tablePos().equals(table) && client.gameSettings.thirdPersonView == 0
+            ? Math.clamp(TableSettings.get().cameraPitch(), 0, 75) : 0;
+    }
 
     static Vec3d center(ChineseTableScene.Piece piece, float lean) {
         if (piece.flat() || lean == 0) return piece.position();

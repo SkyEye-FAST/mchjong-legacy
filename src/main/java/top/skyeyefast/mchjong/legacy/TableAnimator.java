@@ -7,10 +7,10 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import net.minecraft.util.math.Vec3d;
 import top.skyeyefast.mchjong.engine.Meld;
+import top.skyeyefast.mchjong.engine.PlayerHandVisibility;
 import top.skyeyefast.mchjong.engine.RiichiAction;
 import top.skyeyefast.mchjong.engine.RiichiView;
 import top.skyeyefast.mchjong.engine.Tile;
@@ -29,13 +29,7 @@ final class TableAnimator implements TableDeal {
     static final long REORDER_DURATION = 160;
 
     record Sample(int tile, int seat, ChineseTableScene.Area area, int index,
-                  Vec3d position, float yaw, float pitch, boolean flat, boolean back, TileDimensions dimensions,
-                  int opaqueId) {
-        Sample(int tile, int seat, ChineseTableScene.Area area, int index,
-               Vec3d position, float yaw, float pitch, boolean flat, boolean back, TileDimensions dimensions) {
-            this(tile, seat, area, index, position, yaw, pitch, flat, back, dimensions, 0);
-        }
-    }
+                  Vec3d position, float yaw, float pitch, boolean flat, boolean back, TileDimensions dimensions) {}
 
     record Cue(int seat, String key, long started) {}
 
@@ -75,7 +69,7 @@ final class TableAnimator implements TableDeal {
     private int handNumber = -1;
     private long decision = -1;
     private int previousDealWaitTicks;
-    private int previousWallBreak = -1;
+    private RiichiView previousRiichi;
     private boolean washizuBag;
     private TableBoardState previousBoard;
     private String previousPhase = "";
@@ -101,7 +95,7 @@ final class TableAnimator implements TableDeal {
         handNumber = -1;
         decision = -1;
         previousDealWaitTicks = 0;
-        previousWallBreak = -1;
+        previousRiichi = null;
         previousBoard = null;
         previousPhase = "";
         previousDepositSeats = 0;
@@ -123,14 +117,13 @@ final class TableAnimator implements TableDeal {
 
     private static Sample moved(Sample target, Vec3d pos, float yaw, float pitch, int tile, boolean back) {
         return new Sample(tile, target.seat(), target.area(), target.index(),
-            pos, yaw, pitch, target.flat(), back, target.dimensions(), target.opaqueId());
+            pos, yaw, pitch, target.flat(), back, target.dimensions());
     }
 
     private static Key key(Sample s) {
         if (s.area() == ChineseTableScene.Area.WALL || s.area() == ChineseTableScene.Area.LOOSE) {
             return new Key(ChineseTableScene.Area.WALL, -1, s.index());
         }
-        if (s.opaqueId() > 0) return new Key(null, -2, s.opaqueId());
         if (s.tile() >= 0) return new Key(null, -1, s.tile());
         return new Key(s.area(), s.seat(), s.index());
     }
@@ -160,125 +153,8 @@ final class TableAnimator implements TableDeal {
         return -1;
     }
 
-    void acceptPublic(PublicBoard board, boolean automatic, long now) {
-        if (board == null) {
-            reset();
-            return;
-        }
-        var dimensions = TileDimensions.of(board.variant());
-        var targets = new ArrayList<Sample>(board.tiles().size());
-        var areas = ChineseTableScene.Area.values();
-        for (var p : board.tiles()) {
-            var area = areas[Math.clamp(p.area(), 0, areas.length - 1)];
-            targets.add(new Sample(p.tile(), p.seat(), area, p.index(),
-                p.position(), p.yawDegrees(), p.tilt() * 90f, p.tilt() != 0,
-                p.tilt() > 0 || p.tile() < 0, dimensions, p.id()));
-        }
-        boolean same = viewer == board.viewerSeat() && variant.equals(board.variant().key()) && previousBoard != null;
-        boolean opening = board.dealWaitTicks() > 0 && (!same || board.round() != handNumber || dealStarted < 0 || previousDealWaitTicks == 0);
-        boolean newHand = same && board.round() != handNumber && board.honba() >= 0;
-        var seats = board.scores().stream().map(pts -> new TableBoardState.Seat(pts, List.of(), Tile.ABSENT,
-            List.of(), List.of(), List.of(), false, board.variant())).toList();
-        var nextState = new TableBoardState(board.viewerSeat(), seats.size(), board.dealer(), board.round(),
-            board.honba(), board.deposits(), board.turn(), board.remaining(), seats, null, false, false, false,
-            board.depositSeats(), board.depositSeats() == 0 ? board.deposits() : 0);
-
-        if (!same) {
-            settled = targets;
-            motions = Map.of();
-            bagged = List.of();
-            cues = List.of();
-            Arrays.fill(riichiStarted, now - 10000);
-            ending = openingUntil = liftUntil = bagFilling = dealStarted = now;
-            dealSchedule = WallLift.dealSchedule(0);
-        } else if (opening || newHand) {
-            dealStarted = board.dealWaitTicks() > 0
-                ? now - Math.max(0, board.dealTicks() - board.dealWaitTicks()) * 50L : now;
-            dealSchedule = WallLift.dealSchedule(board.dealTicks());
-            var updates = new HashMap<Key, Motion>();
-            for (var target : targets) {
-                Motion motion;
-                if (automatic && board.center() == PublicBoard.Center.NORMAL && target.area() == ChineseTableScene.Area.WALL) {
-                    Sample source = moved(target, target.position().add(0, -WallLift.DEPTH, 0),
-                        target.yaw(), target.pitch(), target.tile(), target.back());
-                    motion = new Motion(source, target, dealStarted + WallLift.delay(target.index()), WallLift.DURATION, 0, -1);
-                } else {
-                    motion = new Motion(target, target, now, 0, 0, -1);
-                }
-                updates.put(key(target), motion);
-            }
-            settled = targets;
-            motions = updates;
-            bagged = List.of();
-            openingUntil = dealStarted + dealSchedule.durationMillis();
-            liftUntil = automatic && board.center() == PublicBoard.Center.NORMAL ? WallLift.finish(dealStarted) : now;
-            ending = Math.max(openingUntil, liftUntil);
-        } else {
-            var before = sampleInternal(now);
-            var sources = new HashMap<Key, Sample>();
-            for (int i = 0; i < settled.size(); i++) sources.put(key(settled.get(i)), before.get(i));
-            var targetKeys = new HashSet<Key>();
-            for (var t : targets) targetKeys.add(key(t));
-            var drawnWalls = new ArrayList<Sample>();
-            var concealedHands = new ArrayList<Sample>();
-            for (var entry : sources.entrySet()) {
-                if (targetKeys.contains(entry.getKey())) continue;
-                Sample src = entry.getValue();
-                if (src.area() == ChineseTableScene.Area.WALL) drawnWalls.add(src);
-                else if (src.area() == ChineseTableScene.Area.HAND && src.tile() < 0) concealedHands.add(src);
-            }
-            drawnWalls.sort(Comparator.comparingInt(Sample::index));
-            var updates = new HashMap<Key, Motion>();
-            long finish = now;
-            for (var target : targets) {
-                Key k = key(target);
-                Motion prior = motions.get(k);
-                if (prior != null && prior.to().equals(target) && prior.start() + prior.duration() > now) {
-                    updates.put(k, prior);
-                    finish = Math.max(finish, prior.start() + prior.duration());
-                    continue;
-                }
-                Sample source = sources.get(k);
-                if (source == null && target.area() == ChineseTableScene.Area.HAND && !drawnWalls.isEmpty()) {
-                    source = drawnWalls.removeFirst();
-                }
-                if (source == null && target.area() != ChineseTableScene.Area.WALL) {
-                    int owner = target.seat();
-                    for (int i = concealedHands.size() - 1; i >= 0; i--) {
-                        if (concealedHands.get(i).seat() == owner) {
-                            source = concealedHands.remove(i);
-                            break;
-                        }
-                    }
-                }
-                if (source == null) source = target;
-                boolean moving = source.position().squareDistanceTo(target.position()) > 0.0025;
-                long duration = source.equals(target) ? 0
-                    : target.area() == ChineseTableScene.Area.RIVER ? 340
-                    : target.area() == ChineseTableScene.Area.MELD ? 440 : 300;
-                updates.put(k, new Motion(source, target, now, duration, moving ? 0.10 : 0, -1));
-                finish = Math.max(finish, now + duration);
-            }
-            for (int seat = 0; seat < nextState.players(); seat++) {
-                int bit = 1 << seat;
-                if ((nextState.depositSeats() & bit) != 0 && (previousDepositSeats & bit) == 0)
-                    riichiStarted[seat] = now;
-            }
-            settled = targets;
-            motions = updates;
-            ending = Math.max(finish, openingUntil);
-        }
-        viewer = board.viewerSeat();
-        variant = board.variant().key();
-        handNumber = board.round();
-        previousDealWaitTicks = board.dealWaitTicks();
-        washizuBag = board.center() == PublicBoard.Center.BAG;
-        previousBoard = nextState;
-        previousDepositSeats = nextState.depositSeats();
-    }
-
     void accept(TableView view, TableBoard board, boolean automatic, boolean holeWall, boolean tileBag, long now) {
-        if (view == null || board == null || view.viewer() < 0) {
+        if (view == null || board == null) {
             reset();
             return;
         }
@@ -288,7 +164,8 @@ final class TableAnimator implements TableDeal {
         String nextPhase = phaseOf(view);
         List<Sample> targets = board.pieces.stream().map(TableAnimator::toSample).toList();
         boolean same = incarnation != null && incarnation.equals(view.incarnation())
-            && viewer == view.viewer() && variant.equals(view.variant()) && previousBoard != null;
+            && viewer == view.viewer() && variant.equals(view.variant()) && previousBoard != null
+            && sameAudience(previousRiichi, view.riichi());
         if (same && nextHand == handNumber && nextDecision == decision && targets.size() == settled.size()) {
             // Avoid restarting motions when only UI metadata or appearance changed.
             boolean identical = true;
@@ -302,14 +179,16 @@ final class TableAnimator implements TableDeal {
         }
         boolean opening = view.dealWaitTicks() > 0 && (!same || nextHand != handNumber || dealStarted < 0 || previousDealWaitTicks == 0);
         boolean newHand = same && nextHand != handNumber && view.freePlay() == null
-            && nextState.seats().stream().allMatch(s -> s.river().isEmpty());
+            && nextState.seats().stream().allMatch(s -> s.river().isEmpty())
+            && (view.riichi() == null || view.riichi().phase() == RiichiView.Phase.TURN);
         if (!same || (same && nextHand != handNumber && !newHand && !opening)) {
             settled = targets;
             motions = Map.of();
             bagged = List.of();
             cues = List.of();
             Arrays.fill(riichiStarted, now - 10000);
-            ending = openingUntil = liftUntil = bagFilling = dealStarted = now;
+            ending = openingUntil = liftUntil = dealStarted = now;
+            bagFilling = now - BAG_DURATION;
             dealSchedule = WallLift.dealSchedule(0);
             immersiveDiscard = null;
             immersiveDraw = null;
@@ -326,11 +205,20 @@ final class TableAnimator implements TableDeal {
         handNumber = nextHand;
         decision = nextDecision;
         previousDealWaitTicks = view.dealWaitTicks();
-        previousWallBreak = view.riichi() != null ? view.riichi().wallBreak() : -1;
+        previousRiichi = view.riichi();
         washizuBag = tileBag;
         previousBoard = nextState;
         previousPhase = nextPhase;
         previousDepositSeats = nextState.depositSeats();
+    }
+
+    /** A change of what this viewer may see must not turn the tiles over, but show the new picture at once. */
+    private static boolean sameAudience(RiichiView before, RiichiView next) {
+        if (before == null || next == null) return before == next;
+        return before.rules().equals(next.rules()) && before.playerHandVisibility() == next.playerHandVisibility()
+            && before.openHands() == next.openHands()
+            && (next.playerHandVisibility() != PlayerHandVisibility.RIICHI || next.viewerSeat() < 0
+                || before.seats().get(next.viewerSeat()).riichi() == next.seats().get(next.viewerSeat()).riichi());
     }
 
     private void deal(TableView view, TableBoardState nextState, List<Sample> targets,
@@ -376,7 +264,7 @@ final class TableAnimator implements TableDeal {
                 long duration = Math.min(WallLift.FLIGHT_DURATION, dealSchedule.durationMillis());
                 long start = dealStarted + Math.max(0, dealSchedule.durationMillis() - duration);
                 motion = new Motion(source, target, start, duration, 0.12, -1);
-            } else if (automatic && target.area() == ChineseTableScene.Area.WALL) {
+            } else if ((automatic || riichi != null) && target.area() == ChineseTableScene.Area.WALL) {
                 Sample source = moved(target, target.position().add(0, -WallLift.DEPTH, 0),
                     target.yaw(), target.pitch(), target.tile(), target.back());
                 motion = new Motion(source, target, dealStarted + WallLift.delay(target.index()), WallLift.DURATION, 0, -1);
@@ -391,7 +279,7 @@ final class TableAnimator implements TableDeal {
         cues = List.of();
         Arrays.fill(riichiStarted, now - 10000);
         openingUntil = dealStarted + dealSchedule.durationMillis();
-        liftUntil = automatic && !holeWall ? WallLift.finish(dealStarted) : now;
+        liftUntil = (automatic || riichi != null) && !holeWall ? WallLift.finish(dealStarted) : now;
         ending = Math.max(openingUntil, liftUntil);
         immersiveDiscard = null;
         immersiveDraw = null;
@@ -406,7 +294,7 @@ final class TableAnimator implements TableDeal {
         var sources = new HashMap<Key, Sample>();
         var wallSlots = new HashMap<Vec3d, Sample>();
         RiichiView riichi = view.riichi();
-        boolean wallBreakChanged = riichi != null && previousWallBreak != -1 && previousWallBreak != riichi.wallBreak();
+        boolean wallBreakChanged = riichi != null && previousRiichi != null && previousRiichi.wallBreak() != riichi.wallBreak();
         for (int i = 0; i < settled.size(); i++) {
             if (filling) {
                 Sample loose = before.get(i);
@@ -455,6 +343,7 @@ final class TableAnimator implements TableDeal {
         var updates = new HashMap<Key, Motion>();
         long finish = now;
         int handled = 0;
+        var draw = riichi == null || previousRiichi == null ? null : previousRiichi.handling();
         for (var target : targets) {
             Key k = key(target);
             boolean repl = isReplacement.test(target);
@@ -489,9 +378,10 @@ final class TableAnimator implements TableDeal {
                     }
                 }
             }
-            if (source == null && target.area() == ChineseTableScene.Area.HAND && riichi != null && riichi.handling() != null
-                && riichi.handling().sourceSlot() >= 0 && target.seat() == riichi.turn() && handled < riichi.handling().packetSize()) {
-                source = sources.get(new Key(ChineseTableScene.Area.WALL, -1, riichi.handling().sourceSlot() + handled++));
+            // A physical draw took the tiles the server had pointed out before it.
+            if (source == null && target.area() == ChineseTableScene.Area.HAND && draw != null
+                && draw.sourceSlot() >= 0 && target.seat() == previousRiichi.turn() && handled < draw.packetSize()) {
+                source = sources.get(new Key(ChineseTableScene.Area.WALL, -1, draw.sourceSlot() + handled++));
                 if (source != null) drawnWalls.remove(source);
             }
             if (source == null && target.area() == ChineseTableScene.Area.HAND && !drawnWalls.isEmpty()) {
@@ -582,8 +472,8 @@ final class TableAnimator implements TableDeal {
             int bit = 1 << seat;
             if ((nextState.depositSeats() & bit) != 0 && (previousDepositSeats & bit) == 0) {
                 riichiStarted[seat] = now;
-                nextCues.add(new Cue(seat, "action.mchjong.riichi", now));
-            } else if (current.river().size() > old.river().size() && current.river().getLast().riichi()) {
+            }
+            if (current.river().size() > old.river().size() && current.river().getLast().riichi()) {
                 nextCues.add(new Cue(seat, "action.mchjong.riichi", now));
             }
             for (int i = 0; i < current.melds().size(); i++) {
@@ -607,7 +497,7 @@ final class TableAnimator implements TableDeal {
             case SEQUENCE -> "action.mchjong.chi";
             case TRIPLET -> "action.mchjong.pon";
             case OPEN_QUAD -> "action.mchjong.open_kan";
-            case CONCEALED_QUAD -> "action.mchjong.concealed_kan";
+            case CONCEALED_QUAD -> "action.mchjong.closed_kan";
             case ADDED_QUAD -> "action.mchjong.added_kan";
         };
     }

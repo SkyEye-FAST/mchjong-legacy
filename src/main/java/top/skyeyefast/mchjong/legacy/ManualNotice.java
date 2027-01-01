@@ -23,7 +23,7 @@ public final class ManualNotice {
         var mc = Minecraft.getMinecraft();
         if (mc.player == null || mc.world == null || mc.currentScreen != null) return;
         recommended = true;
-        if (!new TableSettings().recommendPatchouli) return;
+        if (!TableSettings.get().recommendPatchouli) return;
         var message = new TextComponentTranslation("manual.mchjong.recommend.text");
         message.appendText(" ");
         var link = new TextComponentTranslation("manual.mchjong.recommend.download");

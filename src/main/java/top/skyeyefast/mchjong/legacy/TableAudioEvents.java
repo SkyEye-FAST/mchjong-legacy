@@ -19,7 +19,6 @@ final class TableAudioEvents {
         if (after.riichi() != null) {
             if (opening) return RiichiAudioEvents.opening(after.riichi());
             if (before.riichi() == null) return List.of();
-            if (after.standings() && !before.standings()) return List.of(new Cue("match_end", "match_end", 0, -1));
             return RiichiAudioEvents.between(before.riichi(), after.riichi());
         }
         if (after.freePlay() != null) {

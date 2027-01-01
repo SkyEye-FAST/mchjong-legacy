@@ -2,8 +2,7 @@ package top.skyeyefast.mchjong.legacy;
 
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.client.Minecraft;
-import top.skyeyefast.mchjong.config.PresetArchives.Kind;
+import java.util.function.IntFunction;
 
 /** Physical declarations and independently placed Free Play sticks. */
 final class RiichiDeposits {
@@ -28,29 +27,10 @@ final class RiichiDeposits {
         return List.copyOf(result);
     }
 
-    static void render(ImmersiveTable mesh, TableBoardState view, boolean console, boolean immersive) {
-        render(mesh, view, console, immersive, null, false, 0);
-    }
-
     static void render(ImmersiveTable mesh, TableBoardState view, boolean console, boolean immersive,
-                       TableAnimator animator, boolean animated, long now) {
-        render(mesh, view, console, immersive, animator, animated, now, null);
-    }
-
-    static void render(ImmersiveTable mesh, TableBoardState view, boolean console, boolean immersive,
-                       TableAnimator animator, boolean animated, long now, List<String> publicSticks) {
+                       TableAnimator animator, boolean animated, long now, IntFunction<ClientPresets.Stick> sticks) {
         for (var deposit : placements(view)) {
-            boolean own = deposit.seat() == view.viewerSeat();
-            var stick = ClientPresets.stick(own);
-            if (view.viewerSeat() < 0) {
-                String id = publicSticks != null && deposit.seat() < publicSticks.size()
-                    ? publicSticks.get(deposit.seat()) : VoicePresets.DEFAULT;
-                stick = ClientPresets.stick(id);
-            } else if (!own && Minecraft.getMinecraft().currentScreen instanceof TableScreen screen
-                && screen.currentView() != null && deposit.seat() < screen.currentView().members().size()) {
-                String name = screen.currentView().members().get(deposit.seat()).name();
-                stick = ClientPresets.stick(ClientVoices.forPlayer(Kind.STICK, name));
-            }
+            var stick = sticks.apply(deposit.seat());
             int side = immersive ? TableBoard.side(deposit.seat(), view.viewerSeat(), view.players()) : deposit.seat();
             double length = .22 * 320 * stick.length() / 11.2;
             double width = .022 * 320 * stick.width() / .96;

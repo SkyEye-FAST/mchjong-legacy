@@ -22,25 +22,9 @@ final class TableBoard {
     }
 
     TableBoard(TableView view, List<FreePlayView.HandTile> ordered, boolean console, List<Integer> customHand) {
-        this(view.freePlay(), ordered, view.riichi(), view.scored(), view.variant(), view.viewer(), console, customHand);
-    }
-
-    // The server must never build a world scene from a participant's view.
-    static TableBoard spectator(TableSession room, SpectatorHandVisibility visibility, boolean console) {
-        if (room == null || room.lobby()) return null;
-        if (room instanceof FreePlaySession free) {
-            var view = free.view(null);
-            return view == null ? null : new TableBoard(view.table(), null, null, null, null, -1, console, null);
-        }
-        if (room instanceof RiichiSession riichi) {
-            var view = riichi.spectatorView(visibility);
-            return view == null ? null : new TableBoard(null, null, view, null, null, -1, console, null);
-        }
-        return new TableBoard(null, null, null, TableView.spectatorGame(room), room.variant().key(), -1, console, null);
-    }
-
-    private TableBoard(FreePlayView free, List<FreePlayView.HandTile> ordered, RiichiView v, TableView.Game game,
-                       String variantKey, int viewer, boolean console, List<Integer> customHand) {
+        var free = view.freePlay();
+        var v = view.riichi();
+        var game = view.scored();
         if (free != null) {
             var profile = VariantDefinitions.freePlayProfile(free.profileId()).orElseThrow();
             state = FreePlayTableScene.boardState(free, profile, ordered);
@@ -56,20 +40,23 @@ final class TableBoard {
                     : ChineseTableScene.Area.valueOf(p.area().name()),
                 p.index(), p.position(), p.yaw(), p.flat(), p.back(), TileDimensions.SMALL)).toList();
         } else {
-            var variant = MahjongVariant.valueOf(variantKey.toUpperCase(Locale.ROOT));
+            var variant = MahjongVariant.valueOf(view.variant().toUpperCase(Locale.ROOT));
             var seats = new ArrayList<TableBoardState.Seat>(game.seats().size());
             for (int i = 0; i < game.seats().size(); i++) {
                 var s = game.seats().get(i);
-                var hand = i == viewer && customHand != null && !customHand.isEmpty() ? customHand : s.hand();
-                seats.add(new TableBoardState.Seat(s.points(), hand, s.drawn(),
-                    s.melds(), s.river().stream().map(id -> new TableBoardState.Discard(id, false, false, false)).toList(),
+                var hand = i == view.viewer() && customHand != null && !customHand.isEmpty() ? customHand : s.hand();
+                var river = new ArrayList<TableBoardState.Discard>(s.river().size());
+                for (int tile : s.river()) river.add(new TableBoardState.Discard(tile, false, false, s.tsumogiri(river.size())));
+                seats.add(new TableBoardState.Seat(s.points(), hand, s.drawn(), s.melds(), river,
                     s.extras(), s.exposed(), variant));
             }
-            state = new TableBoardState(viewer, seats.size(), game.dealer(), game.handNumber() - 1, -1, 0,
+            // Taiwan counts a repeated dealer as another hand, but the console shows the wind and the dealer's seat.
+            int round = view.variant().equals("taiwan") ? game.roundWind() * 4 + game.dealer() : game.handNumber() - 1;
+            state = new TableBoardState(view.viewer(), seats.size(), game.dealer(), round, -1, 0,
                 game.turn(), game.remaining(), seats, game.focus() < 0 ? null : new TableBoardState.Focus(game.focus()),
                 false, false, game.openHands());
             var handling = new Handling(game.phase(), List.of(), game.handling(), List.of(), 0, 0);
-            var model = new ChineseTableModel(state, TileDimensions.of(variant), wall(game, variantKey), handling,
+            var model = new ChineseTableModel(state, TileDimensions.of(variant), wall(game, view.variant()), handling,
                 new LooseTiles(game.handNumber() * 71L, false), true, true);
             pieces = ChineseTableScene.build(model, console);
         }

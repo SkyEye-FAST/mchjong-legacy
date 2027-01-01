@@ -1,6 +1,5 @@
 package top.skyeyefast.mchjong.legacy;
 
-import java.io.IOException;
 import java.util.List;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.RenderHelper;
@@ -8,7 +7,6 @@ import net.minecraft.client.resources.I18n;
 import net.minecraft.init.Blocks;
 import net.minecraft.item.ItemStack;
 import org.lwjgl.input.Keyboard;
-import org.lwjgl.input.Mouse;
 import top.skyeyefast.mchjong.config.PresetArchives.Kind;
 import top.skyeyefast.mchjong.engine.Tile;
 
@@ -39,7 +37,6 @@ final class PresetsPage extends ReplayPage {
     @Override public boolean doesGuiPauseGame() { return parent.doesGuiPauseGame(); }
 
     @Override public void updateScreen() {
-        if (doesGuiPauseGame()) parent.audio().tick();
         if (presetRevision != ClientPresets.revision()) {
             presetRevision = ClientPresets.revision();
             layout();
@@ -48,7 +45,7 @@ final class PresetsPage extends ReplayPage {
 
     @Override public void onGuiClosed() {
         if (!settings.save()) saveFailed = true;
-        if (doesGuiPauseGame()) parent.audio().close();
+        if (doesGuiPauseGame()) TableAudio.settingsChanged();
     }
 
     @Override public void initGui() { layout(); }
@@ -248,7 +245,7 @@ final class PresetsPage extends ReplayPage {
                 ClientVoices.selectStick(id);
             }
             case VOICE -> {
-                parent.audio().stopVoices();
+                TableAudio.settingsChanged();
                 settings.voicePreset = id;
                 settings.voices = true;
                 ClientVoices.select(id);
@@ -303,7 +300,7 @@ final class PresetsPage extends ReplayPage {
         int half = Math.min(120, (contentSpan - 4) / 2);
         if (hit(mx, my, contentLeft, footerY, half, 20)) {
             playClick();
-            parent.audio().preview(settings);
+            TableAudio.preview();
             return;
         }
         if (hit(mx, my, contentLeft + contentSpan - half, footerY, half, 20)) {
@@ -312,10 +309,8 @@ final class PresetsPage extends ReplayPage {
         }
     }
 
-    @Override public void handleMouseInput() throws IOException {
-        super.handleMouseInput();
-        int wheel = Mouse.getEventDWheel();
-        if (wheel == 0 || pages < 2) return;
+    @Override void scroll(int wheel) {
+        if (pages < 2) return;
         page = Math.clamp(page + (wheel > 0 ? -1 : 1), 0, pages - 1);
     }
 

@@ -77,15 +77,6 @@ public final class ServerVoices {
         return stickFamily != null && stickFamily.publicIds.contains(requested) ? requested : VoicePresets.DEFAULT;
     }
 
-    static String stickOf(String playerName) {
-        return stickAppearances.getOrDefault(playerName, VoicePresets.DEFAULT);
-    }
-
-    static String voiceOf(String playerName) {
-        var voiceFamily = families.get(Kind.VOICE);
-        return voiceFamily == null ? VoicePresets.DEFAULT : voiceFamily.choices.getOrDefault(playerName, VoicePresets.DEFAULT);
-    }
-
     static void chooseStick(EntityPlayerMP player, String requested) {
         if (server == null) return;
         String publicId = publicStick(requested);
@@ -232,9 +223,7 @@ public final class ServerVoices {
         if (server == null || server.getPlayerList().getPlayerByUUID(id) != player) return;
         for (var family : families.values()) {
             if (!family.notice.generation.equals(request.generation)) continue;
-            if ("-".equals(request.preset)) {
-                unsubscribe(player);
-            } else if ("+".equals(request.preset) && family.notice.kind == Kind.VOICE) {
+            if ("+".equals(request.preset) && family.notice.kind == Kind.VOICE) {
                 if (!discover.add(id)) return;
                 for (var other : families.values()) if (other != family && other.bundle.length > 0)
                     PresetNetwork.send(player, other.notice);

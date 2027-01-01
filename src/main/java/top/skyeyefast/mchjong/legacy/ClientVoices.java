@@ -10,7 +10,6 @@ import net.minecraft.client.network.NetHandlerPlayClient;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
-import net.minecraftforge.fml.common.network.FMLNetworkEvent;
 import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
 import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
 import net.minecraftforge.fml.relauncher.Side;
@@ -29,11 +28,21 @@ public final class ClientVoices {
 
     private ClientVoices() {}
 
+    /** Messages can arrive before the first client tick of a connection, and belong to it. */
+    private static void attach(NetHandlerPlayClient source) {
+        if (source == connection) return;
+        reset();
+        connection = source;
+        voice = TableSettings.get().voicePreset;
+        stick = TableSettings.get().stickPreset;
+    }
+
     static void receiveStickAppearance(MessageContext context, String name, String preset) {
         var source = context.getClientHandler();
         var mc = Minecraft.getMinecraft();
         mc.addScheduledTask(() -> {
             if (source != mc.getConnection()) return;
+            attach(source);
             if (VoicePresets.DEFAULT.equals(preset)) stickAppearances.remove(name);
             else if (stickAppearances.size() < 4096 || stickAppearances.containsKey(name)) stickAppearances.put(name, preset);
             ClientPresets.refresh();
@@ -44,14 +53,10 @@ public final class ClientVoices {
         if (event.phase != TickEvent.Phase.END) return;
         var mc = Minecraft.getMinecraft();
         var live = mc.getConnection();
-        if (live != null && mc.player != null && (!sentStickChoice || live != connection)) {
-            if (live != connection) {
-                reset();
-                connection = live;
-                var settings = new TableSettings();
-                voice = settings.voicePreset;
-                stick = settings.stickPreset;
-            }
+        if (live == null) {
+            if (connection != null) reset();
+        } else if (!sentStickChoice || live != connection) {
+            attach(live);
             sentStickChoice = true;
             TableNetwork.sendStickChoice(stick);
         }
@@ -62,13 +67,7 @@ public final class ClientVoices {
         var mc = Minecraft.getMinecraft();
         mc.addScheduledTask(() -> {
             if (source != mc.getConnection()) return;
-            if (source != connection) {
-                reset();
-                connection = source;
-                var settings = new TableSettings();
-                voice = settings.voicePreset;
-                stick = settings.stickPreset;
-            }
+            attach(source);
             if (message instanceof PresetNetwork.Notice notice) {
                 if (notice.player != null) {
                     downloads.choice(notice);
@@ -174,13 +173,6 @@ public final class ClientVoices {
         }
         String id = downloads.forPlayer(kind, name);
         return id != null && ClientPresets.shared(kind, id) ? id : VoicePresets.DEFAULT;
-    }
-
-    @SubscribeEvent public static void disconnect(FMLNetworkEvent.ClientDisconnectionFromServerEvent event) {
-        var manager = event.getManager();
-        Minecraft.getMinecraft().addScheduledTask(() -> {
-            if (connection != null && connection.getNetworkManager() == manager) reset();
-        });
     }
 
     private static void clear() {

@@ -43,17 +43,14 @@ final class TableHandlingDrag extends Gui {
         bag = tileBag;
         var dims = TileDimensions.of(top.skyeyefast.mchjong.engine.MahjongVariant.valueOf(
             view.variant().toUpperCase(java.util.Locale.ROOT)));
-        wallZ = view.riichi() != null ? RiichiTableScene.WALL_Z : 0.76;
+        int stacks = game.wall().size() / 8;
+        wallZ = view.riichi() != null ? RiichiTableScene.WALL_Z
+            // The walls of 108 tiles differ in length; the longer ones have fourteen stacks.
+            : view.variant().equals("sichuan") ? ChineseTableLayout.wallZ(dims, 14, 7)
+            : ChineseTableLayout.wallZ(dims, stacks, view.variant().equals("mcr") ? 8 : stacks / 2);
         handZ = view.riichi() != null ? RiichiTableScene.HAND_Z : ChineseTableLayout.handZ(dims);
-        if (game.handlingSources() != null && !game.handlingSources().isEmpty()) {
-            sources = game.handlingSources();
-        } else if (handling.sourceSlot() >= 0 && handling.packetSize() > 0) {
-            var list = new java.util.ArrayList<Integer>(handling.packetSize());
-            for (int i = 0; i < handling.packetSize(); i++) list.add(handling.sourceSlot() + i);
-            sources = list;
-        } else {
-            sources = List.of();
-        }
+        sources = view.riichi() == null ? game.handlingSources()
+            : java.util.stream.IntStream.range(handling.sourceSlot(), handling.sourceSlot() + handling.packetSize()).boxed().toList();
         actionIndex = -1;
         type = "";
         for (int i = 0; i < game.actions().size(); i++) {
@@ -168,20 +165,27 @@ final class TableHandlingDrag extends Gui {
         };
     }
 
-    void renderOverlay(TableProjection.Point target, int width, int height, int mouseX, int mouseY) {
-        if (!available()) return;
-        if (dragging() && target != null) {
-            int hw = Math.clamp(width / 10, 36, 120);
-            int hh = 20;
+    /** Draws the help, and while tiles are held the place to drop them. */
+    void renderOverlay(TableViewController controller, int width, int height, int mouseX, int mouseY, boolean riichi, boolean clock) {
+        var target = dragging() ? controller.project(destination(), width, height) : null;
+        if (target != null) {
+            double scale = controller.scale(destination(), height);
+            int hw = Math.clamp(Math.round(scale * .45), 36, Math.max(36, Math.min(120, width / 4)));
+            int hh = Math.clamp(Math.round(scale * .12), 12, 28);
             int tx = Math.round(target.x()), ty = Math.round(target.y());
             drawRect(tx - hw, ty - hh, tx + hw, ty + hh, 0x443c8c68);
             MahjongUi.outline(tx - hw, ty - hh, hw * 2, hh * 2, MahjongUi.POSITIVE);
             drawHorizontalLine(Math.min(mouseX, tx), Math.max(mouseX, tx), mouseY, MahjongUi.POSITIVE);
             drawVerticalLine(tx, Math.min(mouseY, ty), Math.max(mouseY, ty), MahjongUi.POSITIVE);
         }
+        String help = I18n.format(helpKey());
+        if (!riichi) {
+            if (!clock) MahjongUi.text(help, 8, height - 11, width - 16, MahjongUi.MUTED, false);
+            return;
+        }
         var font = Minecraft.getMinecraft().fontRenderer;
-        var lines = font.listFormattedStringToWidth(I18n.format(helpKey()), width - 24);
-        int y = height - 48 - lines.size() * 10;
+        var lines = font.listFormattedStringToWidth(help, width - 24);
+        int y = height - 29 - lines.size() * 10;
         for (String line : lines) {
             drawCenteredString(font, line, width / 2, y, MahjongUi.GOLD);
             y += 10;

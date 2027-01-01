@@ -379,19 +379,32 @@ public final class TableNetwork implements IGuiHandler {
         TableView view;
 
         @Override public void toBytes(ByteBuf buf) {
-            byte[] data = CODEC.toJson(view).getBytes(StandardCharsets.UTF_8);
-            if (data.length > LIMIT) throw new IllegalArgumentException("Oversized table snapshot");
             buf.writeInt(window);
-            ByteBufUtils.writeVarInt(buf, data.length, 3);
-            buf.writeBytes(data);
+            write(buf, encode(view));
         }
 
         @Override public void fromBytes(ByteBuf buf) {
             window = buf.readInt();
+            view = read(buf);
+        }
+
+        static byte[] encode(TableView view) {
+            byte[] data = CODEC.toJson(view).getBytes(StandardCharsets.UTF_8);
+            if (data.length > LIMIT) throw new IllegalArgumentException("Oversized table snapshot");
+            return data;
+        }
+
+        static void write(ByteBuf buf, byte[] data) {
+            ByteBufUtils.writeVarInt(buf, data.length, 3);
+            buf.writeBytes(data);
+        }
+
+        /** The view is the last part of its packet. */
+        static TableView read(ByteBuf buf) {
             int length = ByteBufUtils.readVarInt(buf, 3);
             if (length < 0 || length > LIMIT || length != buf.readableBytes())
                 throw new IllegalArgumentException("Invalid table snapshot length");
-            view = CODEC.fromJson(buf.readCharSequence(length, StandardCharsets.UTF_8).toString(), TableView.class);
+            return CODEC.fromJson(buf.readCharSequence(length, StandardCharsets.UTF_8).toString(), TableView.class);
         }
     }
 }

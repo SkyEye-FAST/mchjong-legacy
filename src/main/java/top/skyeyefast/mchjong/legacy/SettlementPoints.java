@@ -1,7 +1,6 @@
 package top.skyeyefast.mchjong.legacy;
 
 import static top.skyeyefast.mchjong.legacy.MahjongUi.*;
-import static top.skyeyefast.mchjong.legacy.TableResults.big;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -14,38 +13,26 @@ import org.lwjgl.opengl.GL11;
 
 /** Point-change frame with staggered plaques, sweeping payment arrows, and rolling point counters. */
 final class SettlementPoints {
-    static final long STAGGER_MS = 60L;
-    static final long SLIDE_MS = 220L;
-    static final long TALLY_MS = 750L;
-
-    private record Box(int left, int top, int width, int height) {
-        int right() { return left + width; }
-        int bottom() { return top + height; }
-    }
     private record Run(int x, int y, int end, int color) {}
     private final List<Run> cachedRuns = new ArrayList<>();
     private final List<Run> tempRuns = new ArrayList<>();
-    private int lastWidth, lastHeight, lastLanes;
+    private int cachedLayout;
 
-    static float easeOut(float t) {
-        float u = 1f - Math.clamp(t, 0f, 1f);
-        return 1f - u * u * u;
-    }
-
-    static float progress(long now, long start, long duration) {
-        return duration <= 0 ? 1f : Math.clamp((now - start) / (float) duration, 0f, 1f);
-    }
-
-    void draw(TableResultState state, int left, int top, int width, int height, long started, boolean animated) {
-        long now = Minecraft.getSystemTime();
-        int cardHeight = Math.min(height / 3 - 3, Math.clamp((height - 44) / 3, 46, 64));
+    void draw(TableResultState state, int left, int top, int width, int height, long started) {
+        // The plaques grow with the body but always leave room between the rows for the arrows.
+        int cardHeight = Math.clamp((height - 44) / 3, 46, 64);
         int cardWidth = Math.min(Math.clamp(width * 34 / 100, 150, 200), width * 2 / 5 - 8);
+        if (height < 3 * cardHeight + 8) {
+            // Once the three rows meet, keep the side plaques in separate columns.
+            cardHeight = Math.clamp(height / 3, 34, cardHeight);
+            cardWidth = Math.min(cardWidth, (width - 16) / 3);
+        }
         int middleX = left + width / 2, middleY = top + height / 2;
-        var boxes = new Box[] {
-            new Box(middleX - cardWidth / 2, top + height - cardHeight, cardWidth, cardHeight),
-            new Box(left + width - cardWidth, middleY - cardHeight / 2, cardWidth, cardHeight),
-            new Box(middleX - cardWidth / 2, top, cardWidth, cardHeight),
-            new Box(left, middleY - cardHeight / 2, cardWidth, cardHeight)
+        var boxes = new ResultFrame.Rect[] {
+            new ResultFrame.Rect(middleX - cardWidth / 2, top + height - cardHeight, cardWidth, cardHeight),
+            new ResultFrame.Rect(left + width - cardWidth, middleY - cardHeight / 2, cardWidth, cardHeight),
+            new ResultFrame.Rect(middleX - cardWidth / 2, top, cardWidth, cardHeight),
+            new ResultFrame.Rect(left, middleY - cardHeight / 2, cardWidth, cardHeight)
         };
         int count = state.seats().size();
         int lanes = 0;
@@ -66,89 +53,70 @@ final class SettlementPoints {
             }
         }
 
-        long arrowsAt = started + (long) Math.max(0, count - 1) * STAGGER_MS + SLIDE_MS;
+        long arrowsAt = UiMotion.stagger(started, count - 1, UiMotion.STAGGER) + UiMotion.SLIDE;
         long countAt = arrowList.isEmpty() ? arrowsAt
-            : arrowsAt + (long) (arrowList.size() - 1) * STAGGER_MS + SLIDE_MS;
-        float tally = animated ? easeOut(progress(now, countAt, TALLY_MS)) : 1f;
+            : UiMotion.stagger(arrowsAt, arrowList.size() - 1, UiMotion.STAGGER) + UiMotion.SLIDE;
+        float tally = UiMotion.easeOut(UiMotion.progress(countAt, 750));
 
+        scissor(left, top, left + width, top + height);
         for (int seat = 0; seat < count; seat++) {
             int side = TableBoard.side(seat, state.viewerSeat(), count);
-            float enter = animated ? progress(now, started + (long) seat * STAGGER_MS, SLIDE_MS) : 1f;
-            if (enter <= 0.02f) continue;
-            float offset = animated ? (1f - easeOut(enter)) * 8f : 0f;
-            float dx = side == 1 ? offset : side == 3 ? -offset : 0f;
-            float dy = side == 0 ? offset : side == 2 ? -offset : 0f;
+            float enter = UiMotion.progress(UiMotion.stagger(started, seat, UiMotion.STAGGER), UiMotion.SLIDE);
+            float alpha = UiMotion.alpha(enter);
+            if (alpha <= .03f) continue;
+            float offset = UiMotion.slideOffset(enter, 8);
             GlStateManager.pushMatrix();
-            GlStateManager.translate(dx, dy, 0);
-            card(state, seat, boxes[side], tally);
+            GlStateManager.translate(side == 1 ? offset : side == 3 ? -offset : 0, side == 0 ? offset : side == 2 ? -offset : 0, 0);
+            card(state, seat, boxes[side], alpha, tally);
             GlStateManager.popMatrix();
         }
+        endScissor();
 
         if (arrowList.isEmpty()) return;
-        boolean allComplete = !animated;
-        if (animated) {
-            allComplete = true;
-            for (int i = 0; i < arrowList.size(); i++) {
-                if (progress(now, arrowsAt + (long) i * STAGGER_MS, SLIDE_MS) < 1f) {
-                    allComplete = false;
-                    break;
-                }
-            }
-        }
-        if (allComplete) {
-            if (width != lastWidth || height != lastHeight || lanes != lastLanes) {
+        int size = java.util.Objects.hash(left, top, width, height, lanes);
+        if (UiMotion.progress(countAt - UiMotion.SLIDE, UiMotion.SLIDE) == 1) {
+            if (size != cachedLayout) {
                 cachedRuns.clear();
-                lastLanes = lanes;
-                lastWidth = width;
-                lastHeight = height;
+                cachedLayout = size;
                 for (var arrow : arrowList) rasterize(cachedRuns, arrow, 1f);
             }
             if (!cachedRuns.isEmpty()) drawArrows(cachedRuns);
         } else {
             tempRuns.clear();
             for (int i = 0; i < arrowList.size(); i++) {
-                float sweep = easeOut(progress(now, arrowsAt + (long) i * STAGGER_MS, SLIDE_MS));
+                float sweep = UiMotion.easeOut(UiMotion.progress(UiMotion.stagger(arrowsAt, i, UiMotion.STAGGER), UiMotion.SLIDE));
                 if (sweep > 0.02f) rasterize(tempRuns, arrowList.get(i), sweep);
             }
             if (!tempRuns.isEmpty()) drawArrows(tempRuns);
         }
     }
 
-    private static void card(TableResultState state, int seat, Box box, float tally) {
+    /**
+     * A player's plaque: the portrait filling its height, the name and seat wind along the top, the rank large at the
+     * left and the points large at the right under their change. The rank turns to the new one when the count ends.
+     */
+    private static void card(TableResultState state, int seat, ResultFrame.Rect box, float alpha, float tally) {
         var font = Minecraft.getMinecraft().fontRenderer;
         var player = state.seats().get(seat);
-        int x = box.left(), y = box.top(), pad = 6, size = box.height() - 2 * pad, right = box.right() - pad;
-        plaque(x, y, box.width(), box.height(), seat == state.viewerSeat());
-        if (player.occupied()) {
-            RoomLobby.portrait(player.id(), player.bot(), player.maid(), player.name(), x + pad, y + pad, size);
-        }
-        int start = x + pad + size + 4;
+        int x = box.left(), y = box.top(), height = box.height(), pad = Math.min(6, (height - 28) / 2);
+        int right = box.right() - pad, bottom = y + height - pad;
+        plaque(x, y, box.width(), height, seat == state.viewerSeat(), alpha);
+        int start = x + pad + (player.occupied() && box.width() - height >= 64
+            ? PlayerPortrait.draw(player.id(), player.bot(), player.maid(), player.name(), x + pad, y + pad, height - 2 * pad, alpha) : 0);
         String wind = TableHud.wind(Math.floorMod(seat - state.dealer(), state.seats().size()));
         int windWidth = font.getStringWidth(wind);
-        big(player.name(), start, y + pad, right - start - windWidth - 4, IVORY, 1);
-        big(wind, right - windWidth, y + pad, windWidth, MUTED, 1);
-        withAsciiNumbers(() -> numbers(state, seat, size, start, right, box.bottom() - pad + 1, tally));
-    }
+        text(player.name(), start, y + pad, right - start - windWidth - 4, fade(IVORY, alpha), true);
+        big(true, wind, right, y + pad, fade(MUTED, alpha), 1, 1);
 
-    private static void numbers(TableResultState state, int seat, int size, int start, int right, int bottom, float tally) {
-        var font = Minecraft.getMinecraft().fontRenderer;
-        long change = state.delta(seat);
-        long points = state.seats().get(seat).points();
-        long before = points - change;
-        long displayed = tally >= 1f ? points : before + Math.round(change * (double) tally);
-        int rank = state.rank(seat, tally < 1f);
-        int scale = size >= 34 ? 3 : 2;
-        int rankWidth = big(Integer.toString(rank), start, bottom - 8 * scale, 22, rankColor(rank), scale);
-        int span = right - start - rankWidth - 7;
-        String value = Long.toString(displayed);
-        int maxLen = Math.max(font.getStringWidth(Long.toString(before)), font.getStringWidth(Long.toString(points)));
-        int scoreScale = 3;
-        while (scoreScale > 1 && (scoreScale * 8 > size - 20 || scoreScale * maxLen > span)) scoreScale--;
-        int actualWidth = Math.min(span, scoreScale * font.getStringWidth(value)), scoreY = bottom - 8 * scoreScale;
-        big(value, right - actualWidth, scoreY, actualWidth, IVORY, scoreScale);
-        String delta = change > 0 ? "+" + change : Long.toString(change);
-        int deltaWidth = Math.min(span, font.getStringWidth(delta));
-        big(delta, right - deltaWidth, scoreY - 10, deltaWidth, deltaColor(change), 1);
+        int rank = state.rank(seat, tally < 1), rankScale = height - 2 * pad - 10 >= 24 ? 3 : 2;
+        int rankWidth = number(true, Integer.toString(rank), start, bottom - 8 * rankScale + 1, fade(rankColor(rank), alpha), rankScale, -1);
+        long change = state.delta(seat), before = state.points(seat, true);
+        int span = right - start - rankWidth - 8, room = bottom - (y + pad + 10) - 10, scale = 3;
+        while (scale > 1 && (8 * scale > room || Math.max(number(false, Long.toString(before), 0, 0, 0, scale, 1),
+            number(false, Long.toString(player.points()), 0, 0, 0, scale, 1)) > span)) scale--;
+        int pointsY = bottom - 8 * scale + 1;
+        number(true, Long.toString(before + Math.round(change * (double) tally)), right, pointsY, fade(IVORY, alpha), scale, 1);
+        number(true, change > 0 ? "+" + change : Long.toString(change), right, pointsY - 10, fade(deltaColor(change), alpha), 1, 1);
     }
 
     private static void drawArrows(List<Run> runs) {
@@ -177,7 +145,7 @@ final class SettlementPoints {
     private record PaymentArrow(Point start, Point control, Point tip) {}
 
     /** {@code returned} is set when the receiver also pays the payer, so the two arrows take separate lanes. */
-    private static PaymentArrow paymentArrow(Box[] boxes, int from, int to, int x, int y, boolean returned) {
+    private static PaymentArrow paymentArrow(ResultFrame.Rect[] boxes, int from, int to, int x, int y, boolean returned) {
         if ((from & 1) == (to & 1)) {
             if ((from & 1) == 0) {
                 boolean down = from == 2;

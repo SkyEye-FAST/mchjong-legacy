@@ -48,7 +48,7 @@ public final class ClientPresets {
 
     @SubscribeEvent public static void tick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
-        if (ticks == 0) select(new TableSettings());
+        if (ticks == 0) select(TableSettings.get());
         if (pending != null && pending.isDone()) {
             var updates = pending.join();
             pending = null;
@@ -162,7 +162,8 @@ public final class ClientPresets {
 
     static void refresh() {
         var mc = Minecraft.getMinecraft();
-        if (mc.world != null && mc.currentScreen instanceof TableScreen screen && screen.renderer.live()) screen.refreshBoard();
+        ClientTable.refreshAll();
+        if (mc.currentScreen instanceof TableScreen screen && screen.renderer.live()) screen.renderer.refresh();
     }
 
     static TileFaces face(String id, TileFaces fallback) {
@@ -174,12 +175,6 @@ public final class ClientPresets {
 
     static TileFaces selectedFace(TileFaces fallback) {
         return face(face, faces.getOrDefault(fallback.id(), fallback));
-    }
-
-    static TileFaces nextReplayFace(TileFaces current) {
-        var list = new ArrayList<>(choices(Kind.FACE));
-        list.remove(VoicePresets.DEFAULT);
-        return face(list.get((list.indexOf(current.id()) + 1) % list.size()), current);
     }
 
     static final List<String> BUILTIN_STICKS = List.of("mchjong:end_rod", "mchjong:ivory", "mchjong:red_lacquer", "mchjong:black_lacquer", "mchjong:jade");

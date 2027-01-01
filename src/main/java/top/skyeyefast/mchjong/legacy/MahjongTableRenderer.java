@@ -33,7 +33,7 @@ final class MahjongTableRenderer extends TileEntitySpecialRenderer<TableEntity> 
         boolean live = Minecraft.getMinecraft().currentScreen instanceof TableScreen screen
             && screen.renderer.live() && screen.renderer.controller.pos.equals(table.getPos());
         boolean console = automatic || appearance.scorer();
-        if (!live && !PublicTableRenderer.draw(table, console) && console) {
+        if (!live && !ClientTable.draw(table) && console) {
             GlStateManager.translate(0, TableGeometry.FELT_Y, 0);
             GlStateManager.scale(1.0 / 320, 1.0 / 320, 1.0 / 320);
             standby.draw(null, true);

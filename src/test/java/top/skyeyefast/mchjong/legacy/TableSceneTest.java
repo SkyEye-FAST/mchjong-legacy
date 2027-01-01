@@ -196,12 +196,12 @@ final class TableSceneTest {
     }
 
     @Test void settlementTimingHelpersEaseSmoothly() {
-        assertEquals(0f, SettlementPoints.easeOut(0f), 1e-6f);
-        assertEquals(1f, SettlementPoints.easeOut(1f), 1e-6f);
-        assertTrue(SettlementPoints.easeOut(0.5f) > 0.5f);
-        assertEquals(0f, SettlementPoints.progress(100, 200, 500), 1e-6f);
-        assertEquals(0.5f, SettlementPoints.progress(450, 200, 500), 1e-6f);
-        assertEquals(1f, SettlementPoints.progress(900, 200, 500), 1e-6f);
-        assertEquals(1f, SettlementPoints.progress(200, 200, 0), 1e-6f);
+        assertEquals(0f, UiMotion.easeOut(0f), 1e-6f);
+        assertEquals(1f, UiMotion.easeOut(1f), 1e-6f);
+        assertTrue(UiMotion.easeOut(0.5f) > 0.5f);
+        assertEquals(0f, UiMotion.progress(100, 200, 500), 1e-6f);
+        assertEquals(0.5f, UiMotion.progress(450, 200, 500), 1e-6f);
+        assertEquals(1f, UiMotion.progress(900, 200, 500), 1e-6f);
+        assertEquals(1f, UiMotion.progress(200, 200, 0), 1e-6f);
     }
 }

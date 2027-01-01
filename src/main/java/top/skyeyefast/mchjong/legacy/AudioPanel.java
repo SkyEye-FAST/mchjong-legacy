@@ -18,18 +18,18 @@ final class AudioPanel {
         volume(x, screen.row(0), width, mouseX, 1, "effects_volume", settings.effectsVolume, true);
         screen.option(1, "countdown", null, settings.countdownSounds,
             () -> settings.countdownSounds = !settings.countdownSounds);
-        screen.option(2, "audio_preview", null, null, () -> screen.audio().preview(settings));
+        screen.option(2, "audio_preview", null, null, TableAudio::preview);
         screen.option(3, "voice", I18n.format("settings.mchjong.voice." + (settings.voices ? "selected" : "off")),
             null, () -> {
                 settings.voices = !settings.voices;
-                screen.audio().stopVoices();
+                TableAudio.settingsChanged();
                 screen.clearTargets();
             });
         volume(x, screen.row(4), width, mouseX, 2, "voice_volume", settings.voiceVolume, settings.voices);
         screen.option(5, "voice_preset", VoicePresets.label(settings.voicePreset), null,
             settings.voices && VoicePresets.hasChoices() ? () -> {
                 settings.voicePreset = VoicePresets.next(settings.voicePreset);
-                screen.audio().stopVoices();
+                TableAudio.settingsChanged();
                 ClientVoices.select(settings.voicePreset);
             } : null);
     }
@@ -62,6 +62,6 @@ final class AudioPanel {
         settings.voiceVolume = .8;
         settings.voices = true;
         settings.countdownSounds = true;
-        screen.audio().stopVoices();
+        TableAudio.settingsChanged();
     }
 }

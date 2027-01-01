@@ -51,7 +51,6 @@ final class CalculatorScreen extends GuiScreen {
     private CalculatorReceipt receipt;
     private ReplayPage subpage;
     private Dropdown dropdown;
-    private TableSettings cachedSettings;
     private int variant, preset;
     private boolean situationPage;
     private int resultsScroll, maxResultsScroll, resultsContentH;
@@ -75,7 +74,13 @@ final class CalculatorScreen extends GuiScreen {
         syncPresetSelection(input.rules());
     }
 
-    CalculatorScreen(GuiScreen parent, List<CalculatorInput> wins) {
+    /** Opens the player's own hand at a table, or its situation when the hand cannot be read. */
+    static CalculatorScreen live(TableScreen table) { return new CalculatorScreen(table, List.of()); }
+
+    /** Opens a hand such as a winning position from a settlement or replay; closing returns to {@code parent}. */
+    CalculatorScreen(GuiScreen parent, CalculatorInput input) { this(parent, List.of(input)); }
+
+    private CalculatorScreen(GuiScreen parent, List<CalculatorInput> wins) {
         this.parent = parent;
         this.wins = wins;
         if (!wins.isEmpty()) loadWinner(0);
@@ -201,11 +206,7 @@ final class CalculatorScreen extends GuiScreen {
     }
 
     boolean showExplanationMarks() {
-        if (parent instanceof TableScreen table) {
-            return table.renderer.controller.settings.show(TableSettings.Information.EXPLANATION_MARKS);
-        }
-        if (cachedSettings == null) cachedSettings = new TableSettings();
-        return cachedSettings.show(TableSettings.Information.EXPLANATION_MARKS);
+        return TableSettings.get().show(TableSettings.Information.EXPLANATION_MARKS);
     }
 
     void openHelp(String title, String description, RuleHelp.Topic topic) {
@@ -798,7 +799,7 @@ final class CalculatorScreen extends GuiScreen {
                     long gain = score.winnerGain();
                     String gainText = (gain > 0 ? "+" : "") + gain;
                     int gainScale = fontRenderer.getStringWidth(gainText) * 2 <= w && viewportH >= 84 ? 2 : 1;
-                    if (draw) TableResults.big(gainText, x, y, w, deltaColor(gain), gainScale);
+                    if (draw) MahjongUi.big(true, gainText, x, y, deltaColor(gain), gainScale, -1);
                     y += gainScale * 8 + 4;
                     String grade = score.nativeScore() instanceof HandScore riichi
                         ? CalculatorReceipt.riichiGrade(riichi, draft.owner() == 0) : null;
@@ -1169,7 +1170,7 @@ final class CalculatorScreen extends GuiScreen {
         }
     }
 
-    void mouseDrag(int x, int y, int button) {
+    void mouseDrag(int x, int y, int button, long elapsed) {
         if (button != 0) return;
         if (dragResults && maxResultsScroll > 0) {
             resultsScroll = Math.clamp((y - resBoxY) * maxResultsScroll / Math.max(1, resBoxH), 0, maxResultsScroll);
@@ -1183,7 +1184,7 @@ final class CalculatorScreen extends GuiScreen {
     }
 
     @Override protected void mouseClickMove(int x, int y, int button, long timeSinceLastClick) {
-        mouseDrag(x, y, button);
+        mouseDrag(x, y, button, timeSinceLastClick);
     }
 
     @Override protected void mouseReleased(int x, int y, int button) {

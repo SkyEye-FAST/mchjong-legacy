@@ -32,14 +32,6 @@ final class Equipment {
     static final int BOX_GUI = 8;
     static final String DEFAULT_FACE_PRESET = "mchjong:kansai";
     static final List<String> PRESETS = List.of("kansai", "kanto", "hong_kong", "sichuan", "taiwan", "fujian");
-    static final List<String> BACK_PRESETS = buildBackPresets();
-
-    private static List<String> buildBackPresets() {
-        var list = new java.util.ArrayList<String>(1 + BuiltinPresets.BACKS.size());
-        list.add(VoicePresets.DEFAULT);
-        for (var id : BuiltinPresets.BACKS) list.add(id.toString());
-        return List.copyOf(list);
-    }
     static final List<Integer> STICKS = List.of(-10000, 0, 100, 1000, 5000, 10000);
     static final List<Integer> CARDS = List.of(-500, 0, 1, 8, 10, 50, 100);
     static final Item TILE = new TileItem(), CLOTH = new Supply("table_cloth");
@@ -358,7 +350,7 @@ final class Equipment {
                 int id = tileId(stack);
                 String facePreset = preset(stack);
                 if (id == Tile.ABSENT) lines.add(text("item.mchjong.blank"));
-                else lines.add(TileFaces.tileLabel(id, TableSettings.notationPreference(), facePreset));
+                else lines.add(TileFaces.tileLabel(id, TableSettings.get().notation, facePreset));
                 if (id >= 0) lines.add(ClientPresets.label(top.skyeyefast.mchjong.config.PresetArchives.Kind.FACE, facePreset));
                 int dye = color(stack);
                 if (dye >= 0) lines.add(text("item.fireworksCharge." + EnumDyeColor.byMetadata(dye).getTranslationKey()));

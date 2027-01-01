@@ -279,12 +279,6 @@ final class RoomLobby extends LobbyUi {
         MahjongUi.endScissor();
     }
 
-    static void portrait(TableView.Member member, int x, int y, int size) { PlayerPortrait.draw(member, x, y, size); }
-
-    static void portrait(java.util.UUID id, boolean bot, boolean maid, String name, int x, int y, int size) {
-        PlayerPortrait.draw(id, bot, maid, name, x, y, size, 1);
-    }
-
     private boolean hasBotDropdown(int seat) {
         int count = 0;
         for (var option : view.controls()) {

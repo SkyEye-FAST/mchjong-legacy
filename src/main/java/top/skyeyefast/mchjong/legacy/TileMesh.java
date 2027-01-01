@@ -11,7 +11,6 @@ import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.Vec3d;
 import org.lwjgl.opengl.GL11;
-import top.skyeyefast.mchjong.engine.RiichiView;
 
 /** The main mod's clipped tile envelope, in blocks, batched by material for the seated view. */
 final class TileMesh {
@@ -26,7 +25,7 @@ final class TileMesh {
 
     private record Vertex(float x, float y, float z, float u, float v, float nx, float ny, float nz, boolean bevel) {}
     private static final List<Vertex> BODY = new ArrayList<>(), REAR = new ArrayList<>(),
-        PLATE = new ArrayList<>(), PATTERN = new ArrayList<>();
+        PLATE = new ArrayList<>(), PATTERN = new ArrayList<>(), PROJECTED = new ArrayList<>();
     static {
         band(REAR, CAP, -D, RIM, -.0343f);
         band(REAR, RIM, -.0343f, RIM, -.011f);
@@ -37,6 +36,7 @@ final class TileMesh {
         band(PLATE, RIM, .0343f, CAP, .0359f);
         cap(PLATE, .0359f, false);
         cap(PATTERN, -D - .0001f, true);
+        cap(PROJECTED, 0, false);
     }
 
     private static float[] ring(float w, float h, float r) {
@@ -84,7 +84,7 @@ final class TileMesh {
     private final TableAppearance glassAppearance;
     private final ResourceLocation glassMaterial;
     private final double sx, sy, sz;
-    private final List<Vertex> artwork, rearArtwork;
+    private final List<Vertex> artwork, rearArtwork, projectedArtwork;
     private boolean item;
 
     static ResourceLocation material(Equipment.Material material) {
@@ -103,13 +103,18 @@ final class TileMesh {
         float w = .048f, h = .073f;
         var crop = TileFaces.crop(h / w * dimensions.ratio() / TileDimensions.CANONICAL.ratio());
         float u = crop.u(), v = crop.v();
-        artwork = List.of(new Vertex(-w, -h, D, u, 1-v, 0, 0, 1, false), new Vertex(w, -h, D, 1-u, 1-v, 0, 0, 1, false),
-            new Vertex(w, h, D, 1-u, v, 0, 0, 1, false), new Vertex(-w, h, D, u, v, 0, 0, 1, false));
+        artwork = engraving(D, w, h, u, v);
+        projectedArtwork = engraving(.0004f, w, h, u, v);
         // Mirrored engraving on the rear of the opaque white plate, visible through a Washizu glass tile.
         rearArtwork = List.of(new Vertex(w, -h, .0255f - .0004f, u, 1-v, 0, 0, -1, false),
             new Vertex(-w, -h, .0255f - .0004f, 1-u, 1-v, 0, 0, -1, false),
             new Vertex(-w, h, .0255f - .0004f, 1-u, v, 0, 0, -1, false),
             new Vertex(w, h, .0255f - .0004f, u, v, 0, 0, -1, false));
+    }
+
+    private static List<Vertex> engraving(float z, float w, float h, float u, float v) {
+        return List.of(new Vertex(-w, -h, z, u, 1-v, 0, 0, 1, false), new Vertex(w, -h, z, 1-u, 1-v, 0, 0, 1, false),
+            new Vertex(w, h, z, 1-u, v, 0, 0, 1, false), new Vertex(-w, h, z, u, v, 0, 0, 1, false));
     }
 
     private void add(int tile, Vec3d pos, double yaw, double pitch, int outline, boolean glass, boolean rearFace) {
@@ -132,25 +137,6 @@ final class TileMesh {
         }
     }
 
-    void place(ChineseTableScene.Piece piece, double lift, boolean highlight) {
-        place(piece, lift, highlight, 0, false);
-    }
-
-    void place(ChineseTableScene.Piece piece, double lift, boolean highlight, float lean) {
-        place(piece, lift, highlight, lean, false);
-    }
-
-    void place(ChineseTableScene.Piece piece, double lift, boolean highlight, float lean, boolean glass) {
-        boolean rearFace = glass && !piece.back() && !piece.flat() && piece.area() == ChineseTableScene.Area.HAND;
-        add(piece.back() && !glass ? -1 : piece.tile(), SeatedLean.center(piece, lean).add(0, lift, 0),
-            Math.toRadians(piece.yaw()), Math.toRadians(SeatedLean.pitch(piece, lean)),
-            highlight ? MahjongUi.GOLD : 0, glass, rearFace);
-    }
-
-    void place(TableAnimator.Sample sample, Vec3d extraOffset, double lift, boolean highlight, float lean, boolean glass) {
-        place(sample, extraOffset, lift, highlight ? MahjongUi.GOLD : 0, lean, glass);
-    }
-
     void place(TableAnimator.Sample sample, Vec3d extraOffset, double lift, int outline, float lean, boolean glass) {
         boolean applyLean = lean > 0 && !sample.flat() && sample.pitch() == 0;
         Vec3d pos = sample.position();
@@ -168,58 +154,24 @@ final class TileMesh {
             Math.toRadians(sample.yaw()), Math.toRadians(pitch), outline, glass, rearFace);
     }
 
-    void place(PublicBoard.Pose pose) {
-        boolean rearFace = pose.glass() && pose.tilt() == 0 && pose.area() == ChineseTableScene.Area.HAND.ordinal();
-        add(pose.tile(), pose.position(), pose.yaw(), pose.tilt() * Math.PI / 2, 0, pose.glass(), rearFace);
-    }
-
     void place(int tile, Vec3d position, double yaw, double pitch, boolean glass) {
         add(tile, position, yaw, pitch, 0, glass, false);
     }
 
-    void place(int tile, Vec3d position, double yaw, double pitch, boolean glass, boolean rearFace) {
-        add(tile, position, yaw, pitch, 0, glass, rearFace);
-    }
-
-    void placeProjectedFace(TableAnimator.Sample sample) {
-        if (sample.tile() < 0) return;
+    /**
+     * Another player's standing glass tile is hard to read through its body, so its face also lies on the cloth in
+     * front of it, turned to that player like a discard. A tile still on its way to the rail gets it when it lands.
+     */
+    void project(TableAnimator.Sample sample) {
+        if (sample.area() != ChineseTableScene.Area.HAND || sample.flat() || sample.back() || sample.tile() < 0) return;
         Vec3d outward = TableGeometry.orient(0, 0, 1, sample.seat());
-        Vec3d pos = sample.position().subtract(outward.scale(sample.dimensions().depth() / 2.0 + 0.005 + sample.dimensions().height() / 2.0));
+        var size = sample.dimensions();
+        if (Math.abs(sample.position().dotProduct(outward) - RiichiTableScene.HAND_Z) > 1e-4
+            || Math.abs(sample.position().y - TableGeometry.FELT_Y - size.height() / 2) > 1e-4) return;
+        Vec3d pos = sample.position().subtract(outward.scale(size.depth() / 2 + .005 + size.height() / 2));
         double yaw = Math.toRadians(sample.yaw());
-        double pitch = -Math.PI / 2.0;
-        var pose = new Pose(new Vec3d(pos.x, TableGeometry.FELT_Y + 0.002, pos.z),
-            Math.cos(yaw), Math.sin(yaw), Math.cos(pitch), Math.sin(pitch), 0, true, false);
-        projectedFaces.computeIfAbsent(faceset.texture(sample.tile(), !item), _ -> new ArrayList<>()).add(pose);
-    }
-
-    void deal(RiichiView view, ChineseTableScene.Piece target,
-              double fraction, long started, long now, float lean) {
-        deal(view, target, fraction, started, now, lean, false, false);
-    }
-
-    void deal(RiichiView view, ChineseTableScene.Piece target,
-              double fraction, long started, long now, float lean, boolean holeWall, boolean glass) {
-        double progress = ImmersiveMotion.smooth(fraction);
-        Vec3d from;
-        double startYaw;
-        if (holeWall) {
-            var source = RiichiTableScene.holePiece(view, target.seat(), target.index());
-            from = source.position();
-            startYaw = source.yaw();
-        } else {
-            int players = view.rules().players(), offset = Math.floorMod(target.seat() - view.dealer(), players);
-            int index = target.index();
-            int slot = index < 12 ? index / 4 * players * 4 + offset * 4 + index % 4
-                : index == 12 ? 12 * players + offset : 13 * players;
-            var source = RiichiTableScene.wallPiece(view, slot, true);
-            from = source.position();
-            startYaw = source.yaw();
-        }
-        var center = from.add(SeatedLean.center(target, lean).subtract(from).scale(progress)).add(0,
-            fraction == 0 ? WallLift.offset(started, now) : Math.sin(Math.PI * fraction) * .16, 0);
-        double yaw = Math.toRadians(startYaw + Math.IEEEremainder(target.yaw() - startYaw, 360) * progress);
-        double pitch = Math.toRadians(90 + (SeatedLean.pitch(target, lean) - 90) * progress);
-        add(fraction < .45 || (target.back() && !glass) ? -1 : target.tile(), center, yaw, pitch, 0, glass, false);
+        projectedFaces.computeIfAbsent(faceset.texture(sample.tile(), !item), _ -> new ArrayList<>())
+            .add(new Pose(new Vec3d(pos.x, TableGeometry.FELT_Y, pos.z), Math.cos(yaw), Math.sin(yaw), 0, -1, 0, true, false));
     }
 
     static void item(net.minecraft.item.ItemStack stack) {
@@ -253,6 +205,11 @@ final class TileMesh {
             draw(material, BODY, opaqueTiles, appearance.bodyTint());
             draw(ClientPresets.back(appearance.backPreset(), BACK), PATTERN, opaqueTiles, 0xffffffff);
         }
+        // The faces on the cloth lie under the glass tiles they belong to.
+        projectedFaces.forEach((texture, poses) -> {
+            draw(PLAIN, PROJECTED, poses, 0xffffffff);
+            draw(texture, projectedArtwork, poses, 0xffffffff);
+        });
         if (!glassTiles.isEmpty()) {
             // Paint the opaque white face plate and full-opacity engravings before the translucent glass body.
             draw(blank ? glassMaterial : PLAIN, PLATE, glassTiles, blank ? glassAppearance.bodyTint() : 0xffffffff);
@@ -261,9 +218,6 @@ final class TileMesh {
             draw(glassMaterial, REAR, glassTiles, glassAppearance.backTint());
             draw(glassMaterial, BODY, glassTiles, glassAppearance.bodyTint());
             draw(ClientPresets.back(glassAppearance.backPreset(), BACK), PATTERN, glassPatternTiles, 0xffffffff);
-        }
-        if (!projectedFaces.isEmpty()) {
-            projectedFaces.forEach((texture, poses) -> draw(texture, artwork, poses, 0xffffffff));
         }
         drawOutlines();
         GlStateManager.disableBlend();

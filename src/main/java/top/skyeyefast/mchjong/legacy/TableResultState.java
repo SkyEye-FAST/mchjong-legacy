@@ -7,8 +7,10 @@ import java.util.Locale;
 import java.util.UUID;
 import java.util.function.IntFunction;
 import java.util.function.IntPredicate;
+import java.util.stream.IntStream;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.I18n;
+import net.minecraft.util.text.TextFormatting;
 import top.skyeyefast.mchjong.engine.*;
 
 /** Unified settlement model shared by live tables and replay screens across all six variants. */
@@ -17,10 +19,10 @@ record TableResultState(String heading, int viewerSeat, List<Seat> seats, List<W
                         List<Double> finalScores, List<String> payments, List<PointTransfer> transfers,
                         int dealer, int firstDealer, boolean sharedRanks, RiichiView.Washizu washizu,
                         boolean holeWall, IntPredicate glassTile) {
-    record Seat(long points, List<Integer> hand, List<Meld> melds, List<Integer> extras, boolean exposed,
-                String name, UUID id, boolean bot, boolean maid, String status, int statusColor,
-                MahjongVariant variant) {
+    record Seat(long points, List<Integer> hand, List<Meld> melds, boolean exposed,
+                String name, UUID id, boolean bot, boolean maid, String status, MahjongVariant variant) {
         boolean occupied() { return id != null || bot || maid; }
+        MeldLayout layout(Meld meld, int owner) { return MeldLayout.of(meld, owner, variant, exposed); }
     }
 
     record Row(String label, String awardKey, String badge, String voice) {}
@@ -39,6 +41,25 @@ record TableResultState(String heading, int viewerSeat, List<Seat> seats, List<W
         payments = List.copyOf(payments);
         transfers = List.copyOf(transfers);
         if (glassTile == null) glassTile = _ -> false;
+    }
+
+    /** The same settlement from another seat. Taiwanese Mahjong never shows the other players' concealed tiles. */
+    TableResultState withViewer(int viewer) {
+        var visible = seats;
+        var waits = drawWaits;
+        if (seats.getFirst().variant() == MahjongVariant.TAIWAN) {
+            visible = new ArrayList<>(seats.size());
+            for (int i = 0; i < seats.size(); i++) {
+                var p = seats.get(i);
+                visible.add(new Seat(p.points(), i == viewer ? p.hand() : Collections.nCopies(p.hand().size(), Tile.HIDDEN),
+                    ReplayFrame.hiddenClosedMelds(p.melds(), i, viewer), i == viewer, p.name(), p.id(), p.bot(),
+                    p.maid(), p.status(), p.variant()));
+            }
+            if (!waits.isEmpty()) waits = IntStream.range(0, seats.size())
+                .mapToObj(i -> i == viewer ? drawWaits.get(i) : List.<Integer>of()).toList();
+        }
+        return new TableResultState(heading, viewer, visible, wins, waits, deltas, finalRanks, finalScores, payments,
+            transfers, dealer, firstDealer, sharedRanks, washizu, holeWall, glassTile);
     }
 
     long delta(int seat) { return seat >= 0 && seat < deltas.size() ? deltas.get(seat) : 0; }
@@ -94,11 +115,10 @@ record TableResultState(String heading, int viewerSeat, List<Seat> seats, List<W
         return List.copyOf(waits);
     }
 
-    private static List<Integer> riichiNotes(long honbaPoints, long depositPoints) {
-        return List.of();
-    }
+    /** Names inside a sentence are set apart in gold. */
+    private static String accent(String name) { return TextFormatting.GOLD + name + TextFormatting.RESET; }
 
-    private static List<String> riichiNoteStrings(long honbaPoints, long depositPoints) {
+    static List<String> riichiNotes(long honbaPoints, long depositPoints) {
         if (honbaPoints == 0 && depositPoints == 0) return List.of();
         var notes = new ArrayList<String>(2);
         if (honbaPoints != 0) notes.add(I18n.format("ui.mchjong.result_honba", honbaPoints));
@@ -106,13 +126,16 @@ record TableResultState(String heading, int viewerSeat, List<Seat> seats, List<W
         return List.copyOf(notes);
     }
 
-    private static String riichiGrade(HandScore score, boolean dealer) {
-        if (score.yakuman() > 0) return CalculatorReceipt.riichiGrade(score, dealer);
+    /** The name of a limit or yakuman, or an empty text below the limits. */
+    static String riichiGrade(HandScore score, boolean dealer) {
+        int units = score.yakuman();
+        if (units > 0) return units > 6 ? I18n.format("ui.mchjong.yakuman", units)
+            : I18n.format(units > 1 ? "score.mchjong.yakuman_" + units : "score.mchjong.yakuman");
         String limit = ScoreAnnouncements.limit(score, dealer);
         return limit == null ? "" : I18n.format(ScoreAnnouncements.SUBTITLES.get(limit));
     }
 
-    private static List<Row> riichiRows(YakuSelection selection, List<ScoreAnnouncements.Row> rawRows) {
+    static List<Row> riichiRows(YakuSelection selection, List<ScoreAnnouncements.Row> rawRows) {
         var language = Minecraft.getMinecraft().gameSettings.language;
         var result = new ArrayList<Row>(rawRows.size());
         for (var row : rawRows) {
@@ -128,6 +151,48 @@ record TableResultState(String heading, int viewerSeat, List<Seat> seats, List<W
             result.add(new Row(label, awardKey, badge, row.voice()));
         }
         return List.copyOf(result);
+    }
+
+    static List<Row> mcrRows(McrHandScore score) {
+        return score.fans().stream().map(fan -> {
+            String key = "mcr.mchjong.fan." + (fan.mixedKongPair() ? "mixed_kong_pair" : fan.id().toLowerCase(Locale.ROOT));
+            return new Row(I18n.format(key) + " ×" + fan.count(), key, Integer.toString(fan.points()), null);
+        }).toList();
+    }
+
+    static List<Row> sichuanRows(SichuanRules rules, SichuanSettlement.Score score) {
+        if (score.patterns().isEmpty())
+            return List.of(new Row(I18n.format("sichuan.mchjong.fan.basic"), "sichuan.mchjong.fan.basic", "", null));
+        return score.patterns().stream().distinct().map(fan -> {
+            String key = "sichuan.mchjong.fan." + (fan == SichuanSettlement.Fan.ROOT && !rules.separateKongFan()
+                ? "root_with_kong" : fan.name().toLowerCase(Locale.ROOT));
+            return new Row(I18n.format(key), key, "×" + Collections.frequency(score.patterns(), fan), null);
+        }).toList();
+    }
+
+    static List<Row> taiwanRows(List<TaiwanHandAnalyzer.Award> awards, YakuSelection selection) {
+        return awards.stream().map(award -> {
+            String key = award.nativePattern() == null ? null
+                : "taiwan.mchjong.pattern." + award.nativePattern().name().toLowerCase(Locale.ROOT);
+            var custom = key == null ? selection.find(award.id()) : null;
+            String label = key != null ? I18n.format(key) : custom == null ? award.id()
+                : custom.name().get(Minecraft.getMinecraft().gameSettings.language);
+            return new Row(label, key, I18n.format("taiwan.mchjong.tai", award.tai()), null);
+        }).toList();
+    }
+
+    static List<Row> hongKongRows(HongKongHandScore score) {
+        return score.awards().stream().map(award -> new Row(I18n.format("hong_kong.mchjong.pattern." + award.id()), null,
+            I18n.format("hong_kong.mchjong.faan", award.faan()), null)).toList();
+    }
+
+    static List<Row> zungJungRows(ZungJungHandScore score) {
+        if (score.awards().isEmpty())
+            return List.of(new Row(I18n.format("zung_jung.mchjong.chicken_hand"), null, zungJungPoints(score.points()), null));
+        return score.awards().stream().map(award -> {
+            String key = "zung_jung.mchjong.pattern." + award.id();
+            return new Row(I18n.format(key), key, zungJungPoints(award.points()), null);
+        }).toList();
     }
 
     static String formatNote(TableView.BillNote note, IntFunction<String> nameFn) {
@@ -162,14 +227,13 @@ record TableResultState(String heading, int viewerSeat, List<Seat> seats, List<W
         return I18n.format(points == 1 ? "zung_jung.mchjong.points.one" : "zung_jung.mchjong.points.other", points);
     }
 
-    static String variantHeading(String variant, boolean draw, int winnerCount) {
+    static String variantHeading(String variant, boolean draw) {
         return switch (variant) {
             case "mcr" -> I18n.format(draw ? "mcr.mchjong.draw_result" : "mcr.mchjong.results");
             case "taiwan" -> I18n.format(draw ? "taiwan.mchjong.draw_result" : "taiwan.mchjong.results");
             case "hong_kong" -> I18n.format(draw ? "result.mchjong.exhaustive" : "hong_kong.mchjong.results");
             case "zung_jung" -> I18n.format(draw ? "result.mchjong.exhaustive" : "zung_jung.mchjong.results");
-            case "sichuan" -> I18n.format(draw ? "sichuan.mchjong.exhaustive"
-                : winnerCount >= 3 ? "sichuan.mchjong.three_winners" : "sichuan.mchjong.results");
+            case "sichuan" -> I18n.format(draw ? "sichuan.mchjong.exhaustive" : "sichuan.mchjong.three_winners");
             default -> I18n.format("settings.mchjong.info.results");
         };
     }
@@ -184,9 +248,8 @@ record TableResultState(String heading, int viewerSeat, List<Seat> seats, List<W
                 String status = riichi.exhaustiveDraw()
                     ? I18n.format(s.exposed() ? "ui.mchjong.tenpai" : "ui.mchjong.noten")
                     : I18n.format("ui.mchjong.no_winner");
-                int color = riichi.exhaustiveDraw() && s.exposed() ? MahjongUi.POSITIVE : MahjongUi.MUTED;
-                seats.add(new Seat(s.points(), s.hand(), s.melds(), s.extras(), s.exposed(),
-                    nameFn.apply(i), null, m.bot(), m.maid(), status, color, MahjongVariant.RIICHI));
+                seats.add(new Seat(s.points(), s.hand(), s.melds(), s.exposed(),
+                    nameFn.apply(i), m.id(), m.bot(), m.maid(), status, MahjongVariant.RIICHI));
             }
             var wins = new ArrayList<Win>(riichi.wins().size());
             boolean nagashi = "nagashi".equals(riichi.result());
@@ -200,12 +263,12 @@ record TableResultState(String heading, int viewerSeat, List<Seat> seats, List<W
                 long delta = w.seat() < riichi.deltas().size() ? riichi.deltas().get(w.seat()) : 0;
                 long depositPoints = !nagashi && i == 0 ? Math.max(0, delta - handPoints - honbaPoints) : 0;
                 String source = w.from() < 0 ? I18n.format("result.mchjong." + riichi.result())
-                    : I18n.format("ui.mchjong.ron_from", nameFn.apply(w.from()));
+                    : I18n.format("ui.mchjong.ron_from", accent(nameFn.apply(w.from())));
                 String subtotal = score.yakuman() > 0 ? "" : I18n.format("ui.mchjong.han_fu", score.han(), score.fu());
                 String limit = ScoreAnnouncements.limit(score, w.seat() == riichi.dealer());
                 wins.add(new Win(w.seat(), w.tile(), source, subtotal, riichiRows(riichi.rules().yakuSelection(), ScoreAnnouncements.rows(riichi, w)),
                     riichiGrade(score, w.seat() == riichi.dealer()), limit, dora,
-                    riichi.seats().get(w.seat()).riichi() ? ura : List.of(), handPoints, riichiNoteStrings(honbaPoints, depositPoints)));
+                    riichi.seats().get(w.seat()).riichi() ? ura : List.of(), handPoints, riichiNotes(honbaPoints, depositPoints)));
             }
             int firstDealer = Math.floorMod(riichi.dealer() - riichi.round(), riichi.rules().players());
             boolean holeWall = riichi.rules().holeWall();
@@ -223,13 +286,8 @@ record TableResultState(String heading, int viewerSeat, List<Seat> seats, List<W
             var s = game.seats().get(i);
             var m = view.members().get(i);
             String status = "";
-            int statusColor = MahjongUi.MUTED;
             if (i < view.drawStatuses().size()) {
-                String key = view.drawStatuses().get(i);
-                status = I18n.format(key);
-                statusColor = key.endsWith(".won") ? MahjongUi.GOLD
-                    : key.endsWith(".ready") ? MahjongUi.POSITIVE
-                    : key.contains("flower_pig") ? MahjongUi.NEGATIVE : MahjongUi.MUTED;
+                status = I18n.format(view.drawStatuses().get(i));
             } else if ("mcr".equals(view.variant())) {
                 status = I18n.format("mcr.mchjong.flowers", s.extras().size());
             } else if ("taiwan".equals(view.variant())) {
@@ -237,14 +295,11 @@ record TableResultState(String heading, int viewerSeat, List<Seat> seats, List<W
             } else if ("hong_kong".equals(view.variant()) && !s.extras().isEmpty()) {
                 status = I18n.format("hong_kong.mchjong.flowers", s.extras().size());
             } else if ("sichuan".equals(view.variant())) {
-                boolean won = game.winners().contains(i);
-                status = won ? I18n.format("sichuan.mchjong.won")
-                    : s.voidSuit() >= 0 ? I18n.format("sichuan.mchjong.void_short." + s.voidSuit()) : "";
-                statusColor = won ? MahjongUi.GOLD : MahjongUi.MUTED;
+                status = sichuanStatus(game.winners().contains(i), s.voidSuit());
             }
             boolean exposed = s.exposed() || s.hand().stream().anyMatch(t -> t >= 0);
-            seats.add(new Seat(s.points(), s.hand(), s.melds(), s.extras(), exposed,
-                nameFn.apply(i), null, m.bot(), m.maid(), status, statusColor, variant));
+            seats.add(new Seat(s.points(), s.hand(), s.melds(), exposed,
+                nameFn.apply(i), m.id(), m.bot(), m.maid(), status, variant));
         }
 
         var wins = new ArrayList<Win>();
@@ -259,7 +314,7 @@ record TableResultState(String heading, int viewerSeat, List<Seat> seats, List<W
             }
             String source = bill.supplier() == null
                 ? I18n.format("taiwan.mchjong.action.self_drawn")
-                : I18n.format("taiwan.mchjong.win_from", nameFn.apply(bill.supplier()));
+                : I18n.format("taiwan.mchjong.win_from", accent(nameFn.apply(bill.supplier())));
             String total = bill.rawTai() == bill.tai() ? I18n.format("taiwan.mchjong.tai", bill.tai())
                 : bill.rawTai() + " → " + I18n.format("taiwan.mchjong.tai", bill.tai());
             long gain = bill.winner() < game.deltas().size() ? game.deltas().get(bill.winner()) : 0;
@@ -268,15 +323,17 @@ record TableResultState(String heading, int viewerSeat, List<Seat> seats, List<W
             for (var bill : view.scoreBills()) {
                 var rows = new ArrayList<Row>(bill.rows().size());
                 for (var r : bill.rows()) {
-                    String badge = r.valueKey() == null ? (r.valueArg() == 0 ? "" : Integer.toString(r.valueArg()))
-                        : I18n.format(r.valueKey(), r.valueArg());
-                    rows.add(new Row(I18n.format(r.key()) + r.suffix(), r.key(), badge, null));
+                    // A Sichuan fan has no value of its own: its count stands in the value column.
+                    boolean valued = r.valueKey() != null || r.valueArg() != 0;
+                    String badge = r.valueKey() != null ? I18n.format(r.valueKey(), r.valueArg())
+                        : valued ? Integer.toString(r.valueArg()) : r.suffix().trim();
+                    rows.add(new Row(I18n.format(r.key()) + (valued ? r.suffix() : ""), r.key(), badge, null));
                 }
                 String source;
                 if ("sichuan".equals(view.variant())) {
-                    source = I18n.format(bill.sourceKey()) + (bill.fromSeat() >= 0 ? "  " + nameFn.apply(bill.fromSeat()) : "");
+                    source = I18n.format(bill.sourceKey()) + (bill.fromSeat() >= 0 ? "  " + accent(nameFn.apply(bill.fromSeat())) : "");
                 } else if (bill.fromSeat() >= 0) {
-                    source = I18n.format(bill.sourceKey(), nameFn.apply(bill.fromSeat()));
+                    source = I18n.format(bill.sourceKey(), accent(nameFn.apply(bill.fromSeat())));
                 } else {
                     source = I18n.format(bill.sourceKey());
                 }
@@ -289,12 +346,15 @@ record TableResultState(String heading, int viewerSeat, List<Seat> seats, List<W
         }
         var payments = new ArrayList<String>(view.billNotes().size());
         for (var note : view.billNotes()) payments.add(formatNote(note, nameFn));
-        boolean draw = wins.isEmpty();
-        var heading = variantHeading(view.variant(), draw, game.winners().size());
-        var drawWaits = view.drawWaits().isEmpty() ? List.<List<Integer>>of() : view.drawWaits();
-        return new TableResultState(heading, view.viewer(), seats, wins, drawWaits,
+        // An exhausted wall in Sichuan mahjong can follow one or two wins.
+        var heading = variantHeading(view.variant(), wins.isEmpty() || !view.drawStatuses().isEmpty());
+        return new TableResultState(heading, view.viewer(), seats, wins, view.drawWaits(),
             game.deltas(), ranks(seats, 0, true), List.of(), payments,
-            view.settlementTransfers(), game.dealer(), 0, true, null, false, _ -> false);
+            view.settlementTransfers(), game.dealer(), 0, true, null, false, _ -> false).withViewer(view.viewer());
+    }
+
+    private static String sichuanStatus(boolean won, int voidSuit) {
+        return won ? I18n.format("sichuan.mchjong.won") : voidSuit >= 0 ? I18n.format("sichuan.mchjong.suit." + voidSuit) : "";
     }
 
     static TableResultState fromReplay(ReplayMatch match, int index, int viewer, IntFunction<String> nameFn) {
@@ -313,9 +373,8 @@ record TableResultState(String heading, int viewerSeat, List<Seat> seats, List<W
                     String status = exhaustive
                         ? I18n.format(s.exposed() ? "ui.mchjong.tenpai" : "ui.mchjong.noten")
                         : I18n.format("ui.mchjong.no_winner");
-                    int color = exhaustive && s.exposed() ? MahjongUi.POSITIVE : MahjongUi.MUTED;
-                    seats.add(new Seat(s.points(), s.hand(), s.melds(), s.norths(), s.exposed(),
-                        nameFn.apply(i), p.id(), p.bot(), false, status, color, MahjongVariant.RIICHI));
+                    seats.add(new Seat(s.points(), s.hand(), s.melds(), s.exposed(),
+                        nameFn.apply(i), p.id(), p.bot(), s.entityBot(), status, MahjongVariant.RIICHI));
                 }
                 var wins = new ArrayList<Win>(h.wins().size());
                 for (var w : h.wins()) {
@@ -326,13 +385,13 @@ record TableResultState(String heading, int viewerSeat, List<Seat> seats, List<W
                     long honbaPoints = (long) w.honba() * 100 * (players - 1);
                     long depositPoints = w.sticks() * 1000L;
                     String source = w.from() < 0 ? I18n.format("result.mchjong." + h.result())
-                        : I18n.format("ui.mchjong.ron_from", nameFn.apply(w.from()));
+                        : I18n.format("ui.mchjong.ron_from", accent(nameFn.apply(w.from())));
                     String subtotal = score.yakuman() > 0 ? "" : I18n.format("ui.mchjong.han_fu", score.han(), score.fu());
                     wins.add(new Win(w.seat(), w.tile(), source, subtotal,
                         riichiRows(replay.rules().yakuSelection(), rawRows),
                         riichiGrade(score, w.seat() == h.dealer()), null,
                         h.dora(), h.finalSeats().get(w.seat()).riichi() ? h.ura() : List.of(),
-                        handPoints, riichiNoteStrings(honbaPoints, depositPoints)));
+                        handPoints, riichiNotes(honbaPoints, depositPoints)));
                 }
                 boolean holeWall = replay.rules().holeWall();
                 IntPredicate glass = holeWall ? tile -> tile >= 0 && replay.rules().glassTile(tile) : _ -> false;
@@ -349,9 +408,9 @@ record TableResultState(String heading, int viewerSeat, List<Seat> seats, List<W
                 for (int i = 0; i < 4; i++) {
                     var s = v.seats().get(i);
                     var p = participants.get(i);
-                    seats.add(new Seat(s.points(), s.hand(), s.melds(), s.flowers(), true,
+                    seats.add(new Seat(s.points(), s.hand(), s.melds(), true,
                         nameFn.apply(i), p.id(), p.bot(), false,
-                        I18n.format("mcr.mchjong.flowers", s.flowers().size()), MahjongUi.MUTED, MahjongVariant.MCR));
+                        I18n.format("mcr.mchjong.flowers", s.flowers().size()), MahjongVariant.MCR));
                 }
                 var deltas = new ArrayList<Long>();
                 for (int d : v.result().deltas()) deltas.add((long) d);
@@ -359,15 +418,10 @@ record TableResultState(String heading, int viewerSeat, List<Seat> seats, List<W
                 var wins = new ArrayList<Win>();
                 if (v.result() instanceof McrSettlement.Win w) {
                     transfers.addAll(singleWinnerTransfers(w.winner(), w.deltas()));
-                    var rows = w.score().fans().stream().map(f -> {
-                        String key = "mcr.mchjong.fan." + (f.mixedKongPair() ? "mixed_kong_pair" : f.id().toLowerCase(Locale.ROOT));
-                        return new Row(I18n.format(key) + (f.count() > 1 ? " ×" + f.count() : ""), key,
-                            Integer.toString(f.points()), null);
-                    }).toList();
                     String source = w.fromSeat() < 0 ? I18n.format("mcr.mchjong.action.self_drawn")
-                        : I18n.format("mcr.mchjong.win_from", nameFn.apply(w.fromSeat()));
+                        : I18n.format("mcr.mchjong.win_from", accent(nameFn.apply(w.fromSeat())));
                     wins.add(new Win(w.winner(), w.tile(), source, I18n.format("mcr.mchjong.total_fan", w.score().totalFan()),
-                        rows, "", null, List.of(), List.of(), (long) w.deltas().get(w.winner()), List.of()));
+                        mcrRows(w.score()), "", null, List.of(), List.of(), (long) w.deltas().get(w.winner()), List.of()));
                 }
                 var payments = new ArrayList<String>();
                 for (var penalty : v.penalties()) {
@@ -379,7 +433,7 @@ record TableResultState(String heading, int viewerSeat, List<Seat> seats, List<W
                     }
                     payments.add(I18n.format("mcr.mchjong.penalty", nameFn.apply(penalty.offender()), penalty.deltas().get(penalty.offender())));
                 }
-                yield new TableResultState(variantHeading("mcr", wins.isEmpty(), wins.size()), viewer, seats, wins,
+                yield new TableResultState(variantHeading("mcr", wins.isEmpty()), viewer, seats, wins,
                     List.of(), deltas, ranks(seats, 0, true), List.of(), payments, transfers,
                     v.dealer(), 0, true, null, false, _ -> false);
             }
@@ -392,42 +446,20 @@ record TableResultState(String heading, int viewerSeat, List<Seat> seats, List<W
                 for (int i = 0; i < 4; i++) {
                     var s = last.seats().get(i);
                     var p = participants.get(i);
-                    String status;
-                    int color;
-                    if (result.exhaustive()) {
-                        var ds = result.drawStatus().get(i);
-                        String key = "sichuan.mchjong.draw." + ds.name().toLowerCase(Locale.ROOT);
-                        status = I18n.format(key);
-                        color = ds == SichuanSettlement.DrawStatus.READY ? MahjongUi.POSITIVE
-                            : (ds == SichuanSettlement.DrawStatus.PASSIVE_FLOWER_PIG || ds == SichuanSettlement.DrawStatus.ACTIVE_FLOWER_PIG)
-                                ? MahjongUi.NEGATIVE : MahjongUi.MUTED;
-                    } else {
-                        status = s.won() ? I18n.format("sichuan.mchjong.won")
-                            : s.voidSuit() >= 0 ? I18n.format("sichuan.mchjong.void_short." + s.voidSuit()) : "";
-                        color = s.won() ? MahjongUi.GOLD : MahjongUi.MUTED;
-                    }
-                    seats.add(new Seat(last.scores().get(i), s.hand(), s.melds(), List.of(), true,
-                        nameFn.apply(i), p.id(), p.bot(), false, status, color, MahjongVariant.SICHUAN));
+                    String status = result.exhaustive()
+                        ? I18n.format("sichuan.mchjong.draw." + result.drawStatus().get(i).name().toLowerCase(Locale.ROOT))
+                        : sichuanStatus(s.won(), s.voidSuit());
+                    seats.add(new Seat(last.scores().get(i), s.hand(), s.melds(), true,
+                        nameFn.apply(i), p.id(), p.bot(), false, status, MahjongVariant.SICHUAN));
                 }
                 var wins = new ArrayList<Win>(result.wins().size());
                 for (var w : result.wins()) {
                     var score = w.score();
-                    var rows = new ArrayList<Row>();
-                    if (score.patterns().isEmpty()) {
-                        rows.add(new Row(I18n.format("sichuan.mchjong.fan.basic"), "sichuan.mchjong.fan.basic", "", null));
-                    } else {
-                        for (var f : score.patterns().stream().distinct().toList()) {
-                            long count = score.patterns().stream().filter(o -> o == f).count();
-                            String key = "sichuan.mchjong.fan." + (f == SichuanSettlement.Fan.ROOT && !rules.separateKongFan()
-                                ? "root_with_kong" : f.name().toLowerCase(Locale.ROOT));
-                            rows.add(new Row(I18n.format(key) + " ×" + count, key, "", null));
-                        }
-                    }
                     String sourceKey = w.selfDraw() ? "sichuan.mchjong.self_draw"
                         : w.robbingKong() ? "sichuan.mchjong.robbing_kong" : "sichuan.mchjong.discard_win";
-                    String source = I18n.format(sourceKey) + (w.supplier() >= 0 ? "  " + nameFn.apply(w.supplier()) : "");
+                    String source = I18n.format(sourceKey) + (w.supplier() >= 0 ? "  " + accent(nameFn.apply(w.supplier())) : "");
                     wins.add(new Win(w.seat(), w.tile(), source, I18n.format("sichuan.mchjong.fan_value", score.fan(), score.value()),
-                        rows, "", null, List.of(), List.of(), (long) result.deltas().get(w.seat()), List.of()));
+                        sichuanRows(rules, score), "", null, List.of(), List.of(), (long) result.deltas().get(w.seat()), List.of()));
                 }
                 var payments = new ArrayList<String>(result.ledger().size());
                 var transfers = new ArrayList<PointTransfer>();
@@ -455,7 +487,7 @@ record TableResultState(String heading, int viewerSeat, List<Seat> seats, List<W
                     }
                 }
                 var deltas = result.deltas().stream().map(Integer::longValue).toList();
-                yield new TableResultState(variantHeading("sichuan", result.exhaustive(), result.wins().size()), viewer,
+                yield new TableResultState(variantHeading("sichuan", result.exhaustive()), viewer,
                     seats, wins, drawWaits, deltas, ranks(seats, 0, true), List.of(), payments, transfers,
                     last.state().wall().dealer(), 0, true, null, false, _ -> false);
             }
@@ -469,33 +501,20 @@ record TableResultState(String heading, int viewerSeat, List<Seat> seats, List<W
                     var p = last.state().players().get(i);
                     var member = participants.get(i);
                     var flowers = p.flowers().stream().map(FlowerTile::id).toList();
-                    seats.add(new Seat(last.scores().get(i), p.hand(), p.melds(), flowers, true,
+                    seats.add(new Seat(last.scores().get(i), p.hand(), p.melds(), true,
                         nameFn.apply(i), member.id(), member.bot(), false,
-                        I18n.format("taiwan.mchjong.flowers", flowers.size()), MahjongUi.MUTED, MahjongVariant.TAIWAN));
+                        I18n.format("taiwan.mchjong.flowers", flowers.size()), MahjongVariant.TAIWAN));
                 }
                 var wins = new ArrayList<Win>();
                 if (result.winner() != null && (result.flowerScore() != null || result.score() != null)) {
                     var awards = new ArrayList<TaiwanHandAnalyzer.Award>();
                     if (result.score() != null) awards.addAll(result.score().awards());
-                    else if (result.flowerScore() != null) awards.add(result.flowerScore().award());
+                    if (result.flowerScore() != null) awards.add(result.flowerScore().award());
                     int totalTai = result.flowerScore() != null ? result.flowerScore().tai() : result.score().tai();
-                    String language = Minecraft.getMinecraft().gameSettings.language;
-                    var yaku = replay.rules().yakuSelection();
-                    var rows = new ArrayList<Row>(awards.size());
-                    for (var a : awards) {
-                        if (a.nativePattern() != null) {
-                            String key = "taiwan.mchjong.pattern." + a.nativePattern().name().toLowerCase(Locale.ROOT);
-                            rows.add(new Row(I18n.format(key), key, I18n.format("taiwan.mchjong.tai", a.tai()), null));
-                        } else {
-                            var found = yaku.find(a.id());
-                            rows.add(new Row(found == null ? a.id() : found.name().get(language), null,
-                                I18n.format("taiwan.mchjong.tai", a.tai()), null));
-                        }
-                    }
                     String source = result.supplier() == null ? I18n.format("taiwan.mchjong.action.self_drawn")
-                        : I18n.format("taiwan.mchjong.win_from", nameFn.apply(result.supplier()));
+                        : I18n.format("taiwan.mchjong.win_from", accent(nameFn.apply(result.supplier())));
                     wins.add(new Win(result.winner(), Tile.ABSENT, source, I18n.format("taiwan.mchjong.tai", totalTai),
-                        rows, "", null, List.of(), List.of(), result.deltas().get(result.winner()), List.of()));
+                        taiwanRows(awards, replay.rules().yakuSelection()), "", null, List.of(), List.of(), result.deltas().get(result.winner()), List.of()));
                 }
                 var payments = new ArrayList<String>();
                 var transfers = new ArrayList<PointTransfer>();
@@ -504,9 +523,9 @@ record TableResultState(String heading, int viewerSeat, List<Seat> seats, List<W
                         nameFn.apply(t.from()), nameFn.apply(t.to()), t.amount(), t.base(), t.handTai(), t.dealerTai()));
                     if (t.amount() > 0) transfers.add(new PointTransfer(t.from(), t.to(), t.amount()));
                 }
-                yield new TableResultState(variantHeading("taiwan", wins.isEmpty(), wins.size()), viewer,
+                yield new TableResultState(variantHeading("taiwan", wins.isEmpty()), viewer,
                     seats, wins, List.of(), result.deltas(), ranks(seats, 0, true), List.of(), payments, transfers,
-                    last.state().opening().dealer(), 0, true, null, false, _ -> false);
+                    last.state().opening().dealer(), 0, true, null, false, _ -> false).withViewer(viewer);
             }
             case "hong_kong" -> {
                 var timeline = HongKongReplayPlayback.timeline(match, index);
@@ -517,8 +536,8 @@ record TableResultState(String heading, int viewerSeat, List<Seat> seats, List<W
                     var p = participants.get(i);
                     var flowers = s.flowers().stream().map(FlowerTile::id).toList();
                     String status = v.rules().flowers() ? I18n.format("hong_kong.mchjong.flowers", flowers.size()) : "";
-                    seats.add(new Seat(s.points(), s.hand(), s.melds(), flowers, s.hand().stream().anyMatch(t -> t >= 0),
-                        nameFn.apply(i), p.id(), p.bot(), false, status, MahjongUi.MUTED, MahjongVariant.valueOf("HONG_KONG")));
+                    seats.add(new Seat(s.points(), s.hand(), s.melds(), s.hand().stream().anyMatch(t -> t >= 0),
+                        nameFn.apply(i), p.id(), p.bot(), false, status, MahjongVariant.valueOf("HONG_KONG")));
                 }
                 var win = v.result().win();
                 var deltas = v.result().deltas().stream().map(Integer::longValue).toList();
@@ -526,19 +545,15 @@ record TableResultState(String heading, int viewerSeat, List<Seat> seats, List<W
                 var payments = new ArrayList<String>();
                 if (win != null) {
                     var score = win.score();
-                    var rows = score.awards().stream().map(a -> {
-                        String key = "hong_kong.mchjong.pattern." + a.id();
-                        return new Row(I18n.format(key), null, I18n.format("hong_kong.mchjong.faan", a.faan()), null);
-                    }).toList();
                     String source = switch (win.context().method()) {
                         case SELF_DRAW -> I18n.format(score.shape() == null
                             ? "hong_kong.mchjong.action.flower_win" : "hong_kong.mchjong.action.self_drawn");
-                        case DISCARD -> I18n.format("hong_kong.mchjong.win_from_discard", nameFn.apply(win.fromSeat()));
+                        case DISCARD -> I18n.format("hong_kong.mchjong.win_from_discard", accent(nameFn.apply(win.fromSeat())));
                         case ROB_ADDED_KONG, ROB_CONCEALED_KONG ->
-                            I18n.format("hong_kong.mchjong.win_from_kong", nameFn.apply(win.fromSeat()));
+                            I18n.format("hong_kong.mchjong.win_from_kong", accent(nameFn.apply(win.fromSeat())));
                     };
                     wins.add(new Win(win.winner(), win.tile(), source, I18n.format("hong_kong.mchjong.faan", score.faan()),
-                        rows, "", null, List.of(), List.of(), (long) v.result().deltas().get(win.winner()), List.of()));
+                        hongKongRows(score), "", null, List.of(), List.of(), (long) v.result().deltas().get(win.winner()), List.of()));
                     for (int seat = 0; seat < deltas.size(); seat++) {
                         long d = deltas.get(seat);
                         if (d >= 0) continue;
@@ -549,7 +564,7 @@ record TableResultState(String heading, int viewerSeat, List<Seat> seats, List<W
                         payments.add(I18n.format(key, nameFn.apply(seat), nameFn.apply(win.winner()), pts));
                     }
                 }
-                yield new TableResultState(variantHeading("hong_kong", wins.isEmpty(), wins.size()), viewer,
+                yield new TableResultState(variantHeading("hong_kong", wins.isEmpty()), viewer,
                     seats, wins, List.of(), deltas, ranks(seats, 0, true), List.of(), payments,
                     win == null ? List.of() : singleWinnerTransfers(win.winner(), v.result().deltas()),
                     v.dealer(), 0, true, null, false, _ -> false);
@@ -561,8 +576,8 @@ record TableResultState(String heading, int viewerSeat, List<Seat> seats, List<W
                 for (int i = 0; i < 4; i++) {
                     var s = v.seats().get(i);
                     var p = participants.get(i);
-                    seats.add(new Seat(s.points(), s.hand(), s.melds(), List.of(), s.hand().stream().anyMatch(t -> t >= 0),
-                        nameFn.apply(i), p.id(), p.bot(), false, "", MahjongUi.MUTED, MahjongVariant.valueOf("ZUNG_JUNG")));
+                    seats.add(new Seat(s.points(), s.hand(), s.melds(), s.hand().stream().anyMatch(t -> t >= 0),
+                        nameFn.apply(i), p.id(), p.bot(), false, "", MahjongVariant.valueOf("ZUNG_JUNG")));
                 }
                 var win = v.result().win();
                 var deltas = v.result().deltas().stream().map(Integer::longValue).toList();
@@ -570,19 +585,13 @@ record TableResultState(String heading, int viewerSeat, List<Seat> seats, List<W
                 var payments = new ArrayList<String>();
                 if (win != null) {
                     var score = win.score();
-                    var rows = score.awards().isEmpty()
-                        ? List.of(new Row(I18n.format("zung_jung.mchjong.chicken_hand"), null, zungJungPoints(score.points()), null))
-                        : score.awards().stream().map(a -> {
-                            String key = "zung_jung.mchjong.pattern." + a.id();
-                            return new Row(I18n.format(key), key, zungJungPoints(a.points()), null);
-                        }).toList();
                     String source = switch (win.context().method()) {
                         case SELF_DRAW -> I18n.format("zung_jung.mchjong.action.self_drawn");
-                        case DISCARD -> I18n.format("zung_jung.mchjong.win_from_discard", nameFn.apply(win.fromSeat()));
-                        case ROBBING_KONG -> I18n.format("zung_jung.mchjong.win_from_kong", nameFn.apply(win.fromSeat()));
+                        case DISCARD -> I18n.format("zung_jung.mchjong.win_from_discard", accent(nameFn.apply(win.fromSeat())));
+                        case ROBBING_KONG -> I18n.format("zung_jung.mchjong.win_from_kong", accent(nameFn.apply(win.fromSeat())));
                     };
                     wins.add(new Win(win.winner(), win.tile(), source, zungJungPoints(score.points()),
-                        rows, "", null, List.of(), List.of(), (long) v.result().deltas().get(win.winner()), List.of()));
+                        zungJungRows(score), "", null, List.of(), List.of(), (long) v.result().deltas().get(win.winner()), List.of()));
                     if (win.fromSeat() >= 0 && score.points() > 25) {
                         int responsible = win.responsibleSeat();
                         payments.add(responsible < 0
@@ -591,7 +600,7 @@ record TableResultState(String heading, int viewerSeat, List<Seat> seats, List<W
                                 zungJungPoints(-v.result().deltas().get(responsible))));
                     }
                 }
-                yield new TableResultState(variantHeading("zung_jung", wins.isEmpty(), wins.size()), viewer,
+                yield new TableResultState(variantHeading("zung_jung", wins.isEmpty()), viewer,
                     seats, wins, List.of(), deltas, ranks(seats, 0, true), List.of(), payments,
                     win == null ? List.of() : singleWinnerTransfers(win.winner(), v.result().deltas()),
                     v.dealer(), 0, true, null, false, _ -> false);

@@ -204,15 +204,12 @@ final class TableHand {
         return -1;
     }
 
-    void draw(java.util.function.IntPredicate selected, int hovered, TableDeal deal, long now) {
-        draw(selected, hovered, deal, now, Tile.ABSENT);
-    }
+    /** The hand of a replay, which nobody plays. */
+    void draw() { draw(HandMarks.NONE, Tile.ABSENT, null, null, 0, Tile.ABSENT, null); }
 
-    void draw(java.util.function.IntPredicate selected, int hovered, TableDeal deal, long now, int suppressed) {
-        draw(selected, hovered, deal, now, suppressed, null);
-    }
-
-    void draw(java.util.function.IntPredicate selected, int hovered, TableDeal deal, long now, int suppressed, TableSettings settings) {
+    /** While {@code deal} runs, the tiles fly in from {@code source}, first with their backs up. */
+    void draw(HandMarks marks, int hovered, TableDeal deal, TableProjection.Point source, long now, int suppressed,
+              TableSettings settings) {
         GlStateManager.disableDepth();
         int start = tiles.isEmpty() && melds.isEmpty() && bonusTiles.isEmpty() ? rowLeft + rowSpan / 2 : rowLeft;
         int railLeft = Math.max(leftClearance, start - 24);
@@ -226,27 +223,27 @@ final class TableHand {
         GlStateManager.disableDepth();
         for (int i = 0; i < tiles.size(); i++) {
             int tile = tiles.get(i);
-            if (tile == suppressed) continue;
-            int x = x(i), top = y(i, tile, selected, hovered);
-            if (deal != null) {
-                double fraction = deal.dealProgress(owner, i, now);
-                if (fraction <= 0) continue;
-                top += (int) Math.round((800 - top) * (1 - ImmersiveMotion.smooth(fraction)));
+            int x = x(i), top = y(i, tile, marks.raised()::contains, hovered);
+            double fraction = deal == null ? 1 : deal.dealProgress(owner, i, now);
+            if (fraction <= 0) continue;
+            if (fraction < 1) {
+                double progress = ImmersiveMotion.smooth(fraction);
+                double targetX = x + tileWidth / 2.0, targetY = top + tileHeight / 2.0;
+                drawFlyingTile(fraction < .45 ? Tile.HIDDEN : tile, (int) Math.round(source.x() + (targetX - source.x()) * progress),
+                    (int) Math.round(source.y() + (targetY - source.y()) * progress - Math.sin(Math.PI * fraction) * 22),
+                    (int) Math.round(20 + (tileWidth - 20) * progress), glassTile.test(tile));
+            } else if (tile != suppressed) {
+                drawSingleTile(tile, x, top, tileWidth, tileHeight, marks.color(tile), glassTile.test(tile));
             }
-            drawSingleTile(tile, x, top, tileWidth, tileHeight, selected.test(tile));
         }
     }
 
     void drawFlyingTile(int tile, int centerX, int centerY, int width, boolean glass) {
         int height = Math.round(width * tileDimensions.ratio());
-        drawSingleTile(tile, centerX - width / 2, centerY - height / 2, width, height, false, glass);
+        drawSingleTile(tile, centerX - width / 2, centerY - height / 2, width, height, 0, glass);
     }
 
-    private void drawSingleTile(int tile, int x, int top, int width, int height, boolean selected) {
-        drawSingleTile(tile, x, top, width, height, selected, glassTile.test(tile));
-    }
-
-    private void drawSingleTile(int tile, int x, int top, int width, int height, boolean selected, boolean glass) {
+    private void drawSingleTile(int tile, int x, int top, int width, int height, int outline, boolean glass) {
         var tileAppearance = glass ? glassAppearance : appearance;
         var tileBody = glass ? glassTexture : bodyTexture;
         var tileBack = glass ? glassTexture : backTexture;
@@ -265,7 +262,7 @@ final class TableHand {
         Gui.drawRect(x + 1, top + 2, x + 2, bottom - 1, 0x33ffffff);
         Gui.drawRect(end - 2, top + 2, end - 1, bottom - 1, 0x33000000);
         Gui.drawRect(x + 2, bottom - 2, end - 1, bottom - 1, 0x44000000);
-        MahjongUi.outline(x, top, width, height, selected ? MahjongUi.GOLD : 0xffa99c80);
+        MahjongUi.outline(x, top, width, height, outline == 0 ? 0xffa99c80 : outline);
     }
 
     private void strip(ResourceLocation texture, int x, int y, int height, int color, int width, int fullHeight) {

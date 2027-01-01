@@ -22,33 +22,12 @@ final class TableSettings {
     GuideLines guideLines = GuideLines.HOVER;
     boolean actionTiles = true, highlightTiles = true, highlightMatching = true, animations = true, autoSeat = true;
     boolean recommendPatchouli = true;
-    private static volatile boolean cacheInitialized;
-    private static volatile boolean cachedNotation;
-    private static volatile boolean cachedAnimations = true;
-    private static volatile boolean cachedVoices = true;
-    private static volatile double cachedEffectsVolume = .7;
-    private static volatile double cachedVoiceVolume = .8;
-    private static volatile String cachedVoicePreset = VoicePresets.DEFAULT;
+    private static TableSettings instance;
 
-    private static void ensureCache() {
-        if (!cacheInitialized) new TableSettings();
-    }
-
-    static boolean notationPreference() { ensureCache(); return cachedNotation; }
-    static boolean cachedAnimations() { ensureCache(); return cachedAnimations; }
-    static boolean cachedVoices() { ensureCache(); return cachedVoices; }
-    static double cachedEffectsVolume() { ensureCache(); return cachedEffectsVolume; }
-    static double cachedVoiceVolume() { ensureCache(); return cachedVoiceVolume; }
-    static String cachedVoicePreset() { ensureCache(); return cachedVoicePreset; }
-
-    private void updateCache() {
-        cachedNotation = notation;
-        cachedAnimations = animations;
-        cachedVoices = voices;
-        cachedEffectsVolume = effectsVolume;
-        cachedVoiceVolume = voiceVolume;
-        cachedVoicePreset = voicePreset;
-        cacheInitialized = true;
+    /** One set of preferences for every screen and table, as shown, heard and saved. */
+    static synchronized TableSettings get() {
+        if (instance == null) instance = new TableSettings();
+        return instance;
     }
 
     boolean show(Information key) {
@@ -60,8 +39,13 @@ final class TableSettings {
             && Tile.kind(tile) == Tile.kind(hovered);
     }
 
+    SeatedCameraState camera() {
+        if (camera == null) camera = new SeatedCameraState(cameraDistance, cameraHeight);
+        return camera;
+    }
+
     boolean showRemainingWithoutHeader() {
-        return !showRiver || (show(Information.REMAINING) && !show(Information.ROUND) && !show(Information.ROUND_STATUS));
+        return !showRiver && !show(Information.ROUND_STATUS);
     }
 
     public static final double MIN_CAMERA_DISTANCE = 1.6;
@@ -71,6 +55,8 @@ final class TableSettings {
     public static final double CAMERA_TARGET_Z = .20;
     public double cameraDistance = TableGeometry.STOOL_DISTANCE;
     public double cameraHeight = 2.10;
+    /** Where the seated player looks from. It outlives a closed table screen and starts over with the next seat. */
+    private SeatedCameraState camera;
     boolean showRiver = true, faceViewer;
     double effectsVolume = .7, voiceVolume = .8;
     boolean countdownSounds = true, voices = true;
@@ -79,7 +65,7 @@ final class TableSettings {
 
     private final Configuration config = new Configuration(new java.io.File(Loader.instance().getConfigDir(), "mchjong/client.cfg"));
 
-    TableSettings() {
+    private TableSettings() {
         config.load();
         for (var info : Information.values()) if (!config.get("information", info.key(), true).getBoolean()) hidden.add(info);
         doubleClick = config.get("controls", "discardMode", "SINGLE_CLICK").getString().equals("DOUBLE_CLICK");
@@ -107,7 +93,6 @@ final class TableSettings {
         facePreset = config.get("appearance", "facePreset", VoicePresets.DEFAULT).getString();
         backPreset = config.get("appearance", "backPreset", VoicePresets.DEFAULT).getString();
         stickPreset = config.get("appearance", "stickPreset", VoicePresets.DEFAULT).getString();
-        updateCache();
     }
 
     private double volume(String key, double fallback) {
@@ -116,7 +101,6 @@ final class TableSettings {
     }
 
     boolean save() {
-        updateCache();
         for (var info : Information.values()) config.get("information", info.key(), true).set(!hidden.contains(info));
         config.get("controls", "discardMode", "SINGLE_CLICK").set(doubleClick ? "DOUBLE_CLICK" : "SINGLE_CLICK");
         config.get("controls", "tileLabels", "NAME").set(notation ? "MPSZ" : "NAME");
@@ -167,5 +151,4 @@ final class TableSettings {
             / (nearestDepth * aspectRatio * .95)));
         return Math.max(requested, required);
     }
-
 }

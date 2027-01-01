@@ -10,7 +10,6 @@ import static top.skyeyefast.mchjong.legacy.ImmersiveTable.*;
 
 /** Native immersive public rails, rivers, deposits and presentation motion. */
 final class TableImmersiveTable {
-    static final int RIVER_WIDTH = 32;
     private static final double MIN_RIVER_START = 120;
     private static final double RIVER_CORNER_GAP = 6;
     private final ImmersiveTable mesh;
@@ -42,11 +41,14 @@ final class TableImmersiveTable {
     private record RiverPose(int side, double x, double z, boolean standing) {}
     private final Map<Integer, RiverPose> rivers = new HashMap<>();
     private final int viewer, players;
+    private final int[] rows = new int[4];
+    private final RiichiDrawReveal.Rect[] exposedHands = new RiichiDrawReveal.Rect[4];
     private final TableAppearance appearance;
     private boolean holeWall, tileBag;
     private int hovered = top.skyeyefast.mchjong.engine.Tile.ABSENT;
     private TableSettings settings;
     private java.util.function.IntPredicate glassTile = _ -> false;
+    private java.util.function.IntFunction<ClientPresets.Stick> sticks = _ -> ClientPresets.stick(false);
     TableImmersiveTable(TableBoardState view, TableAppearance appearance) {
         this(view, appearance, TileFaces.of(view.seats().getFirst().variant(), appearance));
     }
@@ -60,6 +62,8 @@ final class TableImmersiveTable {
         mesh = new ImmersiveTable(dimensions, faces, appearance);
         viewer = view.viewerSeat();
         players = view.players();
+        for (int seat = 0; seat < players; seat++) rows[side(seat)] = Math.max(2,
+            ((int) view.seats().get(seat).river().stream().filter(d -> !d.called()).count() + 5) / 6);
     }
 
     void washizu(boolean holeWall, boolean tileBag, java.util.function.IntPredicate glassTile) {
@@ -67,12 +71,46 @@ final class TableImmersiveTable {
         this.tileBag = tileBag;
         this.glassTile = glassTile == null ? _ -> false : glassTile;
     }
+
+    /** Each declaring player's own stick. A replay names no preset, so it keeps the default one. */
+    void sticks(java.util.function.IntFunction<ClientPresets.Stick> sticks) { this.sticks = sticks; }
+
     /** Keeps adjacent six-tile rivers clear at every corner after scaling public tiles. */
     static double riverStart(double tileWidth) {
         return Math.max(MIN_RIVER_START, 3 * tileWidth + RIVER_CORNER_GAP);
     }
 
     private int side(int seat) { return TableBoard.side(seat, viewer, players); }
+
+    /** Where a revealed hand was last drawn, or null for a standing hand. */
+    RiichiDrawReveal.Rect exposedHand(int seat) { return exposedHands[seat]; }
+
+    /** Where drawn and dealt tiles come from: the wall in front of the player, or the opening of the hole wall. */
+    TableProjection.Point drawSource() {
+        return holeWall ? TableProjection.project(0, 0, 8) : TableProjection.seat(0, 170, 350, 20);
+    }
+
+    RiichiDrawReveal.Rect center() {
+        double half = TableIndicator.HALF_WIDTH * WORLD_SCALE;
+        return area(0, -half, half, -half, half, 0);
+    }
+
+    RiichiDrawReveal.Rect riverArea(int seat) {
+        double half = 3 * tileWidth + tileWidth * (ratio - 1);
+        return area(side(seat), -half, half, riverStart, riverStart + rows[side(seat)] * tileWidth * ratio, thickness(tileWidth));
+    }
+
+    private static RiichiDrawReveal.Rect area(int side, double left, double right, double far, double near, double height) {
+        float minX = Float.MAX_VALUE, minY = Float.MAX_VALUE, maxX = -Float.MAX_VALUE, maxY = -Float.MAX_VALUE;
+        for (double x : new double[]{left, right}) for (double z : new double[]{far, near})
+            for (double h : new double[]{0, height}) {
+                var p = TableProjection.seat(side, x, z, h);
+                minX = Math.min(minX, p.x()); maxX = Math.max(maxX, p.x());
+                minY = Math.min(minY, p.y()); maxY = Math.max(maxY, p.y());
+            }
+        int x = (int) Math.floor(minX), y = (int) Math.floor(minY);
+        return new RiichiDrawReveal.Rect(x, y, (int) Math.ceil(maxX) - x, (int) Math.ceil(maxY) - y);
+    }
 
     void render(TableBoardState view, int suppressed, TableDeal deal, long now, boolean foregroundHand, boolean showRiver) {
         render(view, suppressed, deal, now, foregroundHand, showRiver, true);
@@ -95,6 +133,7 @@ final class TableImmersiveTable {
         this.settings = settings;
         mesh.setHasGlass(holeWall || tileBag || appearance.material() == Equipment.Material.GLASS);
         rivers.clear(); publicAreas.clear(); riverPositions.clear();
+        java.util.Arrays.fill(exposedHands, null);
         if (ClientVariantDefinitions.get(view.seats().getFirst().variant()).usesChinesePublicArea()) {
             var occupied = new ArrayList<ChineseTableLayout.Bounds>();
             occupied.add(new ChineseTableLayout.Bounds(Vec3d.ZERO, 0, .53, .53));
@@ -154,7 +193,7 @@ final class TableImmersiveTable {
             mesh.flat(0, -38, -34, 38, 34, 8.35, 0xff06090b);
         }
         mesh.paint();
-        RiichiDeposits.render(mesh, view, true, true, animator, animated, now);
+        RiichiDeposits.render(mesh, view, true, true, animator, animated, now, sticks);
         if (showTurn && view.turn() >= 0)
             mesh.flat(side(view.turn()), -57, 81, 57, 88, 8.5, MahjongUi.GOLD);
         for (int seat = 0; seat < players; seat++) {
@@ -186,6 +225,7 @@ final class TableImmersiveTable {
         double w = tileWidth;
         double rail = publicAreas.containsKey(seat) ? ChineseTableLayout.handZ(dimensions) * WORLD_SCALE : outerRail(side);
         double handX = publicAreas.containsKey(seat) ? publicAreas.get(seat).handLeft() * WORLD_SCALE - w / 2.0 : handLeft(player, seat, viewer, players);
+        double left = handX;
         // Side hands stand edge-on to the camera, so project visible glass faces onto the cloth in front.
         double revealZ = rail - thickness(w) / 2 - 2.5 - w * ratio / 2;
 
@@ -205,6 +245,8 @@ final class TableImmersiveTable {
             }
             handX += w;
         }
+        if (player.exposed() && handX > left)
+            exposedHands[seat] = area(side, left, handX, rail - w * ratio / 2, rail + w * ratio / 2, thickness(w));
         melds(seat, player);
         norths(seat, player);
     }

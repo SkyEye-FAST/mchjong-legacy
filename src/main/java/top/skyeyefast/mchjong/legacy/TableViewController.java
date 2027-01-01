@@ -11,8 +11,11 @@ import top.skyeyefast.mchjong.engine.Tile;
 /** Client-only camera. The server player stays at the position that opened the container. */
 final class TableViewController {
     final BlockPos pos;
-    final TableSettings settings = new TableSettings();
-    final SeatedCameraState camera = new SeatedCameraState(settings.cameraDistance, settings.cameraHeight);
+    final TableSettings settings = TableSettings.get();
+    final SeatedCameraState camera = settings.camera();
+    /** The seat the camera was last set up for. */
+    private static BlockPos seatedAt;
+    private static int seatedSeat = -1;
     private final Minecraft client = Minecraft.getMinecraft();
     private EntityOtherPlayerMP eye;
     private Entity previous;
@@ -34,8 +37,11 @@ final class TableViewController {
     }
 
     void seat(int viewer) {
-        if (seat != viewer) {
-            seat = viewer;
+        if (seat != viewer) release();
+        seat = viewer;
+        if (viewer >= 0 && (viewer != seatedSeat || !pos.equals(seatedAt))) {
+            seatedAt = pos.toImmutable();
+            seatedSeat = viewer;
             reset();
         }
         sync();
@@ -82,11 +88,13 @@ final class TableViewController {
         return (float) fov;
     }
 
-    void press(int x, int y) {
-        dragging = active() || immersive;
+    /** Starts turning the camera. Returns whether there is one. */
+    boolean press(int x, int y) {
+        dragging = active();
         lastX = x;
         lastY = y;
         dragDistance = 0;
+        return dragging;
     }
 
     void release() { dragging = false; }
@@ -148,6 +156,12 @@ final class TableViewController {
         return new TableProjection.Point(
             (float) (width / 2.0 + focal * offset.dotProduct(right) / depth),
             (float) (height / 2.0 - focal * offset.dotProduct(up) / depth));
+    }
+
+    /** The pixels one block covers at {@code point}. */
+    double scale(Vec3d point, int height) {
+        double depth = active() ? point.subtract(camera.eye(seat)).dotProduct(eye.getLookVec()) : 0;
+        return depth <= .05 ? 0 : height / (2 * Math.tan(Math.toRadians(fov) / 2)) / depth;
     }
 
     Vec3d tablePoint(int x, int y, int width, int height) {

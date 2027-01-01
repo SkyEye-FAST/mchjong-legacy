@@ -86,9 +86,10 @@ final class TableAutomation extends Gui {
             option.index(), List.of(option.enabled() ? 0 : 1));
     }
 
-    void draw(TableView view, int actionY) {
+    /** Returns where the column ends. */
+    int draw(TableView view) {
         var options = options(view);
-        if (options.isEmpty()) return;
+        if (options.isEmpty()) return 0;
         boolean immersive = screen.renderer.controller.immersive();
         int x = immersive ? screen.renderer.margin() + 4 : 8;
         int width = expanded ? Math.clamp((screen.width - 28) / 3, 96, 124) : immersive ? 20 : 24;
@@ -96,9 +97,7 @@ final class TableAutomation extends Gui {
         boolean seatCards = screen.renderer.controller.settings.show(TableSettings.Information.SEAT_CARDS);
         int anchor = !seatCards ? (immersive ? screen.renderer.top() + 52 : 42)
             : TableHud.leftSeatTop(screen.renderer, labels) + (labels ? 38 : 28) + 6;
-        // A collapsed column clears the action palette horizontally; an expanded one must clear it vertically.
-        int limit = expanded ? actionY - 2 : immersive
-            ? screen.renderer.top() + (int) (626 * screen.renderer.scale()) - 4 : screen.height - 17;
+        int limit = immersive ? screen.renderer.top() + (int) (626 * screen.renderer.scale()) - 4 : screen.height - 17;
         int step = Math.clamp((limit - (immersive ? anchor : 105)) / (options.size() + 1), 11, 15);
         int total = step * (options.size() + 1);
         int top = immersive ? Math.min(anchor, limit - total) : limit - total;
@@ -108,7 +107,7 @@ final class TableAutomation extends Gui {
         for (int i = 0; i < options.size(); i++) {
             var option = options.get(i);
             int y = top + i * step;
-            if (screen.target(x + 2, y, width - 4, step, () -> send(view, option))) {
+            if (screen.toggle(x + 2, y, width - 4, step, () -> send(view, option))) {
                 drawRect(x + 2, y, x + width - 2, y + step, HOVER);
                 tip = format(option.key()) + "   " + format(option.enabled() ? "options.on" : "options.off");
                 if (option.keybind() != null && option.keybind().getKeyCode() != 0)
@@ -118,11 +117,12 @@ final class TableAutomation extends Gui {
                 width - 6, option.enabled() ? POSITIVE : MUTED);
         }
         int strip = bottom - step;
-        if (screen.target(x + 2, strip, width - 4, step, () -> expanded = !expanded)) {
+        if (screen.toggle(x + 2, strip, width - 4, step, () -> expanded = !expanded)) {
             drawRect(x + 2, strip, x + width - 2, bottom, HOVER);
             tip = format(expanded ? "ui.mchjong.automation_hide" : "ui.mchjong.automation_show");
         }
         (expanded ? Icon.LEFT : Icon.RIGHT).draw(x + width / 2 - 2, strip + (step - 7) / 2, MUTED);
         if (tip != null) screen.hint(tip);
+        return bottom + 2;
     }
 }

@@ -7,7 +7,6 @@ import top.skyeyefast.mchjong.engine.SettlementTiming;
 final class SettlementPresentation {
     private final ResultReadout readout;
     private final boolean draw;
-    private final long started;
     private TableResults.Page page;
     private long pageStarted;
     private boolean selected;
@@ -17,15 +16,13 @@ final class SettlementPresentation {
     SettlementPresentation(ResultReadout readout, boolean draw, long now) {
         this.readout = readout;
         this.draw = draw;
-        started = pageStarted = now;
+        pageStarted = now;
         page = draw ? TableResults.Page.POINTS : TableResults.Page.HAND;
     }
 
     ResultReadout readout() { return readout; }
     TableResults.Page page() { return page; }
     long pageStarted() { return pageStarted; }
-    long started() { return started; }
-    boolean acknowledged() { return acknowledged; }
 
     private void show(TableResults.Page next, long now) {
         if (page == next) return;
@@ -39,9 +36,8 @@ final class SettlementPresentation {
         send.run();
     }
 
-    void select(TableResults.Page next, long now, Runnable stopAudio, Runnable send) {
-        readout.finish(now);
-        stopAudio.run();
+    void select(TableResults.Page next, long now, Runnable finishReadout, Runnable send) {
+        finishReadout.run();
         selected = true;
         show(next, now);
         if (next == TableResults.Page.POINTS) acknowledge(send);
@@ -63,12 +59,11 @@ final class SettlementPresentation {
         return before != page;
     }
 
-    void skip(long now, Runnable stopAudio, Runnable sendAck, Runnable sendVote) {
+    void skip(long now, Runnable finishReadout, Runnable sendAck, Runnable sendVote) {
         if (standings || page == TableResults.Page.POINTS && acknowledged) {
             sendVote.run();
         } else if (!readout.complete()) {
-            readout.finish(now);
-            stopAudio.run();
+            finishReadout.run();
         } else {
             selected = false;
             show(TableResults.Page.POINTS, now);

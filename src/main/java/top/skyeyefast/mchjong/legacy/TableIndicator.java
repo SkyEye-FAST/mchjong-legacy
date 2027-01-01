@@ -23,14 +23,6 @@ final class TableIndicator {
         }
     }
 
-    static void render(ImmersiveTable mesh, TableBoardState view) {
-        render(mesh, view, true, false);
-    }
-
-    static void render(ImmersiveTable mesh, TableBoardState view, boolean differences) {
-        render(mesh, view, true, differences);
-    }
-
     static void render(ImmersiveTable mesh, TableBoardState view, boolean playing, boolean differences) {
         housing(mesh, view.players(), playing ? view.turn() : -1);
         for (int seat = 0; seat < view.players(); seat++) {
@@ -54,33 +46,11 @@ final class TableIndicator {
         }
     }
 
-    private static boolean showWinds(TableView view) {
-        if (view == null) return true;
-        if (view.freePlay() != null) {
-            var profile = top.skyeyefast.mchjong.engine.VariantDefinitions.freePlayProfile(view.freePlay().profileId()).orElse(null);
-            return profile == null || (profile.variant() != top.skyeyefast.mchjong.engine.MahjongVariant.SICHUAN
-                && !"zung_jung".equals(profile.variant().key()));
-        }
-        return !"sichuan".equals(view.variant());
-    }
-
+    /** The winds, the dealer and the variant's own round title. Sichuan has no winds; Free Play has no title. */
     static void renderText(TableView view, TableBoardState state) {
-        renderConsoleLabels(showWinds(view), state.players(), state.dealer(), state.round(),
-            state.viewerSeat(), state.honba() < 0 ? TableHud.round(view, state) : "");
-    }
-
-    static void renderPublicText(PublicBoard board) {
-        String roundTitle = "";
-        if (board.honba() < 0 && board.variant() != top.skyeyefast.mchjong.engine.MahjongVariant.RIICHI) {
-            int players = board.scores().size();
-            roundTitle = net.minecraft.client.resources.I18n.format("ui.mchjong.round",
-                TableHud.wind(Math.min(3, board.round() / players)), board.round() % players + 1);
-        }
-        renderConsoleLabels(board.winds(), board.scores().size(), board.dealer(), board.round(),
-            board.viewerSeat(), roundTitle);
-    }
-
-    private static void renderConsoleLabels(boolean winds, int players, int dealer, int round, int viewerSeat, String roundTitle) {
+        boolean winds = view.freePlay() != null || !view.variant().equals("sichuan");
+        String roundTitle = view.scored() == null ? "" : TableHud.round(view, state);
+        int players = state.players(), dealer = state.dealer(), round = state.round(), viewerSeat = state.viewerSeat();
         net.minecraft.client.renderer.GlStateManager.disableLighting();
         net.minecraft.client.renderer.GlStateManager.enableTexture2D();
         net.minecraft.client.renderer.GlStateManager.enableBlend();
@@ -105,7 +75,7 @@ final class TableIndicator {
                 drawLabel(TableHud.shortWind(Math.min(3, round / players)),
                     -.04f * 320, -.061f * 320, 16, 16);
             }
-            if (roundTitle != null && !roundTitle.isEmpty()) {
+            if (!roundTitle.isEmpty()) {
                 drawLabel(roundTitle, 0, .065f * 320, .23f * 320, .035f * 320);
             }
             net.minecraft.client.renderer.GlStateManager.popMatrix();

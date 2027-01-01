@@ -2,6 +2,8 @@ package top.skyeyefast.mchjong.legacy;
 
 import java.util.Arrays;
 import java.util.List;
+import top.skyeyefast.mchjong.engine.RiichiView;
+import top.skyeyefast.mchjong.engine.ScoreAnnouncements;
 import top.skyeyefast.mchjong.engine.SettlementTiming;
 
 /** Client presentation timeline: one scoring row/recording at a time, then points, then limit seal. */
@@ -10,6 +12,8 @@ public final class ResultReadout {
     public record Event(Stage stage, int winner, String voice) {}
     public static final long POINTS_HOLD_MILLIS = 750;
     private static final long YAKU_PAUSE_MILLIS = 300;
+    /** The Riichi hand this belongs to; null for the silent readout of another settlement. */
+    private final RiichiView source;
     private final List<List<String>> rows;
     private final List<String> limits;
     private final int[] visible;
@@ -22,12 +26,20 @@ public final class ResultReadout {
     private boolean complete;
     private long next, quietSince = -1, pointsAt = -1, winnerReadyAt = -1;
 
+    ResultReadout(RiichiView view, long now) {
+        this(view, view.wins().stream().map(win -> ScoreAnnouncements.rows(view, win).stream().map(ScoreAnnouncements.Row::voice).toList()).toList(),
+            view.wins().stream().map(win -> ScoreAnnouncements.limit(win.score(), win.seat() == view.dealer())).toList(), now);
+    }
+
     ResultReadout(TableResultState state, long now) {
         this(state.wins().stream().map(w -> w.rows().stream().map(TableResultState.Row::voice).toList()).toList(),
             state.wins().stream().map(TableResultState.Win::limitVoice).toList(), now);
     }
 
-    ResultReadout(List<List<String>> rows, List<String> limits, long now) {
+    ResultReadout(List<List<String>> rows, List<String> limits, long now) { this(null, rows, limits, now); }
+
+    private ResultReadout(RiichiView source, List<List<String>> rows, List<String> limits, long now) {
+        this.source = source;
         this.rows = rows.stream().map(list -> list.stream().toList()).toList();
         this.limits = limits.stream().toList();
         visible = new int[rows.size()];
@@ -38,6 +50,12 @@ public final class ResultReadout {
         Arrays.fill(scored, -1);
         next = now + 400;
         if (rows.isEmpty()) finish(now);
+    }
+
+    public boolean matches(RiichiView view) {
+        return source != null && view != null && source.tableId().equals(view.tableId()) && source.handNumber() == view.handNumber()
+            && source.viewerSeat() == view.viewerSeat() && source.wins().equals(view.wins())
+            && (view.phase() == RiichiView.Phase.HAND_END || view.phase() == RiichiView.Phase.MATCH_END);
     }
 
     public int winner() { return winner; }

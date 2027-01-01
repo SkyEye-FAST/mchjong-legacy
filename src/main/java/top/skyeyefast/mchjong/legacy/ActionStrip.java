@@ -4,7 +4,9 @@ import static top.skyeyefast.mchjong.legacy.MahjongUi.*;
 import static top.skyeyefast.mchjong.legacy.TableNetwork.Kind.*;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.resources.I18n;
@@ -16,12 +18,17 @@ import top.skyeyefast.mchjong.engine.Tile;
 
 /** Multi-row action button grid with variant filtering, Riichi toggle, meld previews, and submit guard. */
 final class ActionStrip extends Gui {
-    record Bounds(int left, int top, int bottom, int width) {}
+    /** The buttons of one frame: the advice, the riichi choice, then the actions, on pages if there are too many calls. */
+    private record Plan(boolean advice, List<Integer> riichi, List<Integer> choices, int pages, ActionGrid grid) {
+        int count() { return (advice ? 1 : 0) + (riichi.isEmpty() ? 0 : 1) + choices.size() + (pages > 1 ? 1 : 0); }
+    }
 
     private final TableScreen screen;
     final ActionDecision decision = new ActionDecision();
     private boolean choosingRiichi;
     private int callPage;
+    private Plan plan;
+    private Set<Integer> consumed = Set.of();
 
     ActionStrip(TableScreen screen) { this.screen = screen; }
 
@@ -30,9 +37,13 @@ final class ActionStrip extends Gui {
         if (changed) {
             choosingRiichi = false;
             callPage = 0;
+            consumed = Set.of();
         }
         return changed;
     }
+
+    /** The hand tiles the focused button, or the one pointed at, would use. */
+    Set<Integer> consumed() { return consumed; }
 
     boolean choosingRiichi() { return choosingRiichi; }
 
@@ -48,6 +59,7 @@ final class ActionStrip extends Gui {
     boolean submit(TableView view, int index) {
         if (busy(view) || !decision.submit(view, index)) return false;
         choosingRiichi = false;
+        screen.advice.clear();
         screen.choose(PLAY, view.game().decision(), index);
         return true;
     }
@@ -81,7 +93,7 @@ final class ActionStrip extends Gui {
     private static boolean hasGuide(String name) {
         return switch (name) {
             case "chi", "pon", "open_kan", "closed_kan", "added_kan", "riichi", "nuki", "ron", "tsumo",
-                 "chow", "pung", "exposed_kong", "melded_kong", "concealed_kong", "added_kong",
+                 "chow", "pung", "pong", "open_kong", "discard_kong", "melded_kong", "concealed_kong", "added_kong",
                  "win", "flower_win", "ready_discard" -> true;
             default -> false;
         };
@@ -90,7 +102,7 @@ final class ActionStrip extends Gui {
     private static boolean consumesHand(String name) {
         return switch (name) {
             case "chi", "pon", "open_kan", "closed_kan", "added_kan", "riichi", "nuki",
-                 "chow", "pung", "exposed_kong", "melded_kong", "concealed_kong", "added_kong",
+                 "chow", "pung", "pong", "open_kong", "discard_kong", "melded_kong", "concealed_kong", "added_kong",
                  "ready_discard" -> true;
             default -> false;
         };
@@ -133,19 +145,19 @@ final class ActionStrip extends Gui {
         }
     }
 
-    Bounds draw(TableView view, TableView.Game game, int automationWidth, int leftClearance) {
+    /**
+     * Decides which buttons there are and how they stand, before anything is placed around them. Seated, the grid only
+     * gets its height from {@link #draw}.
+     */
+    ActionGrid layout(TableView view, int automationWidth, int leftClearance) {
         var renderer = screen.renderer;
-        var settings = renderer.controller.settings;
-        var font = Minecraft.getMinecraft().fontRenderer;
-        boolean immersive = renderer.controller.immersive();
-        boolean manual = game.handling() != null;
-        boolean disabled = busy(view);
-        var riichiIndices = new ArrayList<Integer>();
+        var game = view.game();
+        boolean immersive = renderer.controller.immersive(), manual = game.handling() != null;
+        var riichi = new ArrayList<Integer>();
         var choices = new ArrayList<Integer>();
-
         if ("sichuan".equals(view.variant()) && "VOIDING".equals(game.phase()) && screen.selectedTile() >= 0) {
-            int voidIdx = voidAction(game, screen.selectedTile());
-            if (voidIdx >= 0) choices.add(voidIdx);
+            int index = voidAction(game, screen.selectedTile());
+            if (index >= 0) choices.add(index);
         }
         for (int i = 0; i < game.actions().size(); i++) {
             var action = game.actions().get(i);
@@ -153,10 +165,11 @@ final class ActionStrip extends Gui {
             if (name.equals("discard") || name.equals("next") || name.equals("skip_settlement") || name.equals("settlement_done"))
                 continue;
             if (name.equals("riichi")) {
-                riichiIndices.add(i);
+                riichi.add(i);
                 continue;
             }
-            if (!immersive && manual && isPhysical(name)) continue;
+            // Seated, these are done on the table itself.
+            if (!immersive && manual && isPhysical(name) && !(view.riichi() != null && name.equals("pick_up_dice"))) continue;
             switch (view.variant()) {
                 case "mcr" -> {
                     if (name.equals("replace_flower") || !manual && name.equals("draw")) continue;
@@ -174,184 +187,172 @@ final class ActionStrip extends Gui {
             }
             choices.add(i);
         }
-        if (choosingRiichi && riichiIndices.isEmpty()) choosingRiichi = false;
-        boolean hasRiichi = !riichiIndices.isEmpty();
-        boolean washizuCalls = view.riichi() != null && view.riichi().washizu() != null
-            && view.riichi().phase() == RiichiView.Phase.REACTION;
-        var washizuRules = view.riichi() != null && view.riichi().rules().holeWall() ? view.riichi().rules() : null;
-        int count = choices.size() + (hasRiichi ? 1 : 0);
-
-        int gap = 4, btnH, cols, btnW, rows, spanH, left, top;
-        if (immersive) {
-            int handTop = renderer.immersiveHandTop();
-            int rightEdge = screen.width - renderer.margin() - 8;
-            int available = Math.max(40, rightEdge - leftClearance - 4);
-            btnH = 18;
-            int minW = 40, maxW = 76;
-            cols = Math.min(Math.max(1, count), Math.max(1, (available + gap) / (minW + gap)));
-            btnW = Math.clamp((Math.min((screen.width - 2 * renderer.margin()) * 3 / 5, available) - (cols - 1) * gap) / cols,
-                Math.min(minW, available), maxW);
-            rows = Math.max(1, Math.ceilDiv(count, cols));
-            spanH = count == 0 ? 0 : rows * (btnH + gap) - gap;
-            left = rightEdge - cols * (btnW + gap) + gap;
-            top = handTop - gap - spanH;
-        } else {
-            int available = Math.max(88, screen.width - 20 - automationWidth);
-            btnH = washizuCalls ? 20 : 26;
-            cols = Math.min(Math.max(1, count), washizuCalls ? Math.max(4, (available + 4) / 45)
-                : Math.max(1, Math.min(3, available / 88)));
-            btnW = Math.min(132, Math.max(40, (available - (cols - 1) * gap) / cols));
-            rows = Math.max(1, Math.ceilDiv(count, cols));
-            spanH = count == 0 ? 0 : rows * (btnH + gap) - gap;
-            left = screen.width - 10 - cols * (btnW + gap) + gap;
-            top = screen.height - 17 - spanH;
-        }
-
-        int callSlots = (immersive ? 2 : 1) * cols;
-        boolean pagedCalls = washizuCalls && !hasRiichi && count > callSlots;
-        int pages = 1;
-        int passIndex = -1;
-        if (pagedCalls) {
-            var rons = new ArrayList<Integer>();
-            var others = new ArrayList<Integer>();
+        if (riichi.isEmpty()) choosingRiichi = false;
+        boolean advice = screen.advice.offered(), calls = washizuCalls(view);
+        int ahead = (advice ? 1 : 0) + (riichi.isEmpty() ? 0 : 1), count = ahead + choices.size();
+        int minButton = advice ? Minecraft.getMinecraft().fontRenderer.getStringWidth(I18n.format("ui.mchjong.bot_advice")) + 8 : 0;
+        var grid = immersive ? ActionGrid.immersive(count, renderer, screen.width, leftClearance, minButton, calls)
+            : ActionGrid.seated(count, screen.width, screen.height, automationWidth, calls);
+        int slots = (immersive ? 2 : 1) * grid.columns(), pages = 1;
+        if (calls && count > slots) {
+            // Glass and opaque copies can generate many valid calls. Keep Ron and Pass on every page.
+            var shown = new ArrayList<Integer>();
+            var paged = new ArrayList<Integer>();
+            int pass = -1;
             for (int index : choices) {
-                String n = game.actions().get(index).name();
-                if (n.equals("ron")) rons.add(index);
-                else if (n.equals("pass")) passIndex = index;
-                else others.add(index);
+                String name = game.actions().get(index).name();
+                if (name.equals("ron")) shown.add(index);
+                else if (name.equals("pass")) pass = index;
+                else paged.add(index);
             }
-            int capacity = Math.max(1, callSlots - 1 - rons.size() - (passIndex >= 0 ? 1 : 0));
-            pages = Math.max(1, Math.ceilDiv(others.size(), capacity));
+            int capacity = Math.max(1, slots - 1 - ahead - shown.size() - (pass >= 0 ? 1 : 0));
+            pages = Math.max(1, Math.ceilDiv(paged.size(), capacity));
             callPage = Math.clamp(callPage, 0, pages - 1);
-            int first = callPage * capacity;
-            var shown = new ArrayList<Integer>(rons);
-            shown.addAll(others.subList(first, Math.min(first + capacity, others.size())));
-            if (passIndex >= 0) shown.add(passIndex);
+            shown.addAll(paged.subList(callPage * capacity, Math.min((callPage + 1) * capacity, paged.size())));
+            if (pass >= 0) shown.add(pass);
             choices = shown;
-            rows = immersive ? 2 : 1;
-            spanH = rows * (btnH + gap) - gap;
-            if (immersive) top = renderer.immersiveHandTop() - gap - spanH;
-            else top = screen.height - 17 - spanH;
+            grid = grid.callRows(immersive);
         }
+        plan = new Plan(advice, riichi, choices, pages, grid);
+        return grid;
+    }
 
-        var highlighted = new ArrayList<Integer>();
-        if (choosingRiichi) {
-            for (int idx : riichiIndices) highlighted.addAll(game.actions().get(idx).tiles());
-        } else {
-            highlighted.addAll(screen.advice.tiles());
-        }
+    static boolean washizuCalls(TableView view) {
+        return view.riichi() != null && view.riichi().washizu() != null && view.riichi().phase() == RiichiView.Phase.REACTION;
+    }
 
+    boolean empty() { return plan.count() == 0; }
+
+    /** One button. Returns whether the pointer is on it; a disabled button only covers what lies below. */
+    private boolean place(int x, int y, String caption, Style style, Runnable click) {
+        var grid = plan.grid();
+        int top = style == Style.SELECTED ? y - 2 : y;
+        boolean over = style == Style.DISABLED ? screen.cover(x, top, grid.width(), grid.height())
+            : screen.target(x, top, grid.width(), grid.height(), click);
+        MahjongUi.button(x, y, grid.width(), grid.height(), caption, style, over && style != Style.DISABLED);
+        return over;
+    }
+
+    private void adviseHere(int x, int y) {
+        outline(x, y, plan.grid().width(), plan.grid().height(), GOLD);
+    }
+
+    /** Draws the planned buttons with their first row at {@code top}. Returns the left edge of the leftmost button. */
+    int draw(TableView view, int top) {
+        plan = new Plan(plan.advice(), plan.riichi(), plan.choices(), plan.pages(), plan.grid().at(top));
+        var grid = plan.grid();
+        var game = view.game();
+        var renderer = screen.renderer;
+        var settings = renderer.controller.settings;
+        var font = Minecraft.getMinecraft().fontRenderer;
+        boolean immersive = renderer.controller.immersive(), disabled = busy(view), calls = washizuCalls(view);
+        var washizuRules = view.riichi() != null && view.riichi().rules().holeWall() ? view.riichi().rules() : null;
+        int btnW = grid.width(), btnH = grid.height(), leftmost = Integer.MAX_VALUE;
+        var used = new HashSet<Integer>();
         int slot = 0;
-        if (hasRiichi) {
-            int bx = left + (slot % cols) * (btnW + gap);
-            int by = top + (slot / cols) * (btnH + gap);
+        if (plan.advice()) {
+            var advice = screen.advice;
+            int x = grid.x(slot), y = grid.y(slot);
+            String label = I18n.format("ui.mchjong.bot_advice");
+            Style style = advice.showing() ? Style.SELECTED : disabled || advice.requested() ? Style.DISABLED : Style.TILE;
+            if (place(x, y, label, style, () -> {
+                advice.toggle();
+                renderer.invalidate();
+            })) {
+                if (advice.failed()) screen.hint(I18n.format("ui.mchjong.bot_advice_unavailable"));
+                else if (font.getStringWidth(label) > btnW - 8) screen.hint(label);
+            }
+            leftmost = x;
+            slot++;
+        }
+        if (!plan.riichi().isEmpty()) {
+            int x = grid.x(slot), y = grid.y(slot);
             String label = I18n.format(choosingRiichi ? "ui.mchjong.cancel_riichi" : "action.mchjong.riichi");
-            boolean advised = !choosingRiichi && riichiIndices.stream().anyMatch(screen.advice::recommends);
-            Style style = disabled ? Style.DISABLED : choosingRiichi ? Style.SELECTED : advised ? Style.PRIMARY : Style.TILE;
-            boolean hoveredNow = !disabled && screen.hovering(bx, style == Style.SELECTED ? by - 2 : by, btnW, btnH);
-            if (!choosingRiichi) drawGuide(view, game, game.actions().get(riichiIndices.getFirst()), bx, by, btnH, hoveredNow);
-            boolean hover = !disabled && screen.target(bx, style == Style.SELECTED ? by - 2 : by, btnW, btnH, () -> {
+            Style style = disabled ? Style.DISABLED : choosingRiichi ? Style.SELECTED : Style.TILE;
+            if (place(x, y, label, style, () -> {
+                if (choosingRiichi) screen.advice.clear();
                 choosingRiichi = !choosingRiichi;
                 screen.clearSelection();
                 renderer.invalidate();
-            });
-            MahjongUi.button(bx, by, btnW, btnH, label, style, hover);
-            if (hover && font.getStringWidth(label) > btnW - 8) screen.hint(label);
+            }) && font.getStringWidth(label) > btnW - 8) screen.hint(label);
+            if (!choosingRiichi && plan.riichi().stream().anyMatch(screen.advice::recommends)) adviseHere(x, y);
+            leftmost = Math.min(leftmost, x);
             slot++;
         }
 
         var variant = MahjongVariant.valueOf(view.variant().toUpperCase(java.util.Locale.ROOT));
         var appearance = renderer.appearance();
-        int pagerSlot = pagedCalls ? callSlots - 2 : -1;
-        if (pagedCalls) {
-            int px = left + (pagerSlot % cols) * (btnW + gap);
-            int py = top + (pagerSlot / cols) * (btnH + gap);
-            String counter = (callPage + 1) + "/" + pages + " >";
-            final int totalPages = pages;
-            boolean hover = screen.target(px, py, btnW, btnH, () -> {
-                callPage = (callPage + 1) % totalPages;
-                renderer.invalidate();
-            });
-            MahjongUi.button(px, py, btnW, btnH, font.getStringWidth(counter) <= btnW - 6 ? counter : (callPage + 1) + "/" + pages,
-                Style.TILE, hover);
-            if (hover) screen.hint(I18n.format("ui.mchjong.next_page"));
+        var tiles = renderer.tileGui(variant);
+        int slots = (immersive ? 2 : 1) * grid.columns(), pagerSlot = plan.pages() > 1 ? slots - 2 : -1;
+        if (plan.pages() > 1) {
+            int x = grid.x(pagerSlot), y = grid.y(pagerSlot);
+            String counter = (callPage + 1) + "/" + plan.pages();
+            int pages = plan.pages();
+            if (place(x, y, font.getStringWidth(counter + " >") <= btnW - 6 ? counter + " >" : counter,
+                disabled ? Style.DISABLED : Style.TILE, () -> callPage = (callPage + 1) % pages)) screen.hint(I18n.format("ui.mchjong.next_page"));
+            leftmost = Math.min(leftmost, x);
         }
 
-        for (int index : choices) {
-            if (pagedCalls && index == passIndex) slot = callSlots - 1;
-            else if (pagedCalls && slot == pagerSlot) slot++;
-            int bx = left + (slot % cols) * (btnW + gap);
-            int by = top + (slot / cols) * (btnH + gap);
+        for (int index : plan.choices()) {
             var action = game.actions().get(index);
+            if (plan.pages() > 1) {
+                if (action.name().equals("pass")) slot = slots - 1;
+                else if (slot == pagerSlot) slot++;
+            }
+            int bx = calls && immersive ? grid.callX(slot, renderer) : grid.x(slot), by = grid.y(slot);
+            slot++;
+            leftmost = Math.min(leftmost, bx);
             String title = screen.actionLabel(game, action);
-            boolean primary = isWin(action.name()) || screen.advice.recommends(index);
-            Style style = disabled ? Style.DISABLED : primary ? Style.PRIMARY : Style.TILE;
-            boolean hoveredNow = !disabled && screen.hovering(bx, by, btnW, btnH);
-            drawGuide(view, game, action, bx, by, btnH, hoveredNow);
-            boolean hover = !disabled && screen.target(bx, by, btnW, btnH, () -> submit(view, index));
-            MahjongUi.button(bx, by, btnW, btnH, "", style, hover);
+            Style style = disabled ? Style.DISABLED : isWin(action.name()) ? Style.PRIMARY : Style.TILE;
+            boolean focused = screen.focusedOn(bx, by, btnW, btnH);
+            boolean hover = place(bx, by, "", style, () -> submit(view, index));
+            drawGuide(view, game, action, bx, by, btnH, hover || focused);
+            if (consumesHand(action.name()) && (focused || hover && settings.highlightTiles)) used.addAll(action.tiles());
+            if (screen.advice.recommends(index)) adviseHere(bx, by);
 
             var meld = settings.actionTiles ? buildMeldPreview(view, game, action) : null;
-            int iconW = 0;
-            int tileW = immersive ? 8 : 9;
-            if (settings.actionTiles && meld != null) {
-                var layout = MeldLayout.of(meld, view.viewer());
-                iconW = Math.round((float) (layout.width() / layout.dimensions().width() * tileW)) + 4;
-            } else if (settings.actionTiles && !action.tiles().isEmpty()) {
-                iconW = Math.min(4, action.tiles().size()) * 10 + 3;
-            }
-            boolean showMeld = meld != null && btnW >= iconW + font.getStringWidth(title) + 12;
-            boolean washizuCompact = !showMeld && settings.actionTiles && washizuRules != null
+            var layout = meld == null ? null : MeldLayout.of(meld, view.viewer());
+            int tileW = immersive ? 8 : 9, iconW = 0;
+            // An added kan stacks its fourth tile above the row, which only the taller seated button holds.
+            if (layout != null && !(immersive && meld.type() == Meld.Type.ADDED_QUAD)) iconW = TileGui.meldWidth(layout, tileW) + 4;
+            else if (settings.actionTiles && meld == null && !action.tiles().isEmpty()) iconW = Math.min(4, action.tiles().size()) * 10 + 3;
+            int titleW = font.getStringWidth(title);
+            boolean showMeld = layout != null && iconW > 0 && btnW >= iconW + titleW + 12;
+            // On narrow Washizu buttons the two consumed tiles distinguish calls even when the full meld cannot fit.
+            boolean compact = !showMeld && settings.actionTiles && washizuRules != null
                 && (action.name().equals("chi") || action.name().equals("pon")) && action.tiles().size() >= 2
-                && btnW >= font.getStringWidth(title) + 18;
-            boolean showTiles = !showMeld && !washizuCompact && settings.actionTiles && !action.tiles().isEmpty()
-                && btnW >= iconW + font.getStringWidth(title) + 12;
-            int icons = showMeld || showTiles ? iconW : washizuCompact ? Math.min(2, action.tiles().size()) * 8 + 4 : 0;
+                && btnW >= titleW + 18;
+            boolean showTiles = !showMeld && !compact && meld == null && iconW > 0 && btnW >= iconW + titleW + 12;
+            int compactW = Math.clamp((btnW - titleW - 8) / 2, 5, 8);
+            int icons = showMeld || showTiles ? iconW : compact ? 2 * compactW + 4 : 0;
             int captionSpace = Math.max(8, btnW - icons - 8);
             centered(title, bx + (btnW - icons) / 2, faceCenter(by, btnH, style), captionSpace, style.caption);
 
+            var size = TileDimensions.of(variant);
             if (showMeld) {
-                int depth = washizuRules != null ? 2 : 0;
-                drawMeldPreview(MeldLayout.of(meld, view.viewer()), bx + btnW - iconW + 1,
-                    by + (btnH - Math.round(tileW * TileDimensions.LARGE.ratio()) - depth) / 2,
-                    tileW, depth, variant, appearance, washizuRules);
-            } else if (washizuCompact) {
-                int tw = Math.clamp((btnW - font.getStringWidth(title) - 8) / 2, 5, 8);
-                int tx = bx + btnW - 2 * tw - 3;
-                int ty = by + (btnH - Math.round(tw * TileDimensions.LARGE.ratio()) - 1) / 2;
-                for (int i = 0; i < 2; i++) {
-                    int id = action.tiles().get(i);
-                    TableHud.riichiTile(appearance, id, tx + i * tw, ty, tw, 1, false,
-                        id >= 0 && washizuRules.glassTile(id));
-                }
+                int raise = TileGui.meldRaise(layout, tileW);
+                tiles.meld(layout, bx + btnW - iconW + 1,
+                    by + (btnH - Math.round(tileW * size.ratio()) - raise) / 2 + raise - 1, tileW, washizuRules != null ? 1 : 0);
+            } else if (compact) {
+                int ty = by + (btnH - Math.round(compactW * size.ratio()) - 1) / 2;
+                for (int i = 0; i < 2; i++)
+                    tiles.tile(action.tiles().get(i), bx + btnW - (2 - i) * compactW - 3, ty, compactW, 1, false, size);
             } else if (showTiles) {
-                int tx = bx + btnW - iconW + 1;
-                int ty = by + (btnH - 13) / 2;
-                if (washizuRules != null) {
-                    int step = Math.min(10, (iconW - 3) / Math.max(1, action.tiles().size()));
-                    for (int id : action.tiles()) {
-                        TableHud.riichiTile(appearance, id, tx, ty, step, 1, false,
-                            id >= 0 && washizuRules.glassTile(id));
-                        tx += step;
-                    }
-                } else {
-                    TableScreen.line(action.tiles(), tx, ty, iconW - 3, 9, variant);
-                }
+                int ty = by + (btnH - Math.round(9 * size.ratio())) / 2;
+                for (int i = 0; i < Math.min(4, action.tiles().size()); i++)
+                    tiles.tile(action.tiles().get(i), bx + btnW - iconW + 1 + 10 * i, ty, 9, washizuRules != null ? 1 : 0, false, size);
             }
 
             if (hover) {
-                if (!choosingRiichi && settings.highlightTiles && !action.tiles().isEmpty()) {
-                    highlighted = new ArrayList<>(action.tiles());
-                }
-                String tip = buildTooltip(game, action, title, icons > 0, font.getStringWidth(title) > captionSpace,
-                    appearance, washizuRules);
+                String tip = buildTooltip(game, action, title, icons > 0, titleW > captionSpace, appearance, washizuRules);
                 if (tip != null) screen.hint(tip);
             }
-            slot++;
         }
-
-        screen.setPreview(highlighted);
-        return new Bounds(left, top, top + spanH, cols * (btnW + gap) - gap);
+        if (!consumed.equals(used)) {
+            consumed = Set.copyOf(used);
+            renderer.invalidate();
+        }
+        return leftmost;
     }
 
     private String buildTooltip(TableView.Game game, TableView.Action action, String title,
@@ -398,13 +399,13 @@ final class ActionStrip extends Gui {
         }
         return switch (name) {
             case "chow" -> game.focus() < 0 ? null : withFocus(Meld.Type.SEQUENCE, tiles, game.turn(), game.focus());
-            case "pung" -> game.focus() < 0 ? null : withFocus(Meld.Type.TRIPLET, tiles, game.turn(), game.focus());
-            case "exposed_kong", "melded_kong" -> {
-                if ("REACTION".equals(game.phase()) && game.focus() >= 0) {
-                    yield withFocus(Meld.Type.OPEN_QUAD, tiles, game.turn(), game.focus());
-                }
-                yield addedQuad(game.seats().get(view.viewer()).melds(), tiles.getFirst());
-            }
+            case "pung", "pong" -> game.focus() < 0 ? null : withFocus(Meld.Type.TRIPLET, tiles, game.turn(), game.focus());
+            case "open_kong", "discard_kong" ->
+                game.focus() < 0 ? null : withFocus(Meld.Type.OPEN_QUAD, tiles, game.turn(), game.focus());
+            // Chinese Official calls a pung made into a kong by the same name.
+            case "melded_kong" -> "REACTION".equals(game.phase()) && game.focus() >= 0
+                ? withFocus(Meld.Type.OPEN_QUAD, tiles, game.turn(), game.focus())
+                : addedQuad(game.seats().get(view.viewer()).melds(), tiles.getFirst());
             case "concealed_kong" -> new Meld(Meld.Type.CONCEALED_QUAD, tiles, view.viewer(), Tile.ABSENT);
             case "added_kong" -> addedQuad(game.seats().get(view.viewer()).melds(), tiles.getFirst());
             default -> null;
@@ -425,41 +426,5 @@ final class ActionStrip extends Gui {
             }
         }
         return null;
-    }
-
-    private static void drawMeldPreview(MeldLayout layout, int x, int y, int tileW, int depth,
-                                        MahjongVariant variant, TableAppearance appearance,
-                                        top.skyeyefast.mchjong.engine.RiichiRules washizuRules) {
-        double scale = tileW / layout.dimensions().width();
-        int maxZ = 0;
-        for (var part : layout.parts()) {
-            int py = (int) Math.round(part.z() * scale);
-            if (py > maxZ) maxZ = py;
-        }
-        int baseY = y + Math.round(tileW * TileDimensions.LARGE.ratio() / 2f);
-        for (var part : layout.parts()) {
-            int px = x + (int) Math.round(part.x() * scale) - (part.sideways() ? tileW * 3 / 4 : tileW / 2);
-            int py = baseY + (int) Math.round(part.z() * scale) - maxZ / 2;
-            int id = part.back() ? Tile.HIDDEN : part.tile();
-            if (part.sideways()) {
-                net.minecraft.client.renderer.GlStateManager.pushMatrix();
-                net.minecraft.client.renderer.GlStateManager.translate(px + tileW * 3 / 2f, py + tileW / 2f, 0);
-                net.minecraft.client.renderer.GlStateManager.rotate(90, 0, 0, 1);
-                drawPreviewTile(id, 0, 0, tileW, depth, variant, appearance, washizuRules);
-                net.minecraft.client.renderer.GlStateManager.popMatrix();
-            } else {
-                drawPreviewTile(id, px, py, tileW, depth, variant, appearance, washizuRules);
-            }
-        }
-    }
-
-    private static void drawPreviewTile(int id, int x, int y, int w, int depth,
-                                        MahjongVariant variant, TableAppearance appearance,
-                                        top.skyeyefast.mchjong.engine.RiichiRules washizuRules) {
-        if (washizuRules != null) {
-            TableHud.riichiTile(appearance, id, x, y, w, depth, false, id >= 0 && washizuRules.glassTile(id));
-        } else {
-            TableScreen.tile(id, x, y, w, variant);
-        }
     }
 }

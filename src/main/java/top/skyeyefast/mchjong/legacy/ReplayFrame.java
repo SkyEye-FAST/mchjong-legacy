@@ -1,6 +1,7 @@
 package top.skyeyefast.mchjong.legacy;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import top.skyeyefast.mchjong.engine.*;
 
@@ -144,6 +145,23 @@ record ReplayFrame(List<TableView.Seat> players, int dealer, int turn, int remai
         return new Timeline(List.copyOf(frames), List.copyOf(decisions));
     }
 
+    /** Taiwanese Mahjong never shows the other players' concealed tiles, in replays either. */
+    List<TableView.Seat> players(MahjongVariant variant, int viewer) {
+        if (variant != MahjongVariant.TAIWAN) return players;
+        var visible = new ArrayList<TableView.Seat>(players.size());
+        for (int i = 0; i < players.size(); i++) {
+            var p = players.get(i);
+            visible.add(i == viewer ? p : new TableView.Seat(p.points(), Collections.nCopies(p.hand().size(), Tile.HIDDEN),
+                hiddenClosedMelds(p.melds(), i, viewer), p.extras(), p.river(), p.sideways(), Tile.ABSENT, false));
+        }
+        return visible;
+    }
+
+    static List<Meld> hiddenClosedMelds(List<Meld> melds, int owner, int viewer) {
+        return owner == viewer ? melds : melds.stream().map(meld -> meld.closed()
+            ? new Meld(meld.type(), Collections.nCopies(4, Tile.HIDDEN), owner, Tile.ABSENT) : meld).toList();
+    }
+
     TableBoardState board(ReplayMatch match, int hand, int viewer) {
         if (riichi != null) {
             var h = match.payload(RiichiReplay.class).hands().get(hand);
@@ -154,7 +172,7 @@ record ReplayFrame(List<TableView.Seat> players, int dealer, int turn, int remai
                 TableBoardState.currentDepositSeats(riichi.seats(), sticks, riichi.settled()), 0);
         }
         var variant = match.variant();
-        var seats = players.stream().map(p -> new TableBoardState.Seat(p.points(), p.hand(), p.drawn(), p.melds(),
+        var seats = players(variant, viewer).stream().map(p -> new TableBoardState.Seat(p.points(), p.hand(), p.drawn(), p.melds(),
             p.river().stream().map(id -> new TableBoardState.Discard(id, false, false, false)).toList(),
             p.extras(), p.exposed(), variant)).toList();
         return new TableBoardState(viewer, players.size(), dealer, hand, -1, 0, turn, remaining,

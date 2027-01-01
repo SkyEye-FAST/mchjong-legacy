@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import top.skyeyefast.mchjong.engine.MahjongVariant;
+import top.skyeyefast.mchjong.engine.SpectatorHandVisibility;
 import top.skyeyefast.mchjong.engine.TableSession;
 import top.skyeyefast.mchjong.engine.VariantDefinitions;
 import top.skyeyefast.mchjong.engine.WorldPolicy;
@@ -88,28 +88,40 @@ final class TableAnimatorTest {
         assertEquals(0.2, animator.bagHeight(0.2, 0, false), 1e-6);
     }
 
-    @Test void acceptPublicHandlesOpeningDealsAndOpaquePositions() {
+    /** The same animator draws a table for passers-by, who can only see where tiles move. */
+    @Test void spectatorsSeeTheDealAndMovesWithoutFaces() {
+        var s = startRiichi();
         var animator = new TableAnimator();
-        var p1 = new PublicBoard.Pose(0, (short) 0, (short) 0, (short) 0, (short) 0, -1, false,
-            42, ChineseTableScene.Area.RIVER.ordinal(), 0, 0);
-        var b1 = new PublicBoard(MahjongVariant.RIICHI, 0, 0, 0, 0, 0, 0, 70, PublicBoard.Center.NORMAL,
-            List.of(25000L, 25000L, 25000L, 25000L), List.of(p1),
-            -1, true, true, 0, 0, 0, 0, 0, 0, 0, List.of());
-        animator.acceptPublic(b1, true, 1000L);
-        assertFalse(animator.dealing(1050L));
-        var p2 = new PublicBoard.Pose(0, (short) 2048, (short) 0, (short) 0, (short) 0, -1, false,
-            42, ChineseTableScene.Area.RIVER.ordinal(), 0, 0);
-        var b2 = new PublicBoard(MahjongVariant.RIICHI, 0, 0, 0, 0, 0, 0, 69, PublicBoard.Center.NORMAL,
-            List.of(25000L, 25000L, 25000L, 25000L), List.of(p2),
-            -1, true, true, 0, 0, 0, 0, 0, 0, 0, List.of());
-        animator.acceptPublic(b2, true, 5000L);
-        assertTrue(animator.moving(5050L, true));
-        assertFalse(animator.moving(5050L, false));
-        // Second dealWaitTicks transition (0 -> positive) triggers dealing again (G7).
-        var b3 = new PublicBoard(MahjongVariant.RIICHI, 0, 0, 0, 0, 0, 0, 70, PublicBoard.Center.NORMAL,
-            List.of(25000L, 25000L, 25000L, 25000L), List.of(p2),
-            -1, true, true, 0, 20, 20, 0, 0, 0, 0, List.of());
-        animator.acceptPublic(b3, true, 6000L);
-        assertTrue(animator.dealing(6050L));
+        var deal = TableView.world(s, null, SpectatorHandVisibility.HIDDEN);
+        assertTrue(deal.dealWaitTicks() > 0);
+        long now = 10_000L;
+        animator.accept(deal, new TableBoard(deal, List.of(), true), true, false, false, now);
+        assertTrue(animator.dealing(now + 50));
+        for (int tick = 0; tick < 2000; tick++) {
+            s.tick();
+            var own = TableView.of(s, HOST, null, false);
+            if (own.dealWaitTicks() == 0 && own.game() != null
+                && own.game().actions().stream().anyMatch(a -> a.name().equals("discard"))) break;
+        }
+        var before = TableView.world(s, null, SpectatorHandVisibility.HIDDEN);
+        now += 60_000;
+        animator.accept(before, new TableBoard(before, List.of(), true), true, false, false, now);
+        now += 60_000;
+        assertFalse(animator.moving(now, true));
+        assertTrue(animator.sample(now, true).stream()
+            .filter(sample -> sample.area() == ChineseTableScene.Area.HAND).allMatch(sample -> sample.tile() < 0));
+
+        var own = TableView.of(s, HOST, null, false);
+        var discard = own.game().actions().stream().filter(a -> a.name().equals("discard")).findFirst().orElseThrow();
+        assertTrue(s.act(HOST, s.tableId(), own.incarnation(), own.game().decision(), own.game().actions().indexOf(discard)));
+        var after = TableView.world(s, null, SpectatorHandVisibility.HIDDEN);
+        animator.accept(after, new TableBoard(after, List.of(), true), true, false, false, now);
+        assertTrue(animator.moving(now + 50, true));
+        assertFalse(animator.moving(now + 50, false));
+
+        // Sitting down changes what may be seen, so nothing flies from a hidden place to a visible one.
+        var seated = TableView.world(s, HOST, SpectatorHandVisibility.HIDDEN);
+        animator.accept(seated, new TableBoard(seated, List.of(), true), true, false, false, now + 60);
+        assertFalse(animator.moving(now + 70, true));
     }
 }

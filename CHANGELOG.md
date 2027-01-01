@@ -15,7 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Switched server presets to automatic download on join with SHA-256 content-addressed caching under `cache/mchjong/server-presets` (re-verifying exact size, hash, and archive contents on read); removed the manual `Server Presets` toggle and obsolete `settings.mchjong.server_presets*` keys, and updated `README.md` accordingly (H9).
 
 - Published built-in riichi stick presets (including the new `mchjong:end_rod` stick) over independent `StickChoice` / `StickAppearance` packets without requiring a server preset pack, and rendered other players' sticks in spectator and seated views (H4).
-- Added world-positioned spectator and closed-GUI audio cues (16-block linear-attenuation voice range, deduplicated with open table screens), opaque per-hand shuffled animation IDs for `PublicTableRenderer` reusing `TableAnimator`, public 3D console text, seated closed-GUI own perspective/hand projection, spectator dice and wall-lift animations, and exact Washizu public bag height (G1–G5, G11).
+- Added world-positioned spectator and closed-GUI audio cues (voices at constant volume within 16 blocks), one shared scene per nearby table (`ClientTable`, `TableWorldScene`) that the block renderer and an open table screen both draw, public 3D console text, seated closed-GUI own perspective/hand projection, spectator dice and wall-lift animations, and exact Washizu public bag height (G1–G5, G11).
 - Added Free Play dealer round-wind markers with up to 8 repeat sticks in seated and public 3D views, fixed subsequent Free Play automatic deal animations, matched Riichi wall-break tiles by physical slot, refined Riichi 300ms/manual-source/Washizu-hole draw animations, fixed glass tile rendering (opaque white plate, full-opacity front/rear engravings, glass-specific `glassBackPreset`), enabled world lightmap lighting in seated 3D view, replaced bevel highlights with colored 3D wireframe outlines, and added folded cloth item textures (G6–G15).
 
 - Aligned blocks, items, box printing, Match Monitor, handbook, and JEI with the main mod (F1–F14): wood/metal block sounds, tool harvesting preferences without requiring tools to drop, non-fuel furniture, epic stack-1 Creative Dye, stack-64 Scoring Chart, tile throw hit volume 1.0 with use statistics, dedicated `MChjong` creative tab in catalog order (including all four chart sizes and Patchouli book items), and tile/stick/card tooltips with preset flower names, notation preference, denominations, and back colors.
@@ -60,7 +60,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- Rebuilt the table controls on the main mod's layout: action buttons follow the hand, status lines and the last discard keep their own lanes, waits open from the hints button by mouse or keyboard, and the calculator and Free Play buttons no longer cover the hand or the markers.
+- Rebuilt the settlement as one frame (`ResultFrame`, `SettlementPanel`) shared by live hands, final standings and replays. The winning hand, payments and point changes stay available at the final standings in every variant, long receipts turn their pages during the readout, and collapsing the panel no longer stops it.
 - Merged the two player statistics stores into one and rate-limited profile, leaderboard and replay requests.
+- Calculated each player's view of the table once per update instead of up to three times.
 - Required a table cloth and a valid tile box (plus a tile bag for manual Washizu games) to start a match, removing the unequipped table bypass.
 - Aligned tablecloth placement/removal directly on the table (right-click with a cloth to lay or swap, sneak-right-click the top with empty hands to remove) and updated table right-click vs sneak-right-click behavior to match the main mod.
 - Aligned table block bounding/collision boxes (pedestal on automatic tables, tabletop on manual tables) and added `message.mchjong.space` feedback when table placement lacks a clear 3 × 3 × 2 space.
@@ -72,7 +75,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Fixed a crash during startup and a crash when the key bindings were opened from Personal Settings at a table.
 - Fixed point sticks that could not be moved on dedicated servers, and sticks that were duplicated or lost when a player held some on the cursor while a match started or ended, disconnected, or the table was broken.
+- Restored the opening, dealing and Washizu draw animations, opening sounds, glass tiles, projected faces and custom riichi sticks for spectators and for seated players whose table screen is closed.
+- Fixed raw translation keys and "Format error" texts on the table console, draw pages, seat names and several tooltips in all four languages.
 - Fixed the names of the tile bag and the scoring chart, which ended in `.name`.
+- Fixed a client freeze when the connection was closed from a scheduled client task.
+- Fixed clicks and keys that were lost right after a table update, and drags that Free Play updates cancelled.
+- Fixed wrong wall tiles for hand-dealt packets in the Chinese variants, a wrong Taiwan round wind after dealer repeats, and Sichuan suits that could not be confirmed by keyboard.
+- Fixed replays that kept the previous hand's winner or seat, dropped a Taiwan flower award, or ignored the chosen face preset. The deposit box now also appears when riichi sticks remain without repeat counters.
 - Restricted `mahjong_stool` creative tab and JEI/HEI entries to one default wood variant (oak) per dye color instead of listing all wood × color combinations, and limited JEI wood recipe examples to the six craftable 1.12 woods.
 - Included MCR hand penalties in projected score deltas and displayed penalty notes on draw result screens.
 - Kept empty table sessions persisted so variant, rule, and time control settings remain after all players leave.

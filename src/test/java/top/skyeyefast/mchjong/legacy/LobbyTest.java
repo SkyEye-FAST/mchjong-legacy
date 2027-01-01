@@ -477,17 +477,75 @@ final class LobbyTest {
             "waits full hold delay");
         require(presentation.tick(timing, false, 4350 + SettlementTiming.DETAILS_HOLD_TICKS * 50L, () -> acks[0]++),
             "switches to points after hold");
-        require(acks[0] == 1 && presentation.acknowledged(), "sends ack once");
+        require(acks[0] == 1, "sends ack once");
         presentation.tick(timing, false, 10000, () -> acks[0]++);
         require(acks[0] == 1, "does not resend ack");
     }
 
+    @Test void skippingASettlementReadsShowsAndThenVotes() {
+        var readout = new ResultReadout(List.of(List.of("riichi", "pinfu")), java.util.Collections.singletonList(null), 0);
+        var presentation = new SettlementPresentation(readout, false, 0);
+        int[] acks = {0}, votes = {0};
+        Runnable skip = () -> presentation.skip(1000, () -> readout.finish(1000), () -> acks[0]++, () -> votes[0]++);
+        skip.run();
+        require(readout.complete() && readout.visibleRows(0) == 2 && acks[0] == 0 && votes[0] == 0, "first press shows the whole hand");
+        skip.run();
+        require(presentation.page() == TableResults.Page.POINTS && acks[0] == 1 && votes[0] == 0, "second press shows the points");
+        skip.run();
+        require(acks[0] == 1 && votes[0] == 1, "third press asks for the next hand");
+
+        var standings = new SettlementTiming.View(SettlementTiming.Stage.STANDINGS, 100, 0);
+        presentation.tick(standings, false, 2000, () -> acks[0]++);
+        require(presentation.page() == TableResults.Page.MATCH && acks[0] == 1, "standings open their own page");
+
+        // A page the player chose stays open.
+        var chosen = new SettlementPresentation(readout, false, 0);
+        chosen.select(TableResults.Page.PAYMENTS, 1500, () -> {}, () -> acks[0]++);
+        chosen.tick(standings, false, 2000, () -> acks[0]++);
+        require(chosen.page() == TableResults.Page.PAYMENTS && acks[0] == 1, "chosen page stays");
+    }
+
+    @Test void settlementFrameKeepsItsButtonsApart() {
+        for (int width : new int[] {320, 427, 480, 640, 960}) for (int calculator : new int[] {0, 90, 140}) for (int drawer : new int[] {0, 72, 110}) {
+            var frame = new ResultFrame(width, 240, width - 120, false);
+            var footer = frame.buttons(calculator, drawer);
+            var row = new java.util.ArrayList<ResultFrame.Rect>();
+            row.add(footer.table());
+            require((footer.calculator() == null) == (calculator == 0) && (footer.drawer() == null) == (drawer == 0), "all buttons present");
+            if (footer.calculator() != null) row.add(footer.calculator());
+            if (footer.drawer() != null) row.add(footer.drawer());
+            row.add(footer.primary());
+            int from = frame.left();
+            for (var button : row) {
+                require(button.left() >= from && button.width() >= 40 && button.right() <= frame.right(),
+                    width + "/" + calculator + "/" + drawer + ": " + row);
+                from = button.right() + 1;
+            }
+            require(frame.body().bottom() <= footer.table().top() && frame.body().top() >= frame.tabTop() + frame.tabHeight(), "body between rows");
+        }
+    }
+
+    @Test void taiwanSettlementHidesOtherHandsFromEachViewer() {
+        var concealed = new top.skyeyefast.mchjong.engine.Meld(top.skyeyefast.mchjong.engine.Meld.Type.CONCEALED_QUAD, List.of(8, 9, 10, 11), 0, -1);
+        var seats = new java.util.ArrayList<TableResultState.Seat>();
+        for (int i = 0; i < 4; i++) seats.add(new TableResultState.Seat(0, List.of(0, 4), List.of(concealed), i == 2, "P" + i,
+            null, false, false, "", MahjongVariant.TAIWAN));
+        var state = new TableResultState("", 0, seats, List.of(), List.of(), List.of(0L, 0L, 0L, 0L), List.of(), List.of(),
+            List.of(), List.of(), 0, 0, false, null, false, _ -> false);
+        var seen = state.withViewer(0);
+        require(seen.seats().get(0).hand().equals(List.of(0, 4)), "own hand stays");
+        require(seen.seats().get(1).hand().stream().allMatch(tile -> tile < 0)
+            && seen.seats().get(1).melds().getFirst().tiles().stream().allMatch(tile -> tile < 0), "closed hand is hidden");
+        require(seen.seats().get(2).hand().stream().allMatch(tile -> tile < 0), "the winning hand has its own page");
+        require(state.withViewer(1).seats().get(1).hand().equals(List.of(0, 4)), "each viewer sees their own");
+    }
+
     @Test void tieBreakRanksFollowFirstDealer() {
         var seats = List.of(
-            new TableResultState.Seat(25000, List.of(), List.of(), List.of(), false, "A", null, false, false, "", 0, MahjongVariant.RIICHI),
-            new TableResultState.Seat(25000, List.of(), List.of(), List.of(), false, "B", null, false, false, "", 0, MahjongVariant.RIICHI),
-            new TableResultState.Seat(25000, List.of(), List.of(), List.of(), false, "C", null, false, false, "", 0, MahjongVariant.RIICHI),
-            new TableResultState.Seat(25000, List.of(), List.of(), List.of(), false, "D", null, false, false, "", 0, MahjongVariant.RIICHI));
+            new TableResultState.Seat(25000, List.of(), List.of(), false, "A", null, false, false, "", MahjongVariant.RIICHI),
+            new TableResultState.Seat(25000, List.of(), List.of(), false, "B", null, false, false, "", MahjongVariant.RIICHI),
+            new TableResultState.Seat(25000, List.of(), List.of(), false, "C", null, false, false, "", MahjongVariant.RIICHI),
+            new TableResultState.Seat(25000, List.of(), List.of(), false, "D", null, false, false, "", MahjongVariant.RIICHI));
         require(TableResultState.computeRank(seats, List.of(), 2, false, 2, false) == 1, "firstDealer ranks 1st");
         require(TableResultState.computeRank(seats, List.of(), 2, false, 3, false) == 2, "next seat ranks 2nd");
         require(TableResultState.computeRank(seats, List.of(), 2, false, 0, false) == 3, "seat 0 ranks 3rd");

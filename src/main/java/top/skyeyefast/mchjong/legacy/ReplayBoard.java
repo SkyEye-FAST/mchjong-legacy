@@ -18,15 +18,13 @@ final class ReplayBoard {
     private final TableImmersiveTable table;
     private final TableHand hand;
     private final TileFaces faces;
+    private final TileGui tiles;
     private final boolean holeWall;
-
-    ReplayBoard(TableBoardState board, TileFaces faces) {
-        this(board, faces, false, _ -> false);
-    }
 
     ReplayBoard(TableBoardState board, TileFaces faces, boolean holeWall, IntPredicate glassTile) {
         this.board = board;
         this.faces = faces;
+        tiles = new TileGui(TableAppearance.EMPTY, faces, glassTile);
         this.holeWall = holeWall;
         table = new TableImmersiveTable(board, TableAppearance.EMPTY, faces);
         table.washizu(holeWall, false, glassTile);
@@ -51,7 +49,7 @@ final class ReplayBoard {
             groove(left, 50, right - left, 17, viewer, seat == hover);
             if (participants != null && seat < participants.size()) {
                 var p = participants.get(seat);
-                RoomLobby.portrait(p.id(), p.bot(), false, p.name(), left + 2, 52, 13);
+                PlayerPortrait.drawReplay(p.id(), p.bot(), p.name(), left + 2, 52, 13);
             }
             int textLeft = left + (participants != null && seat < participants.size() ? 18 : 3);
             String score = Long.toString(board.seats().get(seat).points());
@@ -61,7 +59,8 @@ final class ReplayBoard {
             if (board.turn() == seat) drawRect(left + 1, 65, right - 1, 66, BRASS);
         }
         boolean showDora = riichi || (dora != null && !dora.isEmpty());
-        boolean showDeposits = riichi || board.honba() != 0 || board.riichiSticks() != 0;
+        // A variant without deposits counts them as -1.
+        boolean showDeposits = riichi || board.honba() > 0 || board.riichiSticks() > 0;
         if (showDora || showDeposits) {
             var font = Minecraft.getMinecraft().fontRenderer;
             String honbaStr = Integer.toString(board.honba());
@@ -75,7 +74,7 @@ final class ReplayBoard {
             int iy = hy + 3;
             if (showDora && dora != null) {
                 for (int i = 0; i < dora.size(); i++) {
-                    TableHud.riichiTile(TableAppearance.EMPTY, dora.get(i), hx + 4 + i * 11, iy, 10, 1, false);
+                    tiles.tile(dora.get(i), hx + 4 + i * 11, iy, 10, 1, false, TileDimensions.LARGE);
                 }
                 iy += 18;
             }
@@ -105,7 +104,7 @@ final class ReplayBoard {
                 if (board.remaining() >= 0) centered(format("ui.mchjong.remaining.short", board.remaining()), 0, 6, 67, GOLD);
                 GlStateManager.popMatrix();
             }
-            if (hand != null) hand.draw(_ -> false, Tile.ABSENT, null, now);
+            if (hand != null) hand.draw();
         } finally {
             GlStateManager.popMatrix();
             GlStateManager.clear(GL11.GL_DEPTH_BUFFER_BIT);
@@ -114,12 +113,7 @@ final class ReplayBoard {
     }
 
     static void wall(ReplayWall wall, ReplayFrame frame, MahjongVariant variant, int width, int height,
-                     IntFunction<String> name) {
-        wall(wall, frame, variant, width, height, name, false, _ -> false);
-    }
-
-    static void wall(ReplayWall wall, ReplayFrame frame, MahjongVariant variant, int width, int height,
-                     IntFunction<String> name, boolean holeWall, IntPredicate glassTile) {
+                     IntFunction<String> name, boolean holeWall, TileGui tiles) {
         var marks = wall.marks(frame);
         int span = Math.min(width - 24, 640), left = (width - span) / 2;
         if (holeWall) {
@@ -144,8 +138,7 @@ final class ReplayBoard {
                 for (int i = 0; i < count; i++) {
                     int slot = list.get(i), id = wall.tiles().get(slot);
                     int tx = firstX + i * (tileW + 4);
-                    TableHud.riichiTile(TableAppearance.EMPTY, id, tx, ry, tileW, 2, false,
-                        id >= 0 && glassTile.test(id));
+                    tiles.tile(id, tx, ry, tileW, 2, false, TileDimensions.LARGE);
                     outline(tx, ry, tileW, tileH, r == 0 ? BRASS : MUTED);
                 }
             }
