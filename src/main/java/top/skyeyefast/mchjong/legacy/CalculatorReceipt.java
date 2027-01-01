@@ -41,7 +41,8 @@ final class CalculatorReceipt {
             return new TableResultState.Seat(0, own ? tiles : List.of(), own ? input.melds() : List.of(), own,
                 CalculatorScreen.seatName(seat), null, false, "", variant);
         }).toList();
-        String source = source(variant, facts.getOrDefault("method", "self_draw"),
+        String source = score.nativeScore() instanceof HongKongHandScore faan && faan.shape() == null
+            ? format("hong_kong.mchjong.action.flower_win") : source(variant, facts.getOrDefault("method", "self_draw"),
             supplier >= 0 ? CalculatorScreen.seatName(supplier) : "");
         List<TableResultState.Row> rows;
         String grade = "";
@@ -51,7 +52,8 @@ final class CalculatorReceipt {
             case HandScore riichi -> {
                 var rules = (RiichiRules) input.rules();
                 dora = input.doraIndicators();
-                if (!"none".equals(facts.get("riichi"))) ura = input.uraIndicators();
+                if (!"none".equals(facts.get("riichi")) && input.melds().stream().allMatch(Meld::closed))
+                    ura = input.uraIndicators();
                 // The bonus tiles are counted as the settlement counts them, so both receipts split the same dora rows.
                 int red = 0, north = 0, hidden = 0;
                 if (riichi.yakuman() == 0 && riichi.dora() > 0) {

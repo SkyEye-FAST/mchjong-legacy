@@ -162,7 +162,7 @@ final class PublicTablesTest {
         for (var variant : MahjongVariant.values()) {
             var room = start(variant, false, true);
             assertNull(CalculatorUse.draft(room, UUID.randomUUID(), true));
-            // Away from the seat, the rules and the public counters are offered without the hand.
+            // Off the stool, the rules and the public counters are offered without the hand.
             var standing = CalculatorUse.draft(room, HOST, false);
             assertTrue(standing.hand().concealed().isEmpty() && standing.hand().melds().isEmpty());
             if (room instanceof HongKongSession hk) {
@@ -199,8 +199,15 @@ final class PublicTablesTest {
             } finally {
                 payload.release();
             }
+            room.unseat(HOST);
+            var away = CalculatorUse.draft(room, HOST, false);
+            if (room instanceof FreePlaySession) assertEquals(draft.points(), away.points());
+            else assertNull(away);
         }
         assertNull(CalculatorUse.draft(start(MahjongVariant.RIICHI, false), HOST, true));
+        var lobby = VariantDefinitions.createDefaultSession(UUID.randomUUID(), 42);
+        assertTrue(lobby.join(HOST, "Host", 0));
+        assertEquals(Collections.nCopies(4, 25_000L), CalculatorUse.draft(lobby, HOST, true).points());
     }
 
     private static TableSession start(MahjongVariant variant, boolean reveal) {

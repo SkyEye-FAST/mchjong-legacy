@@ -3,6 +3,7 @@ package top.skyeyefast.mchjong.legacy;
 import com.google.gson.Gson;
 import io.netty.buffer.ByteBuf;
 import java.nio.charset.StandardCharsets;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.UUID;
@@ -20,6 +21,7 @@ import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
 import net.minecraftforge.fml.common.network.simpleimpl.SimpleNetworkWrapper;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
+import top.skyeyefast.mchjong.engine.CalculatorStandings;
 import top.skyeyefast.mchjong.engine.FreePlaySession;
 import top.skyeyefast.mchjong.engine.MahjongVariant;
 import top.skyeyefast.mchjong.engine.TableSession;
@@ -65,8 +67,8 @@ final class CalculatorUse {
     /** Only the requester's authorized import may leave the server, never the full table snapshot. */
     static Draft draft(TableSession room, UUID player, boolean seated) {
         if (room == null || closedBook(room) || room.seatOf(player) < 0) return null;
-        if (!room.lobby() && room.viewerSeat(player) < 0) return null;
-        // The rules and the public counters are for every member, the hand only for a seated one.
+        // As in the main mod, only Free Play offers its rules and public counters to a player who has left the seat.
+        if (!room.lobby() && !(room instanceof FreePlaySession) && room.viewerSeat(player) < 0) return null;
         boolean importsHand = room.lobby() || seated;
         var view = TableView.of(room, player, null, true);
         var points = view.calculatorPoints();
@@ -100,6 +102,8 @@ final class CalculatorUse {
             int repeats = free != null ? free.markers().repeatCount() : game != null ? game.continuation() : 0;
             fields.put("continuation", Integer.toString(repeats));
         }
+        if (points == null) points = Collections.nCopies(room.capacity(),
+            CalculatorStandings.startingPoints(rules.variant(), rules.calculatorRules()));
         return new Draft(new LiveHand(rules, List.of(), List.of(), null, List.of(), List.of(),
             List.of(), List.of(), fields, List.of()), points);
     }

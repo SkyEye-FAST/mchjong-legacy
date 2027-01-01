@@ -64,7 +64,8 @@ Tables need their equipment from this version on: every match requires a table c
 - Show the wind of each seat in replays, or the void suit and the winners in Sichuan mahjong, and sort the hand in replays of Taiwanese mahjong.
 - Apply Automatic Reseating at once when it is changed outside the table screen.
 - Repeat a key while it is held down, to step through a replay, turn pages, choose a tile or delete text.
-- Open the calculator with the rules and counters of the match for a player who has left the seat.
+- Open the calculator with the rules and counters of the table for a player who has left the seat in Free Play, and with the starting points of the room in a lobby.
+- Count ura dora in the calculator's scoring details only for a closed hand, and name a Hong Kong mahjong win by flowers as such.
 - Remove calcite and amethyst, which Minecraft 1.12.2 does not have, from the Material Collector advancement.
 - Correct the names of the Tile Bag and the Scoring Chart, which ended in `.name`.
 

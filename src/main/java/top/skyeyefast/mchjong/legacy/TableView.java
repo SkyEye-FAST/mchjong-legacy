@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.stream.IntStream;
 import top.skyeyefast.mchjong.engine.*;
 
 /** Only the intended recipient's legal choices and visible tiles cross the network. */
@@ -653,7 +654,13 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
 
     /** The calculator indexes seats from East, not from the viewer or the table's first chair. */
     List<Long> calculatorPoints() {
-        if (freePlay != null) return CalculatorImports.points(freePlay);
+        if (freePlay != null) {
+            // The counters are public, so a player who has left the seat gets them too.
+            var profile = VariantDefinitions.freePlayProfile(freePlay.profileId()).orElseThrow();
+            int seats = freePlay.seatCount(), dealer = freePlay.markers().dealer();
+            return IntStream.range(0, seats).mapToObj(wind -> profile.medium().displayScore(freePlay.holdings().isEmpty()
+                ? profile.startingBalance() : freePlay.holdings().get((dealer + wind) % seats))).toList();
+        }
         if (riichi != null) return CalculatorImports.points(riichi);
         if (scored == null || viewer < 0 || viewer >= scored.seats().size()) return null;
         int count = scored.seats().size();
