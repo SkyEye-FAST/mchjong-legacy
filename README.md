@@ -40,7 +40,7 @@ The host chooses a variant from the left sidebar and edits rules under **Match S
 
 See the shared [view and table controls][playing] and [Free Play rules][free-play]. Legacy saves personal settings in `config/mchjong/client.cfg`.
 
-To craft the Mahjong Calculator, place a redstone torch between two iron ingots, with a glass pane above it and redstone dust below it. Right-click with the calculator. Use **Hand Tiles** and **Win Conditions**, and enter the winning tile last. During a scored match, carry the item and select **Open in Calculator** after the host enables **Convenience Hints**. In Free Play, carry the item and deselect your tiles to open the calculator from the table actions. You can also open visible winning hands from hand results and replays.
+To craft the Mahjong Calculator, place a redstone torch between two iron ingots, with a glass pane above it and redstone dust below it. Right-click with the calculator. Click tiles to enter the hand, with the winning tile last, and set how the hand is won below them or on the **Situation** page. Players who carry the item get a calculator button at the table in Free Play, and in a scored match when the host has enabled **Convenience Hints**. **Open in Calculator** in hand results and replays loads a winning hand.
 
 ## Replays and server settings
 
