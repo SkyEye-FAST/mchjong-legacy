@@ -234,9 +234,11 @@ public final class TableRenderer {
                 }
             }
         } else if (view.scored() != null && game.focus() >= 0) {
-            var area = game.robbableKong() ? ChineseTableScene.Area.HAND : ChineseTableScene.Area.RIVER;
+            // The declared tile itself is hidden, so the line leads to the declarer's hand.
+            boolean kong = game.robbableKong();
             for (var piece : board().pieces) {
-                if (piece.area() == area && piece.tile() == game.focus()) {
+                if (kong ? piece.area() == ChineseTableScene.Area.HAND && piece.seat() == game.turn()
+                        : piece.area() == ChineseTableScene.Area.RIVER && piece.tile() == game.focus()) {
                     return controller.project(piece.position(), screen.width, screen.height);
                 }
             }

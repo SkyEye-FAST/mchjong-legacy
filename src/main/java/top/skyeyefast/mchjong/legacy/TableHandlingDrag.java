@@ -161,7 +161,8 @@ final class TableHandlingDrag extends Gui {
             case "BUILD_WALL" -> "handling.mchjong.wall";
             case "DEAL", "DRAW", "INITIAL_FLOWERS", "REPLACE_FLOWER" -> bag ? "handling.mchjong.take_bag" : "handling.mchjong.take";
             case "HAND_END", "MATCH_END" -> "handling.mchjong.collect";
-            default -> "handling.mchjong.wait";
+            // Sichuan mahjong has no phase of its own for a draw.
+            default -> type.equals("draw") ? "handling.mchjong.take" : "handling.mchjong.wait";
         };
     }
 
