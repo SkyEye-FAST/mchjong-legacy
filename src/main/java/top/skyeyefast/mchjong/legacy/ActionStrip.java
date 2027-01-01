@@ -179,7 +179,7 @@ final class ActionStrip extends Gui {
                     if (!manual && name.equals("draw") && game.actions().size() == 1) continue;
                 }
                 case "sichuan" -> {
-                    if (name.equals("draw") || name.equals("void_suit") && !action.tiles().isEmpty()) continue;
+                    if (!manual && name.equals("draw") || name.equals("void_suit") && !action.tiles().isEmpty()) continue;
                 }
                 default -> { }
             }
