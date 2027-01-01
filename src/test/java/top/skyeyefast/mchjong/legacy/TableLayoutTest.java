@@ -48,6 +48,22 @@ final class TableLayoutTest {
         }
     }
 
+    @Test void pagedCallsHaveRoomForThePageButtonAndOneCallOnTheNarrowestGrid() {
+        for (boolean immersive : new boolean[]{false, true}) for (int columns = 1; columns <= 5; columns++)
+            for (int fixed = 1; fixed <= 3; fixed++) {
+                var grid = new ActionGrid(columns, 40, 18, 4, 0, 100, 18, columns);
+                int rows = grid.callRowCount(immersive, fixed);
+                var paged = grid.callRows(rows);
+                assertEquals(rows * columns, paged.slots());
+                assertTrue(paged.slots() >= fixed + 2);
+                assertEquals(grid.bottom(), paged.bottom());
+            }
+        // Wide enough, calls stay in one seated and two immersive rows.
+        var wide = new ActionGrid(5, 40, 18, 4, 0, 100, 18, 5);
+        assertEquals(1, wide.callRowCount(false, 2));
+        assertEquals(2, wide.callRowCount(true, 2));
+    }
+
     private static void check(ActionGrid grid, int count, int left, int width) {
         for (int i = 0; i < count; i++) {
             var button = new Rect(grid.x(i), grid.y(i), grid.width(), grid.height());

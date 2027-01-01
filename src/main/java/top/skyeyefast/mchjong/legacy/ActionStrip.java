@@ -191,7 +191,10 @@ final class ActionStrip extends Gui {
         int minButton = advice ? Minecraft.getMinecraft().fontRenderer.getStringWidth(I18n.format("ui.mchjong.bot_advice")) + 8 : 0;
         var grid = immersive ? ActionGrid.immersive(count, renderer, screen.width, leftClearance, minButton, calls)
             : ActionGrid.seated(count, screen.width, screen.height, automationWidth, calls);
-        int slots = (immersive ? 2 : 1) * grid.columns(), pages = 1;
+        int pages = 1;
+        int fixed = ahead + (int) choices.stream().map(i -> game.actions().get(i).name())
+            .filter(name -> name.equals("ron") || name.equals("pass")).count();
+        int rows = grid.callRowCount(immersive, fixed), slots = rows * grid.columns();
         if (calls && count > slots) {
             // Glass and opaque copies can generate many valid calls. Keep Ron and Pass on every page.
             var shown = new ArrayList<Integer>();
@@ -209,7 +212,7 @@ final class ActionStrip extends Gui {
             shown.addAll(paged.subList(callPage * capacity, Math.min((callPage + 1) * capacity, paged.size())));
             if (pass >= 0) shown.add(pass);
             choices = shown;
-            grid = grid.callRows(immersive);
+            grid = grid.callRows(rows);
         }
         plan = new Plan(advice, riichi, choices, pages, grid);
         return grid;
@@ -281,7 +284,7 @@ final class ActionStrip extends Gui {
         var variant = MahjongVariant.valueOf(view.variant().toUpperCase(java.util.Locale.ROOT));
         var appearance = renderer.appearance();
         var tiles = renderer.tileGui(variant);
-        int slots = (immersive ? 2 : 1) * grid.columns(), pagerSlot = plan.pages() > 1 ? slots - 2 : -1;
+        int slots = grid.slots(), pagerSlot = plan.pages() > 1 ? slots - 2 : -1;
         if (plan.pages() > 1) {
             int x = grid.x(pagerSlot), y = grid.y(pagerSlot);
             String counter = (callPage + 1) + "/" + plan.pages();

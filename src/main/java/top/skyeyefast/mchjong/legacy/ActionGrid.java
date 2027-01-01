@@ -44,11 +44,18 @@ record ActionGrid(int columns, int width, int height, int gap, int left, int top
         return Math.max(1, (available + GAP) / (minWidth + GAP));
     }
 
-    /** The rows left once more calls than fit are divided into pages. */
-    ActionGrid callRows(boolean immersive) {
-        int rows = immersive ? 2 * height + gap : height;
-        return new ActionGrid(columns, width, height, gap, left, top + span - rows, rows, columns);
+    /** Rows for paged calls: besides the {@code fixed} buttons of every page, the page button and one call must fit. */
+    int callRowCount(boolean immersive, int fixed) {
+        return Math.max(immersive ? 2 : 1, Math.ceilDiv(fixed + 2, columns));
     }
+
+    /** The rows left once more calls than fit are divided into pages. */
+    ActionGrid callRows(int rows) {
+        int height = rows * (this.height + gap) - gap;
+        return new ActionGrid(columns, width, this.height, gap, left, top + span - height, height, columns);
+    }
+
+    int slots() { return (span + gap) / (height + gap) * columns; }
 
     ActionGrid at(int y) { return new ActionGrid(columns, width, height, gap, left, y, span, topCount); }
 
