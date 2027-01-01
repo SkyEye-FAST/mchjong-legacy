@@ -115,7 +115,7 @@ final class StatisticsUi {
             case "sichuan" -> I18n.format("sichuan.mchjong.fan_value", best.fan(), best.fanValue());
             case "taiwan" -> I18n.format("taiwan.mchjong.tai", best.tai());
             case "hong_kong" -> I18n.format("hong_kong.mchjong.faan", best.fan());
-            case "zung_jung" -> I18n.format(best.fan() == 1 ? "zung_jung.mchjong.points.one" : "zung_jung.mchjong.points.other", best.fan());
+            case "zung_jung" -> I18n.format(best.fanValue() == 1 ? "zung_jung.mchjong.points.one" : "zung_jung.mchjong.points.other", best.fanValue());
             default -> "";
         };
     }
