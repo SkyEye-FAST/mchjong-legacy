@@ -525,9 +525,12 @@ public final class TableScreen extends GuiContainer {
     void clearFocus() { focus = null; }
     void requestExit() { if (view != null) exitPanel.request(view); }
 
-    boolean acceptsKeys() {
+    boolean acceptsKeys() { return showsPlay() && !view.paused(); }
+
+    /** Whether the hand is in play, also while the match waits for a missing player. */
+    boolean showsPlay() {
         return renderer.live() && archive == null && calculator == null && !exitPanel.confirming()
-            && view != null && view.exitVote() == null && !view.paused() && !view.settlement()
+            && view != null && view.exitVote() == null && !view.settlement()
             && (view.freePlay() == null || !freePlay.modal());
     }
 

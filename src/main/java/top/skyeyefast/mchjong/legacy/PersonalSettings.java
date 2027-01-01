@@ -94,7 +94,7 @@ final class PersonalSettings extends ReplayPage implements SettingsHost {
             return;
         }
         int total = worldChoice != null ? 5 : showParticipants ? view.members().size()
-            : roomPage >= 0 ? roomRows(view) : worldPage >= 0 ? 12 : switch (tab) {
+            : roomPage >= 0 ? roomRows(view) : worldPage >= 0 ? 11 : switch (tab) {
             case 0 -> TableSettings.Information.values().length;
             case 1 -> 8;
             case 2 -> 5;
