@@ -123,26 +123,14 @@ public final class ServerVoices {
 
     private static final class Scanner {
         private final Path root;
-        private PresetDirectory monitor;
-        private int retryDelay, retryWait;
-        Scanner(Path root) { this.root = root; }
+        private final PresetMonitor monitor;
 
-        Map<Kind, Family> poll() throws IOException {
-            boolean changed = monitor == null;
-            if (changed) monitor = new PresetDirectory(root);
-            else changed = monitor.changed();
-            if (!changed && (retryWait == 0 || --retryWait > 0)) return null;
-            monitor.markApplied();
-            retryWait = 0;
-            try {
-                return load();
-            } catch (IOException | RuntimeException failure) {
-                // Another program may still hold an archive. Only the first failure is logged.
-                retryDelay = retryWait = changed ? 1 : Math.min(2 * retryDelay, 60);
-                if (changed) throw failure;
-                return null;
-            }
+        Scanner(Path root) {
+            this.root = root;
+            monitor = new PresetMonitor(() -> new PresetDirectory(root));
         }
+
+        Map<Kind, Family> poll() throws IOException { return monitor.poll(this::load); }
 
         private Map<Kind, Family> load() throws IOException {
             var result = new EnumMap<Kind, Family>(Kind.class);

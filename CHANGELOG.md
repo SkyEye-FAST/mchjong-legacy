@@ -58,7 +58,7 @@ Tables need their equipment from this version on: every match requires a table c
 - List one stool for each color in the creative inventory and in recipe browsers, instead of every combination of wood and color.
 - Show the table details of The One Probe over the whole table, not only its center, and name each missing piece of equipment.
 - Keep the tile just drawn apart from the hand in the immersive view of the Chinese mahjong variants.
-- Read server presets again after a failure, for example while another program is still writing the archive.
+- Read local and server presets again after a failure, for example while another program is still writing the archive.
 - Remove calcite and amethyst, which Minecraft 1.12.2 does not have, from the Material Collector advancement.
 - Correct the names of the Tile Bag and the Scoring Chart, which ended in `.name`.
 

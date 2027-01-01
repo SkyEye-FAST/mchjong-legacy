@@ -30,7 +30,7 @@ import top.skyeyefast.mchjong.config.PresetDirectory;
 /** Local cosmetic overrides don't change the equipment ID, metadata or the server's view. */
 @Mod.EventBusSubscriber(modid = MchjongLegacy.ID, value = Side.CLIENT)
 public final class ClientPresets {
-    private static final Map<Kind, PresetDirectory> monitors = new EnumMap<>(Kind.class);
+    private static final Map<Kind, PresetMonitor> monitors = new EnumMap<>(Kind.class);
     private static final Map<Kind, PresetArchives.Collection> local = new EnumMap<>(Kind.class);
     private static final Map<Kind, PresetArchives.Collection> server = new EnumMap<>(Kind.class);
     private static final Map<String, TileFaces> faces = new LinkedHashMap<>();
@@ -65,14 +65,9 @@ public final class ClientPresets {
         var result = new EnumMap<Kind, PresetArchives.Collection>(Kind.class);
         for (var kind : Kind.values()) {
             try {
-                var monitor = monitors.get(kind);
-                if (monitor == null) monitors.put(kind, monitor = new PresetDirectory(root, kind));
-                else if (!monitor.changed()) continue;
-                try {
-                    result.put(kind, PresetFiles.load(root, kind));
-                } finally {
-                    monitor.markApplied();
-                }
+                var archive = monitors.computeIfAbsent(kind, _ -> new PresetMonitor(() -> new PresetDirectory(root, kind)))
+                    .poll(() -> PresetFiles.load(root, kind));
+                if (archive != null) result.put(kind, archive);
             } catch (IOException | RuntimeException failure) {
                 LogManager.getLogger(MchjongLegacy.ID).warn("Cannot load {} presets; keeping prior collection", kind, failure);
             }
