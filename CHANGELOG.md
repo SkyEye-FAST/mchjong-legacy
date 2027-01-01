@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-- Upgraded player profile screens (`StatisticsUi`, `StatisticsScreen`, `LobbyProfile`) with Results / Play Style / Patterns tabs, placement distribution bars with percentages, trend chart, win-method donut chart, exhaustive-draw tenpai rate, best win card, localized `customName()` pattern labels, player portraits, and a leaderboard link (H2).
+- Upgraded player profile screens (`StatisticsUi`, `StatisticsScreen`) with Results / Play Style / Patterns tabs, placement distribution bars with percentages, trend chart, win-method donut chart, exhaustive-draw tenpai rate, best win card, localized `customName()` pattern labels, player portraits, and a leaderboard link (H2).
 - Upgraded leaderboards and `/mchjong` commands: added player portraits, medal colors, match counts, and variant-specific minimum hands requirements; included recorded offline players in `/mchjong profile` tab completion; switched disabled-replay errors to `message.mchjong.replays_disabled`; and changed `profile` / `leaderboard` to check `seatedInMatch` rather than rejecting any open container (H3).
 - Upgraded `ReplayListScreen` to 60px multi-line cards showing rank, scores, and rules summary, replaced cycling filter buttons with variant/status dropdowns, and added Up/Down/Enter keyboard selection (H5).
 - Upgraded `PresetsPage` to a category-rail browser with Server/Local source tabs, per-item previews (face tiles, back textures, and riichi sticks including `end_rod`), built-in and ID tooltips, and automatic voice enabling when choosing a voice preset (H6).
@@ -60,6 +60,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- Merged the two player statistics stores into one and rate-limited profile, leaderboard and replay requests.
 - Required a table cloth and a valid tile box (plus a tile bag for manual Washizu games) to start a match, removing the unequipped table bypass.
 - Aligned tablecloth placement/removal directly on the table (right-click with a cloth to lay or swap, sneak-right-click the top with empty hands to remove) and updated table right-click vs sneak-right-click behavior to match the main mod.
 - Aligned table block bounding/collision boxes (pedestal on automatic tables, tabletop on manual tables) and added `message.mchjong.space` feedback when table placement lacks a clear 3 × 3 × 2 space.

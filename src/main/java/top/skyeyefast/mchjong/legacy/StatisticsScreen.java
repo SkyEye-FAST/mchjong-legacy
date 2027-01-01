@@ -7,7 +7,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.resources.I18n;
 import org.lwjgl.input.Keyboard;
-import org.lwjgl.input.Mouse;
 import top.skyeyefast.mchjong.engine.stats.LeaderboardView;
 import top.skyeyefast.mchjong.engine.stats.PlayerStatistics;
 import top.skyeyefast.mchjong.engine.stats.ProfileView;
@@ -15,8 +14,8 @@ import top.skyeyefast.mchjong.legacy.StatisticsUi.Group;
 
 import static top.skyeyefast.mchjong.legacy.MahjongUi.*;
 
-/** Standalone player profile and server-wide leaderboard screens. */
-final class StatisticsScreen extends GuiScreen {
+/** The player profile and the server-wide leaderboards, standing alone or opened from the lobby of a table. */
+final class StatisticsScreen extends ReplayPage {
     private static final int ROW = 24, ROW_HEIGHT = 20, OWN_GAP = 6;
 
     private record MenuItem(String label, boolean current, Runnable action) {}
@@ -37,7 +36,7 @@ final class StatisticsScreen extends GuiScreen {
         }
     }
 
-    private final GuiScreen parent;
+    private final StatisticsScreen parent;
     private final ProfileView profile;
     private final LeaderboardView leaderboard;
     private final List<Group> groups;
@@ -50,7 +49,7 @@ final class StatisticsScreen extends GuiScreen {
     private int left, top, span, panelHeight, bodyTop, bodyBottom, listTop, listBottom, rows, footerY;
     private Menu menu;
 
-    private StatisticsScreen(GuiScreen parent, ProfileView profile, LeaderboardView leaderboard) {
+    private StatisticsScreen(StatisticsScreen parent, ProfileView profile, LeaderboardView leaderboard) {
         this.parent = parent;
         this.profile = profile;
         this.leaderboard = leaderboard;
@@ -65,23 +64,22 @@ final class StatisticsScreen extends GuiScreen {
         }
     }
 
-    static void receive(ProfileView profile) {
+    static void receive(ProfileView profile) { open(profile, null); }
+    static void receive(LeaderboardView board) { open(null, board); }
+
+    private static void open(ProfileView profile, LeaderboardView board) {
         Minecraft client = Minecraft.getMinecraft();
         client.addScheduledTask(() -> {
-            if (client.player == null || client.currentScreen instanceof TableScreen) return;
-            client.displayGuiScreen(new StatisticsScreen(back(client.currentScreen, true), profile, null));
+            if (client.player == null) return;
+            var table = client.currentScreen instanceof TableScreen screen ? screen : null;
+            if (table != null && !table.acceptsPage()) return;
+            var next = new StatisticsScreen(back(table == null ? client.currentScreen : table.archive(), profile != null), profile, board);
+            if (table == null) client.displayGuiScreen(next);
+            else table.archive(next);
         });
     }
 
-    static void receive(LeaderboardView board) {
-        Minecraft client = Minecraft.getMinecraft();
-        client.addScheduledTask(() -> {
-            if (client.player == null || client.currentScreen instanceof TableScreen) return;
-            client.displayGuiScreen(new StatisticsScreen(back(client.currentScreen, false), null, board));
-        });
-    }
-
-    private static GuiScreen back(GuiScreen screen, boolean profile) {
+    private static StatisticsScreen back(GuiScreen screen, boolean profile) {
         if (screen instanceof StatisticsScreen old)
             return profile && old.leaderboard != null ? old : old.parent;
         return null;
@@ -173,7 +171,7 @@ final class StatisticsScreen extends GuiScreen {
 
     private void drawProfile(int mx, int my) {
         int hy = top + 12;
-        RoomLobby.portrait(profile.uuid(), false, false, profile.name(), left + 1, hy, 26);
+        PlayerPortrait.draw(profile.uuid(), profile.name(), left + 1, hy, 26);
         StatisticsUi.drawBig(fontRenderer, profile.name(), left + 36, hy, IVORY, 2, -1);
         StatisticsUi.drawTrimmed(fontRenderer, StatisticsUi.matchesLabel(profile.totalMatches()),
             left + 36, hy + 19, span - 36, MUTED, true);
@@ -195,13 +193,13 @@ final class StatisticsScreen extends GuiScreen {
             centered(tabs[i], tx + third / 2, faceCenter(cy + 22, 18, style), third - 8, style.caption);
         }
         int bodyWidth = span - 6;
-        StatisticsUi.beginScissor(mc, left, bodyTop, left + bodyWidth, bodyBottom);
+        MahjongUi.scissor(left, bodyTop, left + bodyWidth, bodyBottom);
         net.minecraft.client.renderer.GlStateManager.pushMatrix();
         net.minecraft.client.renderer.GlStateManager.translate(0, -Math.round(scroll), 0);
         contentHeight = StatisticsUi.drawProfileBody(fontRenderer, group, statistics(), section,
             left, bodyTop + 2, bodyWidth, changedAt, mc.gameSettings.language);
         net.minecraft.client.renderer.GlStateManager.popMatrix();
-        StatisticsUi.endScissor();
+        MahjongUi.endScissor();
         int visible = Math.max(1, bodyBottom - bodyTop);
         if (contentHeight > visible) {
             int thumb = Math.max(12, visible * visible / contentHeight);
@@ -235,7 +233,7 @@ final class StatisticsScreen extends GuiScreen {
         if (current != null) {
             if (current.entries().isEmpty())
                 centered(I18n.format("leaderboard.mchjong.empty"), left + span / 2, listTop + 12, span, MUTED);
-            StatisticsUi.beginScissor(mc, left, listTop, left + span, listBottom);
+            MahjongUi.scissor(left, listTop, left + span, listBottom);
             for (int row = 0; row < rows && page * rows + row < current.entries().size(); row++) {
                 var entry = current.entries().get(page * rows + row);
                 float e = StatisticsUi.progress(changedAt + row * 40L, 180L);
@@ -249,7 +247,7 @@ final class StatisticsScreen extends GuiScreen {
                 drawRankingRow(entry, current.category(), left, y, hovered, false, alpha);
                 net.minecraft.client.renderer.GlStateManager.popMatrix();
             }
-            StatisticsUi.endScissor();
+            MahjongUi.endScissor();
             if (current.own() != null) {
                 int y = listBottom + OWN_GAP;
                 drawRankingRow(current.own(), current.category(), left, y, hit(mx, my, left, y, span, ROW), true, 1f);
@@ -276,7 +274,7 @@ final class StatisticsScreen extends GuiScreen {
         else StatisticsUi.drawBig(fontRenderer, place, x + 15, y + (ROW_HEIGHT - 8) / 2,
             StatisticsUi.fade(MUTED, alpha), 1, 0);
         int face = ROW_HEIGHT - 6;
-        RoomLobby.portrait(entry.uuid(), false, false, entry.name(), x + 32, y + 3, face);
+        PlayerPortrait.draw(entry.uuid(), entry.name(), x + 32, y + 3, face);
         String value = StatisticsUi.categoryValue(cat, entry.value());
         int vw = StatisticsUi.drawBig(fontRenderer, value, x + span - 10, y + (ROW_HEIGHT - 16) / 2,
             StatisticsUi.fade(pos == 1 ? GOLD : IVORY, alpha), 2, 1);
@@ -363,7 +361,7 @@ final class StatisticsScreen extends GuiScreen {
             }
             if (hit(mx, my, left + span - 100, footerY, 100, 20)) {
                 playClick();
-                mc.displayGuiScreen(parent);
+                show(parent);
             }
         } else {
             int cy = top + 12 + 22;
@@ -416,15 +414,12 @@ final class StatisticsScreen extends GuiScreen {
             }
             if (hit(mx, my, left + span - 100, footerY, 100, 20)) {
                 playClick();
-                mc.displayGuiScreen(parent);
+                show(parent);
             }
         }
     }
 
-    @Override public void handleMouseInput() throws IOException {
-        super.handleMouseInput();
-        int wheel = Mouse.getEventDWheel();
-        if (wheel == 0) return;
+    @Override void scroll(int wheel) {
         int delta = wheel > 0 ? -1 : 1;
         if (menu != null) {
             menu.first = Math.clamp(menu.first + delta, 0, Math.max(0, menu.items.size() - menu.rows));
@@ -453,7 +448,7 @@ final class StatisticsScreen extends GuiScreen {
             }
             return;
         }
-        if (key == Keyboard.KEY_ESCAPE) mc.displayGuiScreen(parent);
+        if (key == Keyboard.KEY_ESCAPE) show(parent);
         else super.keyTyped(c, key);
     }
 }

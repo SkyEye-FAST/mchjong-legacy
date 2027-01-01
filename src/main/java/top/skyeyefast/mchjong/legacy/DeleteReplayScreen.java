@@ -40,7 +40,7 @@ final class DeleteReplayScreen extends ReplayPage {
         drawDefaultBackground();
         MahjongUi.panel(cx - span / 2 - 8, cy - 65, span + 16, 130);
         MahjongUi.centered(I18n.format("replay.mchjong.delete_title"), cx, cy - 53, span, MahjongUi.GOLD);
-        MahjongUi.centered(String.join(", ", match.names()), cx, cy - 33, span, MahjongUi.IVORY);
+        MahjongUi.centered(RoomMembers.names(match.names()), cx, cy - 33, span, MahjongUi.IVORY);
         MahjongUi.centered(match.id().toString(), cx, cy - 19, span, MahjongUi.MUTED);
         int y = cy;
         for (var line : fontRenderer.listFormattedStringToWidth(I18n.format("replay.mchjong.delete_note"), span)) {

@@ -33,6 +33,7 @@ final class ReplayCommand extends CommandBase {
     private final ReplayStore store;
     private final LegacyStatistics statistics;
     private final Set<UUID> pending = new HashSet<>();
+    private final RequestLimiter requests = new RequestLimiter();
     private final TableInvitations invitations = new TableInvitations();
 
     ReplayCommand(MinecraftServer server) {
@@ -40,7 +41,7 @@ final class ReplayCommand extends CommandBase {
         var data = server.getWorld(0).getSaveHandler().getWorldDirectory().toPath().resolve("data/mchjong");
         store = new ReplayStore(data.resolve("replays"));
         statistics = new LegacyStatistics(data, server::addScheduledTask, store);
-        statistics.start(replaysEnabled());
+        statistics.start();
     }
 
     void close() { statistics.stop(); }
@@ -74,41 +75,6 @@ final class ReplayCommand extends CommandBase {
             && container.table().session() != null
             && container.table().session().lifecycle() == TableSession.Lifecycle.PLAYING
             && container.table().session().seatOf(player.getUniqueID()) >= 0;
-    }
-
-    void profile(EntityPlayerMP player, TableContainer table) {
-        UUID id = player.getUniqueID();
-        var server = player.getServerWorld().getMinecraftServer();
-        String name = player.getName();
-        if (server == null || !table.inLobby()) return;
-        ProfileView cached = statistics.cachedProfile(id);
-        if (cached != null) {
-            TableNetwork.sendProfile(player, new TableNetwork.Profile(table.windowId, cached));
-            return;
-        }
-        if (!pending.add(id)) return;
-        if (!statistics.execute(() -> {
-            ProfileView loaded = null;
-            boolean failed = false;
-            try { loaded = statistics.loadProfile(id); }
-            catch (IOException | RuntimeException failure) {
-                failed = true;
-                LOG.error("Cannot load statistics for {}", id, failure);
-            }
-            ProfileView view = loaded;
-            boolean error = failed;
-            server.addScheduledTask(() -> {
-                pending.remove(id);
-                if (view != null) statistics.cacheProfile(id, view);
-                if (player.openContainer != table || !table.inLobby() || server.getPlayerList().getPlayerByUUID(id) != player) return;
-                if (error) player.sendMessage(new TextComponentTranslation("message.mchjong.replay_unavailable"));
-                else TableNetwork.sendProfile(player, new TableNetwork.Profile(table.windowId,
-                    view != null ? view : new ProfileView(id, name, 0, 0, 0, List.of())));
-            });
-        })) {
-            pending.remove(id);
-            player.sendMessage(new TextComponentTranslation("message.mchjong.statistics_unavailable"));
-        }
     }
 
     @Override public String getUsage(ICommandSender sender) {
@@ -149,10 +115,7 @@ final class ReplayCommand extends CommandBase {
     }
 
     @Override public void execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
-        if (TableCommands.execute(this, server, sender, args)) {
-            replaysEnabled();
-            return;
-        }
+        if (TableCommands.execute(this, server, sender, args)) return;
         var player = getCommandSenderAsPlayer(sender);
         if (args.length == 2 && Set.of("invite", "accept", "decline").contains(args[0])) {
             invitations.execute(server, player, args[0], args[1]);
@@ -236,65 +199,49 @@ final class ReplayCommand extends CommandBase {
     }
 
     private void requestProfile(MinecraftServer server, EntityPlayerMP viewer, String target) throws CommandException {
-        UUID requester = viewer.getUniqueID();
-        if (seatedInMatch(viewer))
-            throw new CommandException("message.mchjong.replays_in_match");
+        if (!requests.allow(viewer.getUniqueID())) throw new CommandException("message.mchjong.statistics_busy");
         EntityPlayerMP online = target == null ? viewer : server.getPlayerList().getPlayerByUsername(target);
         String name = online == null ? target : online.getName();
-        UUID uuid = online == null ? statistics.find(target) : online.getUniqueID();
-        if (uuid == null && !statistics.ready())
-            throw new CommandException("message.mchjong.statistics_loading");
-        if (uuid == null)
-            throw new CommandException("message.mchjong.statistics_unknown_player", name);
-        ProfileView cached = statistics.cachedProfile(uuid);
+        UUID id = online == null ? statistics.find(target) : online.getUniqueID();
+        if (id == null) throw new CommandException(statistics.ready() ? "message.mchjong.statistics_unknown_player"
+            : "message.mchjong.statistics_loading", name);
+        ProfileView cached = statistics.cachedProfile(id);
         if (cached != null) {
-            TableNetwork.sendProfile(viewer, new TableNetwork.Profile(0, cached));
+            TableNetwork.sendProfile(viewer, cached);
             return;
         }
-        if (!pending.add(requester)) throw new CommandException("message.mchjong.statistics_busy");
-        UUID targetId = uuid;
-        boolean targetOnline = online != null;
+        boolean own = online == viewer;
         if (!statistics.execute(() -> {
             try {
-                var loaded = statistics.loadProfile(targetId);
-                finishStatistics(server, viewer, () -> {
-                    if (loaded != null) statistics.cacheProfile(targetId, loaded);
-                    if (loaded != null) TableNetwork.sendProfile(viewer, new TableNetwork.Profile(0, loaded));
-                    else if (targetOnline) TableNetwork.sendProfile(viewer,
-                        new TableNetwork.Profile(0, new ProfileView(targetId, name, 0, 0, 0, List.of())));
+                var loaded = statistics.loadProfile(id);
+                reply(server, viewer, () -> {
+                    if (loaded != null) statistics.cacheProfile(id, loaded);
+                    // A new player sees their own profile without records rather than a message behind the open lobby.
+                    var view = loaded == null && own ? new ProfileView(id, name, 0, 0, 0, List.of()) : loaded;
+                    if (view != null) TableNetwork.sendProfile(viewer, view);
                     else viewer.sendMessage(new TextComponentTranslation("message.mchjong.statistics_unknown_player", name));
                 });
             } catch (IOException | RuntimeException failure) {
-                LOG.warn("Cannot read statistics for {}", name, failure);
-                finishStatistics(server, viewer,
-                    () -> viewer.sendMessage(new TextComponentTranslation("message.mchjong.statistics_unavailable")));
+                LOG.warn("Cannot read statistics for {}", id, failure);
+                reply(server, viewer, () -> viewer.sendMessage(new TextComponentTranslation("message.mchjong.statistics_unavailable")));
             }
-        })) {
-            pending.remove(requester);
-            throw new CommandException("message.mchjong.statistics_unavailable");
-        }
+        })) throw new CommandException("message.mchjong.statistics_unavailable");
     }
 
-    private void requestLeaderboard(EntityPlayerMP viewer, MahjongVariant variant, int players)
-            throws CommandException {
-        UUID requester = viewer.getUniqueID();
-        if (seatedInMatch(viewer))
-            throw new CommandException("message.mchjong.replays_in_match");
+    private void requestLeaderboard(EntityPlayerMP viewer, MahjongVariant variant, int players) throws CommandException {
+        if (!requests.allow(viewer.getUniqueID())) throw new CommandException("message.mchjong.statistics_busy");
         if (!statistics.ready()) throw new CommandException("message.mchjong.statistics_loading");
         try {
-            TableNetwork.sendLeaderboard(viewer, statistics.leaderboard(variant, players, requester));
+            TableNetwork.sendLeaderboard(viewer, statistics.leaderboard(variant, players, viewer.getUniqueID()));
         } catch (RuntimeException failure) {
             LOG.warn("Cannot build leaderboard for {}", variant, failure);
             throw new CommandException("message.mchjong.statistics_unavailable");
         }
     }
 
-    private void finishStatistics(MinecraftServer server, EntityPlayerMP viewer, Runnable reply) {
-        UUID requester = viewer.getUniqueID();
+    private static void reply(MinecraftServer server, EntityPlayerMP viewer, Runnable reply) {
         server.addScheduledTask(() -> {
-            pending.remove(requester);
-            if (server.getPlayerList().getPlayerByUUID(requester) == viewer && !seatedInMatch(viewer))
-                reply.run();
+            if (server.getPlayerList().getPlayerByUUID(viewer.getUniqueID()) == viewer) reply.run();
         });
     }
 

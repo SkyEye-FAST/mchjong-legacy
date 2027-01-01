@@ -6,10 +6,8 @@ import java.util.Locale;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.Gui;
-import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.resources.I18n;
-import org.lwjgl.opengl.GL11;
 import top.skyeyefast.mchjong.engine.MahjongVariant;
 import top.skyeyefast.mchjong.engine.VariantDefinitions;
 import top.skyeyefast.mchjong.engine.YakuCatalog;
@@ -20,7 +18,7 @@ import top.skyeyefast.mchjong.engine.stats.PlayerStatistics;
 
 import static top.skyeyefast.mchjong.legacy.MahjongUi.*;
 
-/** Shared labels, pixel charts, and profile sections used by StatisticsScreen and LobbyProfile. */
+/** Shared labels, pixel charts, and profile sections used by StatisticsScreen. */
 final class StatisticsUi {
     record Group(MahjongVariant variant, int players) {}
     private record Cell(String label, String value, int color) {}
@@ -183,22 +181,6 @@ final class StatisticsUi {
         int rG = Math.round(aG + (bG - aG) * t);
         int rB = Math.round(aB + (bB - aB) * t);
         return (rA << 24) | (rR << 16) | (rG << 8) | rB;
-    }
-
-    static void beginScissor(Minecraft mc, int x1, int y1, int x2, int y2) {
-        var res = new ScaledResolution(mc);
-        int sf = res.getScaleFactor();
-        int left = Math.max(0, x1 * sf);
-        int right = Math.max(left, x2 * sf);
-        int top = y1 * sf;
-        int bottom = Math.max(top, y2 * sf);
-        int sy = Math.max(0, mc.displayHeight - bottom);
-        GL11.glEnable(GL11.GL_SCISSOR_TEST);
-        GL11.glScissor(left, sy, right - left, Math.max(0, bottom - top));
-    }
-
-    static void endScissor() {
-        GL11.glDisable(GL11.GL_SCISSOR_TEST);
     }
 
     static int drawBig(FontRenderer font, String text, int x, int y, int color, int scale, int align) {

@@ -50,8 +50,7 @@ public final class TableNetwork implements IGuiHandler {
             return null;
         }, Replay.class, 2, Side.CLIENT);
         CHANNEL.registerMessage((Profile packet, MessageContext _) -> {
-            if (packet.window == 0) StatisticsScreen.receive(packet.view);
-            else TableScreen.receiveProfile(packet.window, packet.view);
+            StatisticsScreen.receive(packet.view);
             return null;
         }, Profile.class, 3, Side.CLIENT);
         CHANNEL.registerMessage((Leaderboard packet, MessageContext _) -> {
@@ -256,10 +255,10 @@ public final class TableNetwork implements IGuiHandler {
     }
 
     enum Kind { ROOM, VARIANT, PLAY, NEXT, EXIT, AGREE, DECLINE, INVITE, PROFILE, FREE_PLAY, PAYMENT, HINTS, RULES,
-        CLOCK, MANUAL_TIMEOUT, VISIBILITY, OPEN_HANDS, STATISTICS, AUTOMATION, RIICHI_CONTROL, RIICHI_REORDER, OPEN_DRAWER }
+        CLOCK, MANUAL_TIMEOUT, VISIBILITY, OPEN_HANDS, AUTOMATION, RIICHI_CONTROL, RIICHI_REORDER, OPEN_DRAWER }
 
     static void sendReplay(EntityPlayerMP player, Replay replay) { CHANNEL.sendTo(replay, player); }
-    static void sendProfile(EntityPlayerMP player, Profile profile) { CHANNEL.sendTo(profile, player); }
+    static void sendProfile(EntityPlayerMP player, ProfileView view) { CHANNEL.sendTo(new Profile(view), player); }
 
     static void sendLeaderboard(EntityPlayerMP player, LeaderboardView view) {
         CHANNEL.sendTo(new Leaderboard(view), player);
@@ -285,19 +284,16 @@ public final class TableNetwork implements IGuiHandler {
     public static final class Profile implements IMessage {
         // The engine represents a rate without a sample (for example, no draws) with NaN.
         private static final Gson CODEC = JSON.newBuilder().serializeSpecialFloatingPointValues().create();
-        int window;
-        ProfileView view;
+        private ProfileView view;
 
         public Profile() {}
-        Profile(int window, ProfileView view) { this.window = window; this.view = view; }
+        Profile(ProfileView view) { this.view = view; }
 
         @Override public void toBytes(ByteBuf buf) {
-            buf.writeInt(window);
             buf.writeBytes(CODEC.toJson(view).getBytes(StandardCharsets.UTF_8));
         }
 
         @Override public void fromBytes(ByteBuf buf) {
-            window = buf.readInt();
             if (buf.readableBytes() > ReplayStore.MAX_BYTES) throw new IllegalArgumentException("Oversized profile");
             view = CODEC.fromJson(buf.readCharSequence(buf.readableBytes(), StandardCharsets.UTF_8).toString(), ProfileView.class);
         }

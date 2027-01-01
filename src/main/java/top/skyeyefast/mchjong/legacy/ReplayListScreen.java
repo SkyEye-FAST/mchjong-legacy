@@ -15,7 +15,6 @@ import net.minecraft.client.gui.GuiTextField;
 import net.minecraft.client.resources.I18n;
 import org.apache.logging.log4j.LogManager;
 import org.lwjgl.input.Keyboard;
-import org.lwjgl.input.Mouse;
 import top.skyeyefast.mchjong.engine.MahjongVariant;
 import top.skyeyefast.mchjong.engine.ReplayMatch;
 import top.skyeyefast.mchjong.engine.RiichiRules;
@@ -343,7 +342,7 @@ final class ReplayListScreen extends ReplayPage {
 
         int lh = listHeight();
         groove(left, listTop, span, lh, false, false);
-        StatisticsUi.beginScissor(mc, left, listTop, left + span, listBottom);
+        MahjongUi.scissor(left, listTop, left + span, listBottom);
         var matches = index.matches();
         if (matches.isEmpty() && !(local && loading)) {
             boolean filtered = !index.search().isEmpty() || !index.variant().isEmpty()
@@ -380,7 +379,7 @@ final class ReplayListScreen extends ReplayPage {
             if (!rankLine.isEmpty())
                 StatisticsUi.drawTrimmed(fontRenderer, rankLine, left + 9, y + 46, span - 22, MUTED, true);
         }
-        StatisticsUi.endScissor();
+        MahjongUi.endScissor();
         int content = matches.size() * ROW;
         if (content > lh) {
             int track = lh - 8, thumb = Math.max(16, track * lh / content);
@@ -528,10 +527,7 @@ final class ReplayListScreen extends ReplayPage {
         }
     }
 
-    @Override public void handleMouseInput() throws IOException {
-        super.handleMouseInput();
-        int wheel = Mouse.getEventDWheel();
-        if (wheel == 0) return;
+    @Override void scroll(int wheel) {
         int delta = wheel > 0 ? -1 : 1;
         if (menu != null) {
             menu.first = Math.clamp(menu.first + delta, 0, Math.max(0, menu.items.size() - menu.rows));

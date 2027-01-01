@@ -19,14 +19,16 @@ import top.skyeyefast.mchjong.engine.stats.LeaderboardView.Category;
 import top.skyeyefast.mchjong.engine.stats.MatchSummary;
 import top.skyeyefast.mchjong.replay.ReplayStore;
 
-class PlayerProfilesTest {
+class LegacyStatisticsTest {
     @Test void ranksPersistedPlayersWithoutReadingPrivateReplays(@TempDir Path root) throws Exception {
         UUID older = new UUID(1, 1), newer = new UUID(1, 2);
-        var host = new StatisticsStore(root, new Gson());
+        var host = new StatisticsStore(root.resolve("statistics"), new Gson());
         host.upsert(older, "Player", summary(10));
         for (int i = 0; i < 10; i++) host.upsert(newer, "player", summary(20 + i));
 
-        var profiles = new PlayerProfiles(root);
+        var profiles = new LegacyStatistics(root, Runnable::run, Runnable::run, new ReplayStore(root.resolve("replays")));
+        assertFalse(profiles.ready());
+        profiles.tick();
         assertEquals(newer, profiles.find("PLAYER"));
         var board = profiles.leaderboard(MahjongVariant.RIICHI, 4, older);
         var matches = board.boards().stream().filter(b -> b.category() == Category.MATCHES).findFirst().orElseThrow();
@@ -38,7 +40,7 @@ class PlayerProfilesTest {
             .findFirst().orElseThrow();
         assertNull(placements.own());
         assertEquals(List.of(newer), placements.entries().stream().map(row -> row.uuid()).toList());
-        assertEquals(1, profiles.load(older, "Player", new ReplayStore(root.resolve("empty-replays"))).totalMatches());
+        assertEquals(1, profiles.loadProfile(older).totalMatches());
     }
 
     @Test void legacyStatisticsJournalsWithoutReplaysAndAcknowledgesAfterPersist(@TempDir Path data) throws Exception {
@@ -91,13 +93,41 @@ class PlayerProfilesTest {
         Files.writeString(legacyFile, ReplayCodec.encode(matchB), StandardCharsets.UTF_8);
 
         var stats = new LegacyStatistics(data, Runnable::run, Runnable::run, replays);
-        stats.migrateLegacyReplayJournal(true);
+        stats.migrateReplayJournal();
         assertFalse(Files.exists(legacyFile));
+        assertFalse(Files.exists(data.resolve("replays-migrating")));
         stats.tick();
 
         assertEquals(1, stats.loadProfile(hostA).totalMatches());
         assertEquals(1, stats.loadProfile(hostB).totalMatches());
         assertNotNull(replays.load(hostB, matchB.id()));
+    }
+
+    @Test void aFailedMigrationIsRepeatedAtTheNextStart(@TempDir Path data) throws Exception {
+        var host = UUID.randomUUID();
+        var match = playOneHand(host, MahjongVariant.MCR).pendingReplays().getFirst();
+        Path queue = Files.createDirectories(data.resolve("replays-pending"));
+        String name = match.id() + "-1-" + match.updatedAt() + "-ongoing.json";
+        Files.writeString(queue.resolve(name), ReplayCodec.encode(match), StandardCharsets.UTF_8);
+        Files.writeString(queue.resolve(UUID.randomUUID() + "-1-1-ongoing.json"), "{", StandardCharsets.UTF_8);
+        // A file where the statistics folder belongs makes every write fail.
+        Path blocked = Files.writeString(data.resolve("statistics"), "");
+        var replays = new ReplayStore(data.resolve("replays"));
+        var first = new LegacyStatistics(data, Runnable::run, Runnable::run, replays);
+        first.migrateReplayJournal();
+        first.tick();
+        assertTrue(Files.exists(data.resolve("replays-migrating").resolve(name)));
+        try (var files = Files.list(queue)) { assertEquals(0, files.count()); }
+
+        Files.delete(blocked);
+        var second = new LegacyStatistics(data, Runnable::run, Runnable::run, replays);
+        second.migrateReplayJournal();
+        second.tick();
+        assertEquals(1, second.loadProfile(host).totalMatches());
+        assertNotNull(replays.load(host, match.id()));
+        try (var files = Files.list(data.resolve("replays-migrating"))) {
+            assertEquals(1, files.filter(file -> file.toString().endsWith(".invalid")).count());
+        }
     }
 
     private static top.skyeyefast.mchjong.engine.TableSession playOneHand(UUID host, MahjongVariant variant) {

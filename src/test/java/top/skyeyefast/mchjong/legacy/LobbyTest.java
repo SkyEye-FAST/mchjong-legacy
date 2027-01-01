@@ -9,8 +9,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import top.skyeyefast.mchjong.engine.*;
-import top.skyeyefast.mchjong.replay.ReplayStore;
-import top.skyeyefast.mchjong.stats.PlayerProfiles;
+import top.skyeyefast.mchjong.engine.stats.MatchSummary;
 
 /** Headless checks against the same embedded engine used by the mod. */
 final class LobbyTest {
@@ -136,24 +135,6 @@ final class LobbyTest {
         }
     }
 
-    @Test void profileIncludesPrivateHistoryOnce(@TempDir Path root) throws IOException {
-        var s = room(MahjongVariant.MCR, false);
-        act(s, "fill_bots");
-        act(s, "begin_seating");
-        s.synchronizeSeats(Map.of(HOST, s.seatOf(HOST)));
-        act(s, "ready");
-        for (int i = 0; i < 24000 && s.pendingReplays().isEmpty(); i++) s.tick();
-        var match = s.pendingReplays().getFirst();
-        var replays = new ReplayStore(root.resolve("replays"));
-        replays.save(match);
-        var profiles = new PlayerProfiles(root.resolve("statistics"));
-        var before = profiles.load(HOST, "Host", replays);
-        require(before.totalMatches() == 1 && !before.entries().isEmpty(), "previously saved replay");
-        profiles.record(match);
-        require(before.equals(profiles.load(HOST, "Host", replays)), "no duplicate on archive retry");
-        require(profiles.load(UUID.randomUUID(), "Other", replays).totalMatches() == 0, "private history");
-    }
-
     @Test void debugMatchRetainsSeatsAndCannotEarnAdvancements() {
         var previous = room(MahjongVariant.RIICHI, false);
         var guest = UUID.randomUUID();
@@ -237,7 +218,7 @@ final class LobbyTest {
         }
     }
 
-    @Test void washizuSeriesRulesReplayAndRecordExclusion(@TempDir Path root) throws IOException {
+    @Test void washizuSeriesRulesReplayAndRecordExclusion() {
         var s = room(MahjongVariant.RIICHI, false);
         var rules = MatchRules.of(MahjongVariant.RIICHI, RiichiPreset.WASHIZU.config()
             .with(RiichiRuleOption.WASHIZU_HANCHAN, 2)
@@ -262,12 +243,7 @@ final class LobbyTest {
         var replay = match.payload(RiichiReplay.class);
         require(replay.hands().getFirst().washizu() != null, "washizu replay hand stores washizu state");
         require(events.isEmpty(), "washizu does not emit advancements");
-
-        var replays = new ReplayStore(root.resolve("replays"));
-        replays.save(match);
-        var profiles = new PlayerProfiles(root.resolve("statistics"));
-        profiles.record(match);
-        require(profiles.load(HOST, "Host", replays).totalMatches() == 0, "washizu excluded from player profiles");
+        require(MatchSummary.of(match, HOST) == null, "washizu excluded from player profiles");
     }
 
     @Test void scoreBillAndWaitHintsRoundTripThroughGson() {

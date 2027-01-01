@@ -84,10 +84,6 @@ public final class TableContainer extends Container {
 
     void choose(EntityPlayerMP sender, TableNetwork.Choice request) {
         if (readOnly || windowId != request.window || !canInteractWith(sender)) return;
-        if (request.kind == TableNetwork.Kind.STATISTICS) {
-            if (table.session().incarnation().equals(request.incarnation)) MchjongLegacy.replays.profile(sender, this);
-            return;
-        }
         table.choose(sender.getUniqueID(), request);
         // Also acknowledge rejected drafts, which leave the engine revision unchanged.
         if (request.kind == TableNetwork.Kind.RULES) revision = -1;

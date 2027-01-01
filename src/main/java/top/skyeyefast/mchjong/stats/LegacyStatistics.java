@@ -7,6 +7,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
@@ -57,9 +59,9 @@ public final class LegacyStatistics {
         persistence.cleanTemporaries(data);
     }
 
-    public void start(boolean saveReplays) {
+    public void start() {
         worker.execute(() -> {
-            migrateLegacyReplayJournal(data.resolve("replays-pending"), saveReplays);
+            migrateReplayJournal();
             if (replayStore != null) replayStore.pruneOrphanedDeleted();
         });
         worker.scheduleWithFixedDelay(persistence::tick, 0, 1, TimeUnit.SECONDS);
@@ -97,50 +99,69 @@ public final class LegacyStatistics {
 
     void drain() { persistence.drain(); }
 
-    void migrateLegacyReplayJournal(boolean saveReplays) {
-        migrateLegacyReplayJournal(data.resolve("replays-pending"), saveReplays);
-    }
-
-    private void migrateLegacyReplayJournal(Path recovery, boolean saveReplays) {
-        if (!Files.isDirectory(recovery)) return;
-        try (var files = Files.list(recovery)) {
-            for (Path file : files.filter(p -> p.getFileName().toString().endsWith(".json"))
-                    .filter(p -> Files.isRegularFile(p, LinkOption.NOFOLLOW_LINKS)).sorted().toList()) {
-                String name = file.getFileName().toString();
-                String stem = name.substring(0, name.length() - ".json".length());
-                // Current pending replays are named "<uuid>.json"; only migrate older "<uuid>-*.json" entries.
-                if (stem.length() <= 36) continue;
-                try {
-                    ReplayMatch match;
-                    try (var input = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
-                        byte[] bytes = input.readNBytes(ReplayStore.MAX_BYTES + 1);
-                        if (bytes.length > ReplayStore.MAX_BYTES)
-                            throw new IOException("Replay journal entry exceeds limit");
-                        match = ReplayCodec.decode(new String(bytes, StandardCharsets.UTF_8), ReplayMatch.class);
-                        if (match == null || !name.startsWith(match.id().toString() + "-"))
-                            throw new IOException("Replay journal identity mismatch");
-                        ReplayCodec.validate(match);
-                    }
-                    for (var participant : match.participants()) {
-                        if (participant.bot()) continue;
-                        var summary = MatchSummary.of(match, participant.id());
-                        if (summary != null) store.upsert(participant.id(), participant.name(), summary);
-                    }
-                    if (saveReplays && replayStore != null) {
-                        try {
-                            replayStore.save(match);
-                        } catch (ReplayStore.Oversized oversized) {
-                            LOG.warn("Skipping oversized legacy replay journal entry {}", name);
-                        }
-                    }
-                    Files.deleteIfExists(file);
-                } catch (IOException | RuntimeException failure) {
-                    LOG.warn("Cannot migrate legacy replay journal entry {}", name, failure);
+    /**
+     * Imports the "&lt;uuid&gt;-*.json" files that older versions queued for the replay archive. They leave the queue first:
+     * it only knows "&lt;uuid&gt;.json" and would quarantine them. What cannot be written now stays for the next start.
+     */
+    void migrateReplayJournal() {
+        Path queue = data.resolve("replays-pending"), old = data.resolve("replays-migrating");
+        try {
+            for (Path file : entries(queue)) {
+                // A name without a suffix after the 36 characters of the ID belongs to the current queue.
+                if (file.getFileName().toString().length() <= 36 + ".json".length()) continue;
+                Files.createDirectories(old);
+                Files.move(file, old.resolve(file.getFileName()), StandardCopyOption.REPLACE_EXISTING);
+            }
+            for (Path file : entries(old)) {
+                try { migrate(file); }
+                catch (IOException | RuntimeException failure) {
+                    LOG.warn("Cannot migrate legacy replay journal entry {}; it is kept for the next start", file, failure);
                 }
             }
+            if (!Files.isDirectory(old)) return;
+            boolean empty;
+            try (var rest = Files.list(old)) { empty = rest.findAny().isEmpty(); }
+            if (empty) Files.delete(old);
         } catch (IOException | RuntimeException failure) {
             LOG.warn("Cannot scan legacy replay recovery queue", failure);
         }
+    }
+
+    private static List<Path> entries(Path directory) throws IOException {
+        if (!Files.isDirectory(directory)) return List.of();
+        try (var files = Files.list(directory)) {
+            return files.filter(p -> p.getFileName().toString().endsWith(".json"))
+                .filter(p -> Files.isRegularFile(p, LinkOption.NOFOLLOW_LINKS)).sorted().toList();
+        }
+    }
+
+    private void migrate(Path file) throws IOException {
+        byte[] bytes;
+        try (var input = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
+            bytes = input.readNBytes(ReplayStore.MAX_BYTES + 1);
+        }
+        ReplayMatch match;
+        try {
+            if (bytes.length > ReplayStore.MAX_BYTES) throw new IllegalArgumentException("Replay journal entry exceeds limit");
+            match = ReplayCodec.decode(new String(bytes, StandardCharsets.UTF_8), ReplayMatch.class);
+            if (match == null || !file.getFileName().toString().startsWith(match.id() + "-"))
+                throw new IllegalArgumentException("Replay journal identity mismatch");
+            ReplayCodec.validate(match);
+        } catch (RuntimeException malformed) {
+            var invalid = file.resolveSibling(file.getFileName() + ".invalid");
+            Files.move(file, invalid, StandardCopyOption.REPLACE_EXISTING);
+            LOG.warn("Quarantined malformed legacy replay journal {}", invalid, malformed);
+            return;
+        }
+        for (var participant : match.participants()) {
+            if (participant.bot()) continue;
+            var summary = MatchSummary.of(match, participant.id());
+            if (summary != null) store.upsert(participant.id(), participant.name(), summary);
+        }
+        // Queued replays are archived whatever the world policy says now, as the current queue does.
+        try { replayStore.save(match); }
+        catch (ReplayStore.Oversized oversized) { LOG.warn("Cannot archive oversized legacy replay {}", match.id(), oversized); }
+        Files.deleteIfExists(file);
     }
 
     public boolean ready() { return index.ready(); }

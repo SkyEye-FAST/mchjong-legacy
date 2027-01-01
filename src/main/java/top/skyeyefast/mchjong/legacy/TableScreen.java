@@ -65,14 +65,6 @@ public final class TableScreen extends GuiContainer {
         freePlayOrder = FreePlayHandOrder.of(container.table().getPos());
     }
 
-    static void receiveProfile(int window, top.skyeyefast.mchjong.engine.stats.ProfileView profile) {
-        Minecraft client = Minecraft.getMinecraft();
-        client.addScheduledTask(() -> {
-            if (client.currentScreen instanceof TableScreen screen && screen.inventorySlots.windowId == window
-                    && screen.lobby != null && screen.archive == null) screen.lobby.profile(profile);
-        });
-    }
-
     static void receive(int window, TableView update) {
         Minecraft client = Minecraft.getMinecraft();
         client.addScheduledTask(() -> {
@@ -178,10 +170,10 @@ public final class TableScreen extends GuiContainer {
         calculator = null;
     }
 
-    boolean acceptsReplay(int window) {
-        return inventorySlots.windowId == window && lobby != null && calculator == null
-            && !preferencesOpen();
-    }
+    boolean acceptsReplay(int window) { return inventorySlots.windowId == window && acceptsPage(); }
+
+    /** Whether the lobby is open and free to show a page the server sent. */
+    boolean acceptsPage() { return lobby != null && calculator == null && !preferencesOpen(); }
 
     private boolean preferencesOpen() {
         return archive instanceof PersonalSettings || archive instanceof ManualPage

@@ -1,10 +1,13 @@
 package top.skyeyefast.mchjong.legacy;
 
+import java.nio.FloatBuffer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiTextField;
+import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.renderer.BufferBuilder;
+import net.minecraft.client.renderer.GLAllocation;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
@@ -13,8 +16,9 @@ import org.lwjgl.opengl.GL11;
 
 /** The shared MChjong materials and controls, drawn in scaled GUI pixels. */
 final class MahjongUi extends Gui {
+    private static final FloatBuffer MATRIX = GLAllocation.createDirectFloatBuffer(16);
     static final int IVORY = 0xfff1ead6, GOLD = 0xffe3c082, INK = 0xff2b2218;
-    static final int BRASS = 0xffdab25c, MUTED = 0xffb8d4c6, DISABLED = 0xff7f948c;
+    static final int RED_INK = 0xffb22c24, BRASS = 0xffdab25c, MUTED = 0xffb8d4c6, DISABLED = 0xff7f948c;
     static final int POSITIVE = 0xff8ce084, NEGATIVE = 0xffff7868, LEAD = 0xff7cc8ff, SEAL_TEXT = 0xffec6050, INPUT = 0xff0e2822, HOVER = 0xff275f52;
     private static final ResourceLocation FELT = texture("felt"), FRAME = texture("frame"),
         GROOVE = texture("groove"), PLAQUE = texture("plaque"), BLACK = texture("material/lacquer_black"),
@@ -48,7 +52,7 @@ final class MahjongUi extends Gui {
         LEFT("arrow_left", 4, 7), RIGHT("arrow_right", 4, 7),
         BACK("double_left", 9, 7), FORWARD("double_right", 9, 7),
         FIRST("first", 6, 7), LAST("last", 6, 7),
-        CHECK("check", 7, 6), DROP("dropdown", 9, 5), UP("dropup", 9, 5);
+        CHECK("check", 7, 6), DROP("dropdown", 9, 5), UP("dropup", 9, 5), HELP("help", 11, 11);
 
         final ResourceLocation image;
         final int width, height;
@@ -63,7 +67,7 @@ final class MahjongUi extends Gui {
             GlStateManager.enableBlend();
             GlStateManager.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
             Minecraft.getMinecraft().getTextureManager().bindTexture(image);
-            GlStateManager.color((tint >> 16 & 255) / 255f, (tint >> 8 & 255) / 255f, (tint & 255) / 255f, 1);
+            GlStateManager.color((tint >> 16 & 255) / 255f, (tint >> 8 & 255) / 255f, (tint & 255) / 255f, (tint >>> 24) / 255f);
             drawModalRectWithCustomSizedTexture(x, y, 0, 0, width, height, width, height);
             GlStateManager.color(1, 1, 1, 1);
             GlStateManager.disableBlend();
@@ -77,23 +81,94 @@ final class MahjongUi extends Gui {
     private static void surface(ResourceLocation texture, int x, int y, int w, int h, int tint) {
         if (w <= 0 || h <= 0) return;
         Minecraft.getMinecraft().getTextureManager().bindTexture(texture);
-        GlStateManager.color((tint >> 16 & 255) / 255f, (tint >> 8 & 255) / 255f, (tint & 255) / 255f, 1);
+        GlStateManager.color((tint >> 16 & 255) / 255f, (tint >> 8 & 255) / 255f, (tint & 255) / 255f, (tint >>> 24) / 255f);
+        blend();
         drawModalRectWithCustomSizedTexture(x, y, 0, 0, w, h, 64, 64);
+        GlStateManager.disableBlend();
         GlStateManager.color(1, 1, 1, 1);
+    }
+
+    private static void blend() {
+        GlStateManager.enableBlend();
+        GlStateManager.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
+    }
+
+    /** Multiplies the alpha channel, for fades. */
+    static int fade(int color, float alpha) {
+        return Math.round((color >>> 24) * Math.clamp(alpha, 0, 1)) << 24 | color & 0xffffff;
+    }
+
+    /** Clips to a rectangle given in the current transform's coordinates, for example inside scaled content. */
+    static void scissor(int x0, int y0, int x1, int y1) {
+        GlStateManager.getFloat(GL11.GL_MODELVIEW_MATRIX, MATRIX);
+        var client = Minecraft.getMinecraft();
+        int scale = new ScaledResolution(client).getScaleFactor();
+        int left = Math.round((MATRIX.get(0) * x0 + MATRIX.get(12)) * scale), right = Math.round((MATRIX.get(0) * x1 + MATRIX.get(12)) * scale);
+        int top = Math.round((MATRIX.get(5) * y0 + MATRIX.get(13)) * scale), bottom = Math.round((MATRIX.get(5) * y1 + MATRIX.get(13)) * scale);
+        GL11.glPushAttrib(GL11.GL_SCISSOR_BIT);
+        GL11.glEnable(GL11.GL_SCISSOR_TEST);
+        GL11.glScissor(left, client.displayHeight - bottom, Math.max(0, right - left), Math.max(0, bottom - top));
+    }
+
+    /** Ends the innermost {@link #scissor}, which may lie inside another one. */
+    static void endScissor() { GL11.glPopAttrib(); }
+
+    /** One line, cut with an ellipsis when it is longer than {@code width}. */
+    static void text(String text, int x, int y, int width, int color, boolean shadow) {
+        var font = Minecraft.getMinecraft().fontRenderer;
+        if (font.getStringWidth(text) > width) {
+            int ellipsis = font.getStringWidth("…");
+            text = width < ellipsis ? "" : font.trimStringToWidth(text, width - ellipsis) + "…";
+        }
+        // Vanilla draws almost transparent text opaque.
+        if (text.isEmpty() || color >>> 24 < 4) return;
+        blend();
+        font.drawString(text, x, y, color, shadow);
+        GlStateManager.disableBlend();
+    }
+
+    /**
+     * Large text at a whole-number scale with the vanilla drop shadow. {@code align} is -1 for left, 0 for centered
+     * and 1 for right of x. Returns the drawn width; measures only when {@code paint} is false.
+     */
+    static int big(boolean paint, String text, int x, int y, int color, int scale, int align) {
+        var font = Minecraft.getMinecraft().fontRenderer;
+        int width = font.getStringWidth(text) * scale;
+        if (!paint || color >>> 24 < 4) return width;
+        GlStateManager.pushMatrix();
+        GlStateManager.translate(align < 0 ? x : align == 0 ? x - width / 2 : x - width, y, 0);
+        GlStateManager.scale(scale, scale, 1);
+        blend();
+        font.drawStringWithShadow(text, 0, 0, color);
+        GlStateManager.disableBlend();
+        GlStateManager.popMatrix();
+        return width;
+    }
+
+    /** Large figures, always in the full-size vanilla digits. */
+    static int number(boolean paint, String text, int x, int y, int color, int scale, int align) {
+        var font = Minecraft.getMinecraft().fontRenderer;
+        boolean unicode = font.getUnicodeFlag();
+        font.setUnicodeFlag(false);
+        try { return big(paint, text, x, y, color, scale, align); }
+        finally { font.setUnicodeFlag(unicode); }
     }
 
     // 1.12 has no GUI sprite atlas. Repeat each slice at native resolution.
     private static void rim(ResourceLocation texture, int x, int y, int w, int h, int size, int edge) {
-        slice(texture, x, y, w, h, size, size, edge, false);
+        rim(texture, x, y, w, h, size, edge, 1);
+    }
+
+    private static void rim(ResourceLocation texture, int x, int y, int w, int h, int size, int edge, float alpha) {
+        slice(texture, x, y, w, h, size, size, edge, false, alpha);
     }
 
     private static void slice(ResourceLocation texture, int x, int y, int w, int h,
-                              int sourceW, int sourceH, int edge, boolean fill) {
+                              int sourceW, int sourceH, int edge, boolean fill, float alpha) {
         if (w < edge * 2 || h < edge * 2) return;
         Minecraft.getMinecraft().getTextureManager().bindTexture(texture);
-        GlStateManager.color(1, 1, 1, 1);
-        GlStateManager.enableBlend();
-        GlStateManager.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
+        GlStateManager.color(1, 1, 1, alpha);
+        blend();
         Tessellator tess = Tessellator.getInstance();
         BufferBuilder buffer = tess.getBuffer();
         buffer.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX);
@@ -112,6 +187,7 @@ final class MahjongUi extends Gui {
         }
         tess.draw();
         GlStateManager.disableBlend();
+        GlStateManager.color(1, 1, 1, 1);
     }
 
     private static void quad(BufferBuilder b, int x, int y, int w, int h, int u, int v, double sw, double sh) {
@@ -135,19 +211,46 @@ final class MahjongUi extends Gui {
         drawRect(x + 1, y + 1, x + w - 1, y + 2, 0xfffcf8ec);
     }
 
-    static void seal(String grade, int cx, int cy, int available, int height) {
+    private static final int SEAL_HEIGHT = 38;
+    private static final float SEAL_ANGLE = 9;
+
+    private static int sealWidth(int textWidth) { return Math.max(64, textWidth * 2 + 28); }
+
+    /** Where a grade seal stands beside the points: its center, the height it takes and how large it may be stamped. */
+    record GradeSeal(int x, int y, int height, float maxScale) {
+        static GradeSeal of(int textWidth, int columnWidth, int pointsWidth) {
+            double angle = Math.toRadians(SEAL_ANGLE), cos = Math.cos(angle), sin = Math.sin(angle);
+            int seal = sealWidth(textWidth);
+            double width = seal * cos + SEAL_HEIGHT * sin, height = seal * sin + SEAL_HEIGHT * cos;
+            float maxScale = (float) Math.min(1.5, Math.max(1, columnWidth - 2) / width);
+            int halfWidth = Math.min(columnWidth / 2, (int) Math.ceil(width * maxScale / 2));
+            int halfHeight = (int) Math.ceil(height * maxScale / 2);
+            return new GradeSeal(Math.clamp(pointsWidth - 4, halfWidth, columnWidth - halfWidth), 5 + halfHeight,
+                5 + 2 * halfHeight, maxScale);
+        }
+    }
+
+    /**
+     * A cinnabar seal impression stamped at a slight angle, centered at (cx, cy), with its text at twice the font
+     * size. {@code scale} enlarges it and {@code alpha} fades it for the stamping motion.
+     */
+    static void seal(String grade, int cx, int cy, float scale, float alpha) {
         var font = Minecraft.getMinecraft().fontRenderer;
-        int width = Math.max(64, font.getStringWidth(grade) * 2 + 28);
-        // Reserve the rotated corners as well as the face of the seal.
-        float scale = Math.min(1f, Math.min(available / (width + 6f), height / (38f + .157f * width)));
+        int width = sealWidth(font.getStringWidth(grade));
         GlStateManager.pushMatrix();
         GlStateManager.translate(cx, cy, 0);
-        GlStateManager.rotate(-9, 0, 0, 1);
+        GlStateManager.rotate(-SEAL_ANGLE, 0, 0, 1);
         GlStateManager.scale(scale, scale, 1);
-        slice(SEAL, -width / 2, -19, width, 38, 72, 38, 6, true);
+        slice(SEAL, -width / 2, -SEAL_HEIGHT / 2, width, SEAL_HEIGHT, 72, 38, 6, true, alpha);
         GlStateManager.scale(2, 2, 1);
-        font.drawString(grade, -font.getStringWidth(grade) / 2, -4, 0xfffcf8ec);
+        text(grade, -font.getStringWidth(grade) / 2, -4, Integer.MAX_VALUE, fade(0xfffcf8ec, alpha), false);
         GlStateManager.popMatrix();
+    }
+
+    static void seal(String grade, int cx, int cy, int available, int height) {
+        int width = sealWidth(Minecraft.getMinecraft().fontRenderer.getStringWidth(grade));
+        // Reserve the rotated corners as well as the face of the seal.
+        seal(grade, cx, cy, Math.min(1f, Math.min(available / (width + 6f), height / (38f + .157f * width))), 1);
     }
 
     static void menuSurface(int x, int y, int w, int h) {
@@ -221,10 +324,12 @@ final class MahjongUi extends Gui {
         if (hover) drawRect(x + 1, y + 1, x + w - 1, y + h - 1, 0x22ffffff);
     }
 
-    static void plaque(int x, int y, int w, int h, boolean own) {
-        drawRect(x + 2, y + 2, x + w + 2, y + h + 2, 0x60000000);
-        surface(own ? LACQUER : BLACK, x, y, w, h, own ? 0xff8a7c7c : -1);
-        rim(PLAQUE, x, y, w, h, 32, 3);
+    static void plaque(int x, int y, int w, int h, boolean own) { plaque(x, y, w, h, own, 1); }
+
+    static void plaque(int x, int y, int w, int h, boolean own, float alpha) {
+        drawRect(x + 2, y + 2, x + w + 2, y + h + 2, fade(0x60000000, alpha));
+        surface(own ? LACQUER : BLACK, x, y, w, h, fade(own ? 0xff8a7c7c : -1, alpha));
+        rim(PLAQUE, x, y, w, h, 32, 3, alpha);
     }
 
     static void button(int x, int y, int w, int h, String text, Style style, boolean hover) {
@@ -287,6 +392,10 @@ final class MahjongUi extends Gui {
     static void centered(String text, int x, int y, int space, int color) {
         if (space <= 0) return;
         var font = Minecraft.getMinecraft().fontRenderer;
+        // Smaller than this a caption cannot be read, so the rest of it is cut.
+        float smallest = 2 / 3f;
+        if (font.getStringWidth(text) * smallest > space)
+            text = font.trimStringToWidth(text, Math.max(0, (int) (space / smallest) - font.getStringWidth("…"))) + "…";
         int w = font.getStringWidth(text);
         float scale = Math.min(1f, (float) space / Math.max(1, w));
         GlStateManager.pushMatrix();

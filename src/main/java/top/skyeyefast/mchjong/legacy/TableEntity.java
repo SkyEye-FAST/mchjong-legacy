@@ -841,7 +841,6 @@ public final class TableEntity extends TileEntity implements ITickable {
                 }
             }
             case AGREE, DECLINE -> session.answerExit(actor, token, request.kind == TableNetwork.Kind.AGREE);
-            case STATISTICS -> { return; }
         }
         discardDebugEffects();
         syncDrawers();

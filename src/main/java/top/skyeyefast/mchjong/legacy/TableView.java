@@ -131,7 +131,7 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
         }
     }
     record Member(String name, boolean bot, boolean ready, PlayerPresence presence, int wind, String difficulty,
-                  boolean maid, String externalBotId) {
+                  boolean maid, String externalBotId, UUID id) {
         boolean seated() { return presence == PlayerPresence.SEATED; }
     }
 
@@ -270,7 +270,7 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
         for (var seat : room.seats()) {
             var player = seat.participant();
             members.add(new Member(player.name(), player.bot() && !player.entityBot(), player.ready(),
-                seat.presence(), seat.wind(), player.difficulty().translationKey(), player.entityBot(), player.externalBotId()));
+                seat.presence(), seat.wind(), player.difficulty().translationKey(), player.entityBot(), player.externalBotId(), player.id()));
         }
         for (int i = 0; i < room.actions().size(); i++) {
             var action = room.actions().get(i);
