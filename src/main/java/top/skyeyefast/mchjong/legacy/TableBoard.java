@@ -47,7 +47,8 @@ final class TableBoard {
                 var hand = i == view.viewer() && customHand != null && !customHand.isEmpty() ? customHand : s.hand();
                 var river = new ArrayList<TableBoardState.Discard>(s.river().size());
                 for (int tile : s.river()) river.add(new TableBoardState.Discard(tile, false, false, s.tsumogiri(river.size())));
-                seats.add(new TableBoardState.Seat(s.points(), hand, s.drawn(), s.melds(), river,
+                int drawn = !hand.isEmpty() && hand.getLast() == s.drawn() || hand == s.hand() ? s.drawn() : Tile.ABSENT;
+                seats.add(new TableBoardState.Seat(s.points(), hand, drawn, s.melds(), river,
                     s.extras(), s.exposed(), variant));
             }
             // Taiwan counts a repeated dealer as another hand, but the console shows the wind and the dealer's seat.

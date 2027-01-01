@@ -584,7 +584,8 @@ final class LobbyTest {
         var inc = UUID.randomUUID();
         var order = ChineseHandOrder.of(pos);
         var hand = List.of(0, 4, 8, 12);
-        if (order.autoSort()) order.toggleAutoSort(hand, 12, inc, 1);
+        order.apply(hand, 12, inc, 1);
+        if (order.autoSort()) order.toggleAutoSort();
         require(order.reorder(0, 8, true), "reorder moves tile after target");
         var reopened = ChineseHandOrder.of(new net.minecraft.util.math.BlockPos(10, 64, 20));
         require(!reopened.autoSort(), "autoSort persisted per table");

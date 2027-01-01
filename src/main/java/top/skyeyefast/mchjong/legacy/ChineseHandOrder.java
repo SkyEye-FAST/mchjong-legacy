@@ -24,35 +24,20 @@ final class ChineseHandOrder {
 
     boolean autoSort() { return autoSort; }
 
-    void toggleAutoSort(List<Integer> hand, int drawn, UUID nextIncarnation, int nextHand) {
-        autoSort = !autoSort;
-        sync(hand, drawn, nextIncarnation, nextHand);
-    }
+    void toggleAutoSort() { autoSort = !autoSort; }
 
+    /** The hand as its player sees it. A tile just drawn is the last one until the player moves it. */
     List<Integer> apply(List<Integer> hand, int drawn, UUID nextIncarnation, int nextHand) {
         if (hand == null || hand.isEmpty()) return List.of();
-        if (autoSort || hand.stream().anyMatch(id -> id < 0)) {
-            sync(hand, drawn, nextIncarnation, nextHand);
-            return hand;
-        }
-        sync(hand, drawn, nextIncarnation, nextHand);
-        var result = new ArrayList<Integer>(order);
-        if (drawn >= 0 && result.remove(Integer.valueOf(drawn))) result.add(drawn);
-        return List.copyOf(result);
-    }
-
-    private void sync(List<Integer> hand, int drawn, UUID nextIncarnation, int nextHand) {
-        boolean same = incarnation != null && incarnation.equals(nextIncarnation) && handNumber == nextHand;
-        if (!same) {
-            order.clear();
-            incarnation = nextIncarnation;
-            handNumber = nextHand;
-        }
+        if (hand.stream().anyMatch(id -> id < 0)) return hand;
+        // Turned off, sorting leaves the tiles where they are.
+        if (autoSort || !nextIncarnation.equals(incarnation) || handNumber != nextHand) order.clear();
+        incarnation = nextIncarnation;
+        handNumber = nextHand;
         order.removeIf(tile -> !hand.contains(tile));
-        for (int tile : hand) {
-            if (tile >= 0 && tile != drawn && !order.contains(tile)) order.add(tile);
-        }
-        if (drawn >= 0 && hand.contains(drawn) && !order.contains(drawn)) order.add(drawn);
+        for (int tile : hand) if (tile != drawn && !order.contains(tile)) order.add(tile);
+        if (hand.contains(drawn) && !order.contains(drawn)) order.add(drawn);
+        return List.copyOf(order);
     }
 
     boolean reorder(int source, int target, boolean after) {

@@ -150,13 +150,17 @@ final class TableSceneTest {
         var order = new ChineseHandOrder();
         var id = java.util.UUID.randomUUID();
         var initial = java.util.List.of(10, 20, 30, 40);
-        assertEquals(initial, order.apply(initial, 40, id, 1));
-        order.toggleAutoSort(initial, 40, id, 1);
+        // The server sorts the tile just drawn into the hand.
+        assertEquals(initial, order.apply(java.util.List.of(10, 20, 40, 30), 40, id, 1));
+        order.toggleAutoSort();
+        assertEquals(initial, order.apply(java.util.List.of(10, 20, 40, 30), 40, id, 1));
         assertFalse(order.autoSort());
         assertTrue(order.reorder(30, 10, false));
         assertEquals(java.util.List.of(30, 10, 20, 40), order.apply(initial, 40, id, 1));
         assertTrue(order.reorder(10, 20, true));
         assertEquals(java.util.List.of(30, 20, 10, 40), order.apply(initial, 40, id, 1));
+        assertTrue(order.reorder(40, 20, false));
+        assertEquals(java.util.List.of(30, 40, 20, 10), order.apply(initial, 40, id, 1));
     }
 
     @Test void pointDifferenceFormattingAndColors() {

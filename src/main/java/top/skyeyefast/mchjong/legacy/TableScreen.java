@@ -509,8 +509,7 @@ public final class TableScreen extends GuiContainer {
             return;
         }
         if (view.scored() == null) return;
-        var seat = view.scored().seats().get(view.viewer());
-        chineseOrder.toggleAutoSort(seat.hand(), seat.drawn(), view.incarnation(), view.scored().handNumber());
+        chineseOrder.toggleAutoSort();
         renderer.reorder();
     }
 
