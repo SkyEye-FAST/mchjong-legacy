@@ -84,7 +84,7 @@ final class TableCommands {
         if (args.length == 5 && args[1].equals("close")) {
             var pos = parseBlockPos(sender, args, 2, false);
             var world = sender.getEntityWorld();
-            if (!world.isBlockLoaded(pos) || !(world.getTileEntity(pos) instanceof TableEntity table) || table.isInvalid())
+            if (!world.isBlockLoaded(pos) || !(world.getTileEntity(TableSpace.center(world, pos)) instanceof TableEntity table) || table.isInvalid())
                 throw new CommandException("message.mchjong.table_unavailable");
             if (!table.closeRoomMatch()) throw new CommandException("message.mchjong.table_no_match");
             log.info("{} closed mahjong table at {} in {}", sender.getName(), pos, world.provider.getDimension());

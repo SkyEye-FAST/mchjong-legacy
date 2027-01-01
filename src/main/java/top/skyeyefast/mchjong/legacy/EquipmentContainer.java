@@ -70,7 +70,7 @@ final class EquipmentContainer extends Container {
     @Override public boolean canInteractWith(EntityPlayer player) {
         return player == owner && player.openContainer == this && !player.isSpectator() && player.isEntityAlive()
             && !table.isInvalid() && (player.world.isRemote || table.canEquip(player))
-            && player.world == table.getWorld() && player.getDistanceSq(table.getPos()) <= 64
+            && player.world == table.getWorld() && player.getDistanceSqToCenter(table.getPos()) <= 64
             && player.world.getTileEntity(table.getPos()) == table;
     }
 

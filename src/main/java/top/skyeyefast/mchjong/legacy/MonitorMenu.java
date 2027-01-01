@@ -31,7 +31,7 @@ public final class MonitorMenu extends Container {
 
     @Override public boolean canInteractWith(EntityPlayer player) {
         return !player.isSpectator() && player.isEntityAlive() && !monitor.isInvalid()
-            && player.world == monitor.getWorld() && player.getDistanceSq(monitor.getPos()) <= 64
+            && player.world == monitor.getWorld() && player.getDistanceSqToCenter(monitor.getPos()) <= 64
             && player.world.getTileEntity(monitor.getPos()) == monitor;
     }
 

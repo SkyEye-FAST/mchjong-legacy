@@ -43,7 +43,7 @@ public final class TableContainer extends Container {
     @Override
     public boolean canInteractWith(EntityPlayer user) {
         if (player != user || !user.isEntityAlive() || user.isSpectator() || table.isInvalid()
-            || user.world != table.getWorld() || user.getDistanceSq(table.getPos()) > 64
+            || user.world != table.getWorld() || user.getDistanceSqToCenter(table.getPos()) > 64
             || user.world.getTileEntity(table.getPos()) != table) return false;
         if (user.world.isRemote) return true;
         if (readOnly) return table.session() != null && table.session().lobby();

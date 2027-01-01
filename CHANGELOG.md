@@ -67,6 +67,7 @@ Tables need their equipment from this version on: every match requires a table c
 - Open the calculator with the rules and counters of the table for a player who has left the seat in Free Play, and with the starting points of the room in a lobby.
 - Count ura dora in the calculator's scoring details only for a closed hand, and name a Hong Kong mahjong win by flowers as such.
 - Show only the Tai that count when a Taiwanese mahjong hand reaches the limit, and "0 Flowers" in the results of Hong Kong mahjong.
+- Accept the position of any block of a table in `/mchjong table close`.
 - Remove calcite and amethyst, which Minecraft 1.12.2 does not have, from the Material Collector advancement.
 - Correct the names of the Tile Bag and the Scoring Chart, which ended in `.name`.
 

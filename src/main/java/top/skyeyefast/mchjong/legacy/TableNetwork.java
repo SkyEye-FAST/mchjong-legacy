@@ -216,10 +216,10 @@ public final class TableNetwork implements IGuiHandler {
             return null;
         }
         if (id == VIEW_LOBBY && table.session() != null && table.session().lobby()
-            && player.world == world && player.getDistanceSq(table.getPos()) <= 64) {
+            && player.world == world && player.getDistanceSqToCenter(table.getPos()) <= 64) {
             return new TableContainer(table, player, true);
         }
-        if (id == EQUIPMENT && table.canEquip(player) && player.world == world && player.getDistanceSq(table.getPos()) <= 64)
+        if (id == EQUIPMENT && table.canEquip(player) && player.world == world && player.getDistanceSqToCenter(table.getPos()) <= 64)
             return new EquipmentContainer(table, player);
         if (id == PLAY_TABLE && table.session() != null && table.session().viewerSeat(player.getUniqueID()) >= 0)
             return new TableContainer(table, player);
