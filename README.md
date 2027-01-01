@@ -68,7 +68,7 @@ Use JDK 25 and run `./gradlew build` (Windows: `gradlew.bat build`). Run `./grad
 
 The `rules` project compiles the embedded engine from the pinned MChjong source ZIP. `unpackEngine` also extracts the shared table scene and layout code, which Legacy adapts to Minecraft 1.12.2. To update the pin, set `engine_revision` to a public upstream commit and `engine_sha256` to the SHA-256 of its source ZIP. Check the engine dependency versions and the shared documentation links against that revision.
 
-To build a release candidate locally from a clean checkout, run `./gradlew clean build '-Pmod_version=0.2.1'` (Windows: `.\gradlew.bat clean build '-Pmod_version=0.2.1'`). This leaves the development version unchanged. Verify that `build/libs/mchjong-legacy-0.2.1.jar` loads on both a Cleanroom client and server. Distribute that reobfuscated JAR; the `-mcp` JAR is for development.
+To build a release candidate locally from a clean checkout, run `./gradlew clean build '-Pmod_version=0.3.0'` (Windows: `.\gradlew.bat clean build '-Pmod_version=0.3.0'`). This leaves the development version unchanged. Verify that `build/libs/mchjong-legacy-0.3.0.jar` loads on both a Cleanroom client and server. Distribute that reobfuscated JAR; the `-mcp` JAR is for development.
 
 Pushing a semantic version tag `x.y.z` (matching `mod_version=x.y.z-SNAPSHOT` in `gradle.properties` and a `## [x.y.z]` section in `CHANGELOG.md`) runs the [release workflow](.github/workflows/release.yml) to build, test and publish to GitHub Releases, Modrinth and CurseForge. Repository secrets `MODRINTH_TOKEN` and `CURSEFORGE_TOKEN` are required for platform uploads. After publication, advance `mod_version` to the next `-SNAPSHOT`.
 

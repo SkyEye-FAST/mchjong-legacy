@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.3.0] - 2027-01-01
+
 Back up your worlds before updating, and update the server and every client together. Matches, drawers, statistics and replays saved by 0.2.1 are converted when the world loads. Returning to 0.2.1 afterwards has not been tested.
 
 Tables need their equipment from this version on: every match requires a table cloth and a mahjong box with a suitable tile set, and automatic tables no longer come equipped. Right-click a table with a cloth to lay it, and right-click the table again to open its storage and insert the box. The room lists whatever is still missing. A scored match that is already running at an automatic table without a mahjong box is still played to its end; Free Play there ends, because its point sticks were not items.
@@ -112,7 +114,8 @@ Tables need their equipment from this version on: every match requires a table c
 - Local and opt-in server preset ZIP archives for custom tile faces, tile backs, Riichi sticks and voice packs, plus per-world custom scoring award sets (`<world>/config/mchjong/yaku_sets/`) for Riichi and Taiwanese mahjong.
 - English, Japanese, Simplified Chinese and Traditional Chinese localization, a built-in guide in Personal Settings, Forge ore dictionary recipe support, and optional integrations with JEI / Had Enough Items, Patchouli, The One Probe and Touhou Little Maid.
 
-[Unreleased]: https://github.com/SkyEye-FAST/mchjong-legacy/compare/0.2.1...HEAD
+[Unreleased]: https://github.com/SkyEye-FAST/mchjong-legacy/compare/0.3.0...HEAD
+[0.3.0]: https://github.com/SkyEye-FAST/mchjong-legacy/compare/0.2.1...0.3.0
 [0.2.1]: https://github.com/SkyEye-FAST/mchjong-legacy/compare/0.2.0...0.2.1
 [0.2.0]: https://github.com/SkyEye-FAST/mchjong-legacy/compare/0.1.0...0.2.0
 [0.1.0]: https://github.com/SkyEye-FAST/mchjong-legacy/releases/tag/0.1.0
