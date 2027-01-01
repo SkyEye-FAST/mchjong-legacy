@@ -582,6 +582,16 @@ final class TableEquipment extends ItemStackHandler {
         if (carried.isEmpty()) return;
         if (carried.getItem() != paymentItem() || !validPaymentSupply(carried) || denomination(carried) == 0)
             throw new IllegalArgumentException("Not an active table payment supply");
+        returnToDrawers(carried, side, fromReserve);
+        if (!carried.isEmpty()) {
+            // Split stacks can take up every slot. What does not fit after joining them is left in the hand.
+            for (var drawer : drawers) joinStacks(drawer);
+            returnToDrawers(carried, side, fromReserve);
+        }
+        onDrawerChanged();
+    }
+
+    private void returnToDrawers(ItemStack carried, int side, boolean fromReserve) {
         int own = Math.floorMod(side, drawers.length);
         returnToDrawer(carried, drawers[own], fromReserve);
         int seats = Math.max(1, Math.min(drawers.length, paymentSeats));
@@ -590,8 +600,20 @@ final class TableEquipment extends ItemStackHandler {
             int index = (start + offset) % seats;
             if (index != own) returnToDrawer(carried, drawers[index], fromReserve);
         }
-        if (!carried.isEmpty()) throw new IllegalStateException("Table payment no longer fits its drawers");
-        onDrawerChanged();
+    }
+
+    private static void joinStacks(ItemStackHandler drawer) {
+        for (int slot = 1; slot < BUST_SLOT; slot++) {
+            var stack = drawer.getStackInSlot(slot);
+            for (int first = 0; first < slot && !stack.isEmpty(); first++) {
+                var target = drawer.getStackInSlot(first);
+                int count = sameStack(target, stack) ? Math.min(stack.getCount(), target.getMaxStackSize() - target.getCount()) : 0;
+                if (count <= 0) continue;
+                target.grow(count);
+                stack.shrink(count);
+            }
+            if (stack.isEmpty()) drawer.setStackInSlot(slot, ItemStack.EMPTY);
+        }
     }
 
     private void returnToDrawer(ItemStack carried, ItemStackHandler drawer, boolean fromReserve) {

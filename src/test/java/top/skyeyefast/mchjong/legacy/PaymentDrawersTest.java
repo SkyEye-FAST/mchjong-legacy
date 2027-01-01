@@ -177,6 +177,23 @@ final class PaymentDrawersTest {
         return box;
     }
 
+    @Test void heldSticksReturnToDrawersWhoseSlotsAreAllTaken() {
+        net.minecraft.init.Bootstrap.register();
+        var equipment = new TableEntity().equipment;
+        for (var drawer : equipment.drawers) for (int slot = 0; slot < TableEquipment.BUST_SLOT; slot++)
+            drawer.setStackInSlot(slot, Equipment.money(Equipment.STICK, 100, 1));
+        var held = Equipment.money(Equipment.STICK, 1000, 3);
+        equipment.returnSticks(held, 2, false);
+        assertTrue(held.isEmpty());
+        assertEquals(3000 + TableEquipment.BUST_SLOT * 100, equipment.drawerPoints(2));
+
+        for (var drawer : equipment.drawers) for (int slot = 0; slot < TableEquipment.BUST_SLOT; slot++)
+            drawer.setStackInSlot(slot, Equipment.money(Equipment.STICK, 100, 64));
+        var rest = Equipment.money(Equipment.STICK, 1000, 3);
+        equipment.returnSticks(rest, 2, false);
+        assertEquals(3, rest.getCount(), "Sticks without room stay in the hand");
+    }
+
     @Test void migrationKeepsABustStickWhereItWasPaid() {
         var session = new top.skyeyefast.mchjong.engine.RiichiSession(java.util.UUID.randomUUID(),
             top.skyeyefast.mchjong.engine.RiichiPreset.M_LEAGUE.config(), 42L);
