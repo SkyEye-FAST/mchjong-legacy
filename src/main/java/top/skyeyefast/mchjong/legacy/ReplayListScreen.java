@@ -74,6 +74,8 @@ final class ReplayListScreen extends ReplayPage {
         local = true;
     }
 
+    boolean local() { return local; }
+
     @Override public boolean doesGuiPauseGame() { return false; }
 
     @Override public void initGui() {

@@ -72,7 +72,7 @@ final class StatisticsScreen extends ReplayPage {
         client.addScheduledTask(() -> {
             if (client.player == null) return;
             var table = client.currentScreen instanceof TableScreen screen ? screen : null;
-            if (table != null && !table.acceptsPage()) return;
+            if (table != null ? !table.acceptsPage() : client.player.openContainer != client.player.inventoryContainer) return;
             var next = new StatisticsScreen(back(table == null ? client.currentScreen : table.archive(), profile != null), profile, board);
             if (table == null) client.displayGuiScreen(next);
             else table.archive(next);

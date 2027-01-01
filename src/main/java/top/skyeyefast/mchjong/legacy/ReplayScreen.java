@@ -105,6 +105,8 @@ final class ReplayScreen extends ReplayPage {
             } else if (client.player.openContainer != client.player.inventoryContainer) return;
             try {
                 var previous = table == null ? client.currentScreen : table.archive();
+                // The player went on to the local files before the server answered.
+                if (previous instanceof ReplayListScreen list && list.local()) return;
                 if (packet.index) {
                     var next = new ReplayListScreen(ReplayCodec.decode(packet.json, ReplayMatch.Index.class));
                     if (table == null) client.displayGuiScreen(next);
