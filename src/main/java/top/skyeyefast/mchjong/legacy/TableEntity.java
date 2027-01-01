@@ -224,7 +224,9 @@ public final class TableEntity extends TileEntity implements ITickable {
     }
 
     boolean manualPayments() {
-        return getBlockType() == MchjongLegacy.MANUAL || equipment.manualPayments() || session instanceof FreePlaySession;
+        // The client has neither the equipment nor the session, only the look of the table.
+        return getBlockType() == MchjongLegacy.MANUAL || (world != null && world.isRemote ? appearance().drawers()
+            : equipment.manualPayments() || session instanceof FreePlaySession);
     }
 
     /** Everything the table lacks for the next match, as the room lists it. */
@@ -299,7 +301,10 @@ public final class TableEntity extends TileEntity implements ITickable {
     boolean configureEquipment(TableSession candidate) {
         boolean automatic = getBlockType() == MchjongLegacy.AUTOMATIC;
         var problems = equipment.prepareAll(candidate, automatic);
-        if (candidate == session) equipmentProblems = problems;
+        if (candidate == session) {
+            equipmentProblems = problems;
+            equipment.refresh();
+        }
         // Some rulesets report false for unchanged stock; check the resulting state, not the change flag.
         candidate.configureEquipment(!automatic, problems.isEmpty() ? candidate.requiredTiles() : List.of());
         return problems.isEmpty() && candidate.manual() == !automatic && candidate.equipped();
@@ -394,11 +399,15 @@ public final class TableEntity extends TileEntity implements ITickable {
             } else started = next.startSeatedMatch(previous);
             if (!started) throw TableDebugCommands.error(unavailable);
         } finally {
-            if (!started && session != null && session.lobby()) configureEquipment(session);
+            if (!started && session != null) {
+                if (session.lobby()) configureEquipment(session);
+                else equipment.restoreSelection(session, getBlockType() == MchjongLegacy.AUTOMATIC);
+            }
         }
         queuedDebugRig = null;
         session = next;
         equipmentProblems = List.of();
+        equipment.refresh();
         applyWorldPolicy();
         syncDrawers();
         markDirty();
@@ -435,7 +444,9 @@ public final class TableEntity extends TileEntity implements ITickable {
                 session.paymentMedium(), holdings, equipment.centreSticks(), session.requiresPaymentReserve());
         }
         return TableView.ofProblems(session, actor, drawerView, calculator,
-            equipmentProblems, bots.state(session), policy, canEditWorld, equipment.redOptions());
+            equipmentProblems, bots.state(session), policy, canEditWorld,
+            // Only the lobby shows them, and every box is opened to find them.
+            session.lobby() ? equipment.redOptions() : TableView.Lobby.ALL_RED_OPTIONS);
     }
 
     private void syncDrawers() {
@@ -461,6 +472,7 @@ public final class TableEntity extends TileEntity implements ITickable {
                 markDirty();
                 return;
             }
+            if (physicalMatch) equipment.restoreSelection(session, getBlockType() == MchjongLegacy.AUTOMATIC);
         }
         boolean newMatch = !session.incarnation().equals(observedMatch);
         if (newMatch && !restored) physicalMatch = true;

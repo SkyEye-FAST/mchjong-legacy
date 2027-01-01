@@ -956,22 +956,10 @@ final class TableEquipment extends ItemStackHandler {
 
     List<PreparationProblem> prepareAll(TableSession session, boolean automatic) {
         requiresGlassSet = session.requiresGlassSet();
-        session.configureDeal(false);
         var problems = new ArrayList<PreparationProblem>();
         if (!hasCloth()) problems.add(PreparationProblem.CLOTH);
         if (!automatic && requiresGlassSet && !hasTileBag()) problems.add(PreparationProblem.TILE_BAG);
-        List<PreparationProblem> boxProblems;
-        if (requiresGlassSet) {
-            boxProblems = selectGlassSetAll(session.requiredTiles(), true);
-        } else {
-            glassBox = -1;
-            glassDesign = null;
-            boxProblems = selectSetAll(session);
-        }
-        for (var p : boxProblems) if (!problems.contains(p)) problems.add(p);
-        if (boxProblems.isEmpty()) {
-            session.configureDeal(automatic && !requiresGlassSet && alternateBoxes && hasAlternateBox(session.requiredTiles()));
-        }
+        for (var p : selectBoxes(session, automatic)) if (!problems.contains(p)) problems.add(p);
         if (!automatic && session.diceCount() > 0 && !supplied(session.diceCount()))
             if (!problems.contains(PreparationProblem.DICE)) problems.add(PreparationProblem.DICE);
         if (!automatic || manualPayments || session instanceof FreePlaySession) {
@@ -981,6 +969,26 @@ final class TableEquipment extends ItemStackHandler {
             }
         }
         return List.copyOf(problems);
+    }
+
+    /** Finds the boxes of a running match again, for their look and the pace of the deal; its supplies stay as they are. */
+    void restoreSelection(TableSession session, boolean automatic) {
+        requiresGlassSet = session.requiresGlassSet();
+        selectBoxes(session, automatic);
+        refresh();
+    }
+
+    private List<PreparationProblem> selectBoxes(TableSession session, boolean automatic) {
+        List<PreparationProblem> problems;
+        if (requiresGlassSet) problems = selectGlassSetAll(session.requiredTiles(), true);
+        else {
+            glassBox = -1;
+            glassDesign = null;
+            problems = selectSetAll(session);
+        }
+        session.configureDeal(problems.isEmpty() && automatic && !requiresGlassSet && alternateBoxes
+            && hasAlternateBox(session.requiredTiles()));
+        return problems;
     }
 
     void placed(ItemStack stack) {
