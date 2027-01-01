@@ -66,6 +66,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Rebuilt the calculator's draft, receipt and point-difference table, so that changing an option clears only the values that no longer apply and a failed import keeps the tiles already entered.
 - Merged the two player statistics stores into one and rate-limited profile, leaderboard and replay requests.
 - Calculated each player's view of the table once per update instead of up to three times.
+- Recommended Patchouli ROFL Edition in place of the original Patchouli, which the Cleanroom guide lists as outdated. The handbook opens with either.
 - Required a table cloth and a valid tile box (plus a tile bag for manual Washizu games) to start a match, removing the unequipped table bypass.
 - Aligned tablecloth placement/removal directly on the table (right-click with a cloth to lay or swap, sneak-right-click the top with empty hands to remove) and updated table right-click vs sneak-right-click behavior to match the main mod.
 - Aligned table block bounding/collision boxes (pedestal on automatic tables, tabletop on manual tables) and added `message.mchjong.space` feedback when table placement lacks a clear 3 × 3 × 2 space.

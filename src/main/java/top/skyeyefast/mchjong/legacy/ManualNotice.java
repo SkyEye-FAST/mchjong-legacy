@@ -10,10 +10,10 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
 import net.minecraftforge.fml.relauncher.Side;
 
-/** Sends a one-time chat recommendation for Patchouli 1.12.2 when it is not installed. */
+/** Sends a one-time chat recommendation for Patchouli ROFL Edition when no Patchouli is installed. */
 @Mod.EventBusSubscriber(modid = MchjongLegacy.ID, value = Side.CLIENT)
 public final class ManualNotice {
-    private static final String PATCHOULI_URL = "https://modrinth.com/mod/patchouli/versions?g=1.12.2";
+    private static final String PATCHOULI_URL = "https://www.curseforge.com/minecraft/mc-mods/patchouli-rofl-edition";
     private static boolean recommended;
 
     private ManualNotice() {}

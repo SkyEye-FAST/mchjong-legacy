@@ -45,7 +45,7 @@ Legacy uses the shared [preset ZIP][presets] and [scoring award][awards] formats
 ## Optional mods
 
 - **JEI or Had Enough Items:** Browse Legacy recipes and equipment instructions.
-- **Patchouli:** Adds the Mahjong Table Guide. The built-in guide is in **Personal Settings**.
+- **[Patchouli ROFL Edition](https://www.curseforge.com/minecraft/mc-mods/patchouli-rofl-edition):** Adds the Mahjong Table Guide. The built-in guide is in **Personal Settings**.
 - **The One Probe:** See the table variant, occupied seats and missing equipment on an idle manual table.
 - **Touhou Little Maid:** Have a maid you own sit within four blocks of the table. Choose the variant first, then use **Invite Player > Invite Maid** before assigning seats.
 

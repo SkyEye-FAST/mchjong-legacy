@@ -16,6 +16,10 @@ repositories {
         content { includeGroup 'maven.modrinth' }
     }
     maven {
+        url = 'https://cursemaven.com'
+        content { includeGroup 'curse.maven' }
+    }
+    maven {
         url = 'https://maven.cleanroommc.com'
         content { includeGroup 'mezz' }
     }
@@ -33,7 +37,7 @@ dependencies {
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.4'
     compileOnly "mezz:jei:${hei_version}:dev"
     compileOnly "maven.modrinth:the-one-probe:${probe_version}"
-    compileOnly "maven.modrinth:patchouli:${patchouli_version}"
+    compileOnly "curse.maven:patchouli-rofl-edition-905159:${patchouli_file}"
     if (providers.gradleProperty('withHei').isPresent()) {
         runtimeOnly "mezz:jei:${hei_version}:dev"
     }
