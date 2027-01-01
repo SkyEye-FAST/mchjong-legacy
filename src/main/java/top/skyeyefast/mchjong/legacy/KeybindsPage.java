@@ -22,6 +22,7 @@ final class KeybindsPage extends ReplayPage {
     }
 
     @Override public void onGuiClosed() {
+        super.onGuiClosed();
         mc.gameSettings.saveOptions();
     }
 
@@ -43,7 +44,7 @@ final class KeybindsPage extends ReplayPage {
     }
 
     @Override protected void keyTyped(char character, int key) throws IOException {
-        controls.forwardKeyTyped(character, key);
+        if (!Keyboard.isRepeatEvent()) controls.forwardKeyTyped(character, key);
     }
 
     private void close() {

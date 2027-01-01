@@ -62,6 +62,7 @@ Tables need their equipment from this version on: every match requires a table c
 - Highlight only the discards that came from the hand, and the tile offered to the other players, in replays of the Chinese mahjong variants. Sichuan mahjong and Taiwanese mahjong do not record where a discard came from.
 - Show the wind of each seat in replays, or the void suit and the winners in Sichuan mahjong, and sort the hand in replays of Taiwanese mahjong.
 - Apply Automatic Reseating at once when it is changed outside the table screen.
+- Repeat a key while it is held down, to step through a replay, turn pages, choose a tile or delete text.
 - Open the calculator with the rules and counters of the match for a player who has left the seat.
 - Remove calcite and amethyst, which Minecraft 1.12.2 does not have, from the Material Collector advancement.
 - Correct the names of the Tile Bag and the Scoring Chart, which ended in `.name`.

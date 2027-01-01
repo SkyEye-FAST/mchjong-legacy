@@ -260,11 +260,16 @@ final class CalculatorScreen extends GuiScreen {
         else mc.displayGuiScreen(parent);
     }
 
-    @Override public void onGuiClosed() { saveLast(); }
+    @Override public void onGuiClosed() {
+        saveLast();
+        Keyboard.enableRepeatEvents(false);
+    }
+
     @Override public boolean doesGuiPauseGame() { return false; }
 
     @Override public void setWorldAndResolution(Minecraft mc, int width, int height) {
         super.setWorldAndResolution(mc, width, height);
+        Keyboard.enableRepeatEvents(true);
         dropdown = null;
         if (subpage != null) subpage.setWorldAndResolution(mc, width, height);
     }

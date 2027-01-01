@@ -527,6 +527,9 @@ final class RoomLobby extends LobbyUi {
         }
     }
 
+    /** Whether keys go to a menu, a text field or the rules editor. */
+    boolean typing() { return menuOpen() || reserve != null || editor != null; }
+
     boolean keyTyped(char character, int key) {
         if (menuKey(key)) return true;
         if (equipmentHelp) {

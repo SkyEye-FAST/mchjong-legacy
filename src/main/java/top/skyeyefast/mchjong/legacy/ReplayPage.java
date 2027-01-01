@@ -1,7 +1,9 @@
 package top.skyeyefast.mchjong.legacy;
 
 import java.io.IOException;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiScreen;
+import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 
 /** A page that stands alone or is hosted by the open table container. */
@@ -9,6 +11,16 @@ abstract class ReplayPage extends GuiScreen {
     final void show(ReplayPage next) {
         if (mc.currentScreen instanceof TableScreen table) table.archive(next);
         else mc.displayGuiScreen(next);
+    }
+
+    /** A key held down repeats, as it moves on through a replay or deletes text. */
+    @Override public void setWorldAndResolution(Minecraft mc, int width, int height) {
+        super.setWorldAndResolution(mc, width, height);
+        Keyboard.enableRepeatEvents(true);
+    }
+
+    @Override public void onGuiClosed() {
+        if (mc.currentScreen == this) Keyboard.enableRepeatEvents(false);
     }
 
     /** Turns the mouse wheel by {@code delta}, positive away from the player. */

@@ -59,6 +59,7 @@ final class PersonalSettings extends ReplayPage implements SettingsHost {
     }
 
     @Override public void onGuiClosed() {
+        super.onGuiClosed();
         releaseSliders();
         if (!settings.save()) saveFailed = true;
         if (table == null) TableAudio.settingsChanged();

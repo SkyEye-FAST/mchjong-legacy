@@ -135,6 +135,7 @@ public final class TableScreen extends GuiContainer {
         if (lobby != null) lobby.dismiss();
         if (archive != null) archive.setWorldAndResolution(mc, width, height);
         if (calculator != null) calculator.setWorldAndResolution(mc, width, height);
+        Keyboard.enableRepeatEvents(true);
     }
 
     private boolean canKeepCalculator(TableView next) {
@@ -224,6 +225,7 @@ public final class TableScreen extends GuiContainer {
         TablePointDisplay.release(renderer.controller.pos);
         renderer.controller.restore();
         if (archive != null) archive.onGuiClosed();
+        Keyboard.enableRepeatEvents(false);
         super.onGuiClosed();
     }
 
@@ -774,6 +776,10 @@ public final class TableScreen extends GuiContainer {
     }
 
     @Override protected void keyTyped(char character, int key) throws IOException {
+        keyTyped(character, key, Keyboard.isRepeatEvent());
+    }
+
+    private void keyTyped(char character, int key, boolean held) throws IOException {
         if (calculator != null) {
             calculator.keyTyped(character, key);
             return;
@@ -782,8 +788,10 @@ public final class TableScreen extends GuiContainer {
             archive.type(character, key);
             return;
         }
+        // At the table, a key held down only moves the selection on.
+        if (held && key != Keyboard.KEY_LEFT && key != Keyboard.KEY_RIGHT && (lobby == null || !lobby.typing())) return;
         if (stale) {
-            waiting.add(() -> keyTyped(character, key));
+            waiting.add(() -> keyTyped(character, key, held));
             return;
         }
         if (exitPanel.keyTyped(key)) return;

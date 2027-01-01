@@ -44,6 +44,7 @@ final class PresetsPage extends ReplayPage {
     }
 
     @Override public void onGuiClosed() {
+        super.onGuiClosed();
         if (!settings.save()) saveFailed = true;
         if (doesGuiPauseGame()) TableAudio.settingsChanged();
     }

@@ -97,15 +97,14 @@ final class ReplayListScreen extends ReplayPage {
         search.setMaxStringLength(80);
         search.setTextColor(IVORY);
         search.setText(text);
-        Keyboard.enableRepeatEvents(true);
         selected = Math.clamp(selected, 0, Math.max(0, index.matches().size() - 1));
         clampScroll();
     }
 
     @Override public void onGuiClosed() {
+        super.onGuiClosed();
         generation++;
         loading = false;
-        Keyboard.enableRepeatEvents(false);
     }
 
     @Override public void updateScreen() {
