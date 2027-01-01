@@ -157,14 +157,14 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
     }
     record Option(int index, String name, List<Integer> arguments) {}
     record TaiwanAward(String id, YakuSet.Text custom, int tai) {}
-    record TaiwanBill(int winner, Integer supplier, int rawTai, int tai, List<TaiwanAward> awards) {
+    record TaiwanBill(int winner, Integer supplier, int tai, List<TaiwanAward> awards) {
         static TaiwanBill of(TaiwanView view) {
             var result = view.result();
             if (result == null || result.winner() == null) return null;
             // Never copy the winner-only WinFacts or concealed tiles into a public receipt.
             var awards = new ArrayList<>(result.awards());
             if (result.flowerAward() != null) awards.add(result.flowerAward());
-            return new TaiwanBill(result.winner(), result.supplier(), result.rawTai(), result.tai(),
+            return new TaiwanBill(result.winner(), result.supplier(), result.tai(),
                 awards.stream().map(a -> {
                     var custom = view.rules().yakuSelection().find(a.id());
                     return new TaiwanAward(a.id(), custom == null ? null : custom.name(), a.tai());

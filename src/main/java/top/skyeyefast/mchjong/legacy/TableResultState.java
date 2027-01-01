@@ -292,7 +292,7 @@ record TableResultState(String heading, int viewerSeat, List<Seat> seats, List<W
                 status = I18n.format("mcr.mchjong.flowers", s.extras().size());
             } else if ("taiwan".equals(view.variant())) {
                 status = I18n.format("taiwan.mchjong.flowers", s.extras().size());
-            } else if ("hong_kong".equals(view.variant()) && !s.extras().isEmpty()) {
+            } else if ("hong_kong".equals(view.variant()) && view.matchRules().restore() instanceof HongKongRules rules && rules.flowers()) {
                 status = I18n.format("hong_kong.mchjong.flowers", s.extras().size());
             } else if ("sichuan".equals(view.variant())) {
                 status = sichuanStatus(game.winners().contains(i), s.voidSuit());
@@ -315,8 +315,7 @@ record TableResultState(String heading, int viewerSeat, List<Seat> seats, List<W
             String source = bill.supplier() == null
                 ? I18n.format("taiwan.mchjong.action.self_drawn")
                 : I18n.format("taiwan.mchjong.win_from", accent(nameFn.apply(bill.supplier())));
-            String total = bill.rawTai() == bill.tai() ? I18n.format("taiwan.mchjong.tai", bill.tai())
-                : bill.rawTai() + " → " + I18n.format("taiwan.mchjong.tai", bill.tai());
+            String total = I18n.format("taiwan.mchjong.tai", bill.tai());
             long gain = bill.winner() < game.deltas().size() ? game.deltas().get(bill.winner()) : 0;
             wins.add(new Win(bill.winner(), Tile.ABSENT, source, total, rows, "", null, List.of(), List.of(), gain, List.of()));
         } else {
