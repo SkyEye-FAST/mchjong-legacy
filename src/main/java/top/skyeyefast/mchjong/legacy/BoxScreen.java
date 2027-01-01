@@ -37,7 +37,7 @@ final class BoxScreen extends GuiContainer {
     private String selectedFace;
     private String selectedBack;
     private Picker picker = Picker.NONE;
-    private boolean localTab;
+    private boolean localTab, pickerPress;
     private int pickerPage;
 
     BoxScreen(BoxContainer box) {
@@ -290,15 +290,24 @@ final class BoxScreen extends GuiContainer {
     }
 
     @Override protected void keyTyped(char typedChar, int keyCode) throws IOException {
-        if (picker != Picker.NONE && keyCode == Keyboard.KEY_ESCAPE) {
-            picker = Picker.NONE;
-            return;
-        }
-        super.keyTyped(typedChar, keyCode);
+        // The picker covers the box: its slots answer neither keys nor clicks.
+        if (picker == Picker.NONE) super.keyTyped(typedChar, keyCode);
+        else if (keyCode == Keyboard.KEY_ESCAPE) picker = Picker.NONE;
+    }
+
+    @Override protected void mouseClickMove(int x, int y, int button, long elapsed) {
+        if (!pickerPress) super.mouseClickMove(x, y, button, elapsed);
+    }
+
+    /** The release after a click in the picker would put the stack on the cursor into a slot or throw it away. */
+    @Override protected void mouseReleased(int x, int y, int button) {
+        if (!pickerPress) super.mouseReleased(x, y, button);
+        pickerPress = false;
     }
 
     @Override protected void mouseClicked(int x, int y, int button) throws IOException {
-        if (picker != Picker.NONE) {
+        pickerPress = picker != Picker.NONE;
+        if (pickerPress) {
             if (button == 0) clickPicker(x, y);
             return;
         }

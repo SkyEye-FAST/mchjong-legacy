@@ -9,7 +9,6 @@ import net.minecraft.block.properties.PropertyBool;
 import net.minecraft.block.properties.PropertyDirection;
 import net.minecraft.block.state.BlockStateContainer;
 import net.minecraft.block.state.IBlockState;
-import net.minecraft.creativetab.CreativeTabs;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemBlock;
@@ -36,6 +35,10 @@ import top.skyeyefast.mchjong.engine.TableSignals;
 public final class MatchMonitor extends Block {
     private static final PropertyDirection FACING = PropertyDirection.create("facing", EnumFacing.Plane.HORIZONTAL);
     private static final PropertyBool POWERED = PropertyBool.create("powered");
+    // Above BLOCK: the block constructor reads it.
+    private static final Material MONITOR_MATERIAL = new Material(net.minecraft.block.material.MapColor.ADOBE) {
+        { setImmovableMobility(); }
+    };
     static final MatchMonitor BLOCK = new MatchMonitor();
     static final ItemBlock ITEM = new MonitorItem();
 
@@ -46,10 +49,6 @@ public final class MatchMonitor extends Block {
     enum Seat { ALL, SOUTH, EAST, NORTH, WEST }
     enum ComparatorMode { WALL, SEATED }
     enum Status { BELOW, LINKED, MISSING, UNLINKED }
-
-    private static final Material MONITOR_MATERIAL = new Material(net.minecraft.block.material.MapColor.ADOBE) {
-        { setImmovableMobility(); }
-    };
 
     private MatchMonitor() {
         super(MONITOR_MATERIAL);

@@ -40,6 +40,8 @@ final class RulesEditor {
     private long baseline;
     private MatchRules draft;
     private TableRules model;
+    /** The Sichuan preset last chosen, which stays the one to restore while its options are edited. */
+    private SichuanPreset sichuan;
     private boolean pending, rejected;
     private int category, page, pages, x, width;
     private RuleTemplatesPanel templates;
@@ -124,6 +126,7 @@ final class RulesEditor {
         rejected = false;
         draft = rules;
         model = rules.values().isEmpty() ? null : rules.restore();
+        sichuan = model instanceof SichuanRules s ? SichuanPreset.match(s) : null;
     }
 
     boolean receive(TableView next) {
@@ -347,8 +350,8 @@ final class RulesEditor {
                 if (active == Category.BASIC) {
                     rows.add(y -> players(r, y));
                     rows.add(y -> riichiPresets(r, y, r.players()));
-                    rows.add(this::awardRow);
                 }
+                if (active == Category.SCORING) rows.add(this::awardRow);
                 for (var option : RiichiRuleOption.values()) {
                     if (Category.of(option) == active && option.visible(r)) rows.add(y -> riichiOption(r, option, y));
                 }
@@ -361,13 +364,13 @@ final class RulesEditor {
                     if (reason != null && ui.over(x, y, width, 20)) ui.hint(format(reason));
                 });
             }
-            case SichuanRules s -> {
+            case SichuanRules _ -> {
                 if (category == 0) rows.add(y -> {
                     String reason = customReason();
                     var choices = new ArrayList<Choice>();
                     for (var preset : SichuanPreset.values()) choices.add(new Choice(format(preset.translationKey()),
-                        reason == null ? () -> reset(MatchRules.of(draft.variant(), preset.config())) : null,
-                        preset == SichuanPreset.match(s), reason == null ? null : format(reason)));
+                        reason == null ? () -> { if (preset != sichuan) reset(MatchRules.of(draft.variant(), preset.config())); } : null,
+                        preset == sichuan, reason == null ? null : format(reason)));
                     picker(y, format("rules.mchjong.preset", summary(draft)), choices);
                 });
                 for (var o : SichuanRuleOption.values()) {
@@ -375,8 +378,12 @@ final class RulesEditor {
                     rows.add(y -> option(y, o.ordinal(), format(o.translationKey()), format(o.descriptionKey()),
                         RuleHelp.target(o), o.toggle(), o.min(), o.max(), 1));
                 }
-                if (category == 0) rows.add(y -> defaults(y, () -> reset(MatchRules.of(draft.variant(),
-                    SichuanPreset.match(s) == null ? SichuanPreset.SBR_2025.config() : s))));
+                if (category == 0) rows.add(y -> {
+                    String reason = customReason();
+                    ui.control(x, y, width, 20, format("rules.mchjong.restore_defaults"), Style.TILE, reason == null && sichuan != null
+                        ? () -> reset(MatchRules.of(draft.variant(), sichuan.config())) : null);
+                    if (reason != null && ui.over(x, y, width, 20)) ui.hint(format(reason));
+                });
             }
             case TaiwanGameState.Rules t -> taiwan(rows, t);
             case HongKongRules _ -> rows.add(y -> {
@@ -416,8 +423,9 @@ final class RulesEditor {
 
     private String templateError(MatchRules rules) {
         if (rules == null) return format("rules.mchjong.templates.invalid");
-        if (stale()) return format("rules.mchjong.stale");
-        if (!editable()) return format("rules.mchjong.host_only");
+        // Sichuan rules have no preset that a locked room still allows.
+        String reason = rules.variant() == MahjongVariant.SICHUAN ? customReason() : baseEditReason();
+        if (reason != null) return format(reason);
         if (!AwardPanel.available(rules.selection())) return format("rules.mchjong.yaku_set.unavailable");
         String lock = policyError(view.worldPolicy(), rules.restore());
         if (lock != null) return format("rules.mchjong." + lock);
@@ -548,7 +556,6 @@ final class RulesEditor {
                 String target = "manual.mchjong.entry.taiwan_tiles.reserve";
                 help(y, reserveName(t.reserve()), RuleHelp.pageDescription(target), target);
             });
-            rows.add(this::awardRow);
             rows.add(y -> {
                 String reason = baseEditReason();
                 ui.control(x, y, width - 24, 20, format("rules.mchjong.restore_defaults"), Style.TILE,
@@ -558,6 +565,7 @@ final class RulesEditor {
                 help(y, format("rules.mchjong.choose_preset"), RuleHelp.pageDescription(target), target);
             });
         } else {
+            rows.add(this::awardRow);
             for (int i = 0; i < PAYMENTS.length; i++) {
                 int index = i + 1;
                 String key = "taiwan.mchjong.payment." + PAYMENTS[i];
@@ -570,12 +578,6 @@ final class RulesEditor {
 
     private static String reserveName(TaiwanRules.Reserve reserve) {
         return format("taiwan.mchjong.reserve." + reserve.name().toLowerCase(Locale.ROOT));
-    }
-
-    private void defaults(int y, Runnable click) {
-        String reason = model instanceof SichuanRules ? customReason() : baseEditReason();
-        ui.control(x, y, width, 20, format("rules.mchjong.restore_defaults"), Style.TILE, reason == null ? click : null);
-        if (reason != null && ui.over(x, y, width, 20)) ui.hint(format(reason));
     }
 
     private void picker(int y, String label, List<Choice> choices) {

@@ -254,11 +254,11 @@ public final class MonitorMenu extends Container {
                 MahjongUi.button(x, y, w, ROW_HEIGHT, "", style, hovered);
                 String lbl = rowLabel(row);
                 String val = rowValue(row);
-                int textColor = enabled ? MahjongUi.IVORY : MahjongUi.DISABLED;
-                int valColor = enabled ? MahjongUi.GOLD : MahjongUi.DISABLED;
+                // The rows are ivory tiles, which carry dark text without a shadow.
+                int textColor = enabled ? MahjongUi.INK : MahjongUi.DISABLED;
                 int valW = Math.min(w / 2, fontRenderer.getStringWidth(val));
                 fontRenderer.drawString(fontRenderer.trimStringToWidth(lbl, w - valW - 28), x + 8, y + 6, textColor);
-                fontRenderer.drawString(fontRenderer.trimStringToWidth(val, valW), x + w - 18 - valW, y + 6, valColor);
+                fontRenderer.drawString(fontRenderer.trimStringToWidth(val, valW), x + w - 18 - valW, y + 6, textColor);
                 MahjongUi.Icon.DROP.draw(x + w - 13, y + 7, textColor);
             }
         }

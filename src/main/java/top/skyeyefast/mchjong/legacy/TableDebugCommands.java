@@ -170,7 +170,7 @@ final class TableDebugCommands {
             labels.appendText("\n").appendSibling(new TextComponentTranslation("message.mchjong.debug_stool",
                 new TextComponentTranslation("wind.mchjong." + SEATS.get(seat)), seat,
                 session != null && member != null && member.id() != null && (!member.bot() || member.entityBot())
-                    && session.viewerSeat(member.id()) == seat ? new TextComponentString(member.name())
+                    && session.viewerSeat(member.id()) == seat ? member.entityBot() ? new TextComponentTranslation(member.name()) : new TextComponentString(member.name())
                     : new TextComponentTranslation("message.mchjong.debug_empty_stool")));
         }
         var pos = table.getPos();

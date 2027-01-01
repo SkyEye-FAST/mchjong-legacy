@@ -42,11 +42,14 @@ final class WallOpenings {
     }
 
     static List<Rail> layout(TableView view, TableBoardState board) {
-        if (view.riichi() != null && view.riichi().washizu() != null) return List.of();
+        // Players build the wall by hand, so nothing comes up through the table.
+        if (view.riichi() != null ? view.riichi().washizu() != null || view.riichi().handling() != null
+            : view.freePlay() != null ? view.freePlay().manual() : view.scored().handling() != null) return List.of();
         var size = TileDimensions.of(board.seats().getFirst().variant());
         int[] stacks = new int[board.players()];
         if (view.riichi() != null) {
             int count = view.riichi().wall().size();
+            if (count == 0) return List.of();
             java.util.Arrays.fill(stacks, count / (2 * board.players()));
         } else if (view.freePlay() != null) {
             int count = view.freePlay().wall().size();

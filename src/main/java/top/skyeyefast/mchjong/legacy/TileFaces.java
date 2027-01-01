@@ -56,8 +56,9 @@ final class TileFaces {
             if (notation) return (index + 1) + "q";
             String flower = index < 4 ? List.of("spring", "summer", "autumn", "winter").get(index) : switch (facePresetId) {
                 case "mchjong:kanto" -> List.of("fortune", "prosperity", "longevity", "nobility").get(index - 4);
-                case "mchjong:kansai" -> List.of("plum", "orchid", "bamboo", "chrysanthemum").get(index - 4);
-                default -> List.of("plum", "orchid", "chrysanthemum", "bamboo").get(index - 4);
+                case "mchjong:hong_kong", "mchjong:sichuan", "mchjong:taiwan", "mchjong:fujian" ->
+                    List.of("plum", "orchid", "chrysanthemum", "bamboo").get(index - 4);
+                default -> List.of("plum", "orchid", "bamboo", "chrysanthemum").get(index - 4);
             };
             return I18n.format("flower.mchjong." + flower);
         }

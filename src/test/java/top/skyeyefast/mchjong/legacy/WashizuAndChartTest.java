@@ -7,9 +7,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraftforge.fml.common.registry.ForgeRegistries;
 import org.junit.jupiter.api.Test;
 import top.skyeyefast.mchjong.engine.PreparationProblem;
-import top.skyeyefast.mchjong.engine.RedFives;
 import top.skyeyefast.mchjong.engine.RiichiScoringTable;
-import top.skyeyefast.mchjong.engine.Tile;
 
 final class WashizuAndChartTest {
     static {

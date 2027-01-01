@@ -227,6 +227,15 @@ final class BoxInventory extends ItemStackHandler {
         return count;
     }
 
+    /** Whether a tile is blank or shows another face design. */
+    boolean needsFacePrint(String faceId) {
+        for (int i = 0; i < TILES; i++) {
+            var stack = getStackInSlot(i);
+            if (!stack.isEmpty() && (Equipment.face(stack) < 0 || !Equipment.preset(stack).equals(faceId))) return true;
+        }
+        return false;
+    }
+
     boolean canPrint(String preset) {
         return canPrint(preset, VoicePresets.DEFAULT);
     }
@@ -236,12 +245,10 @@ final class BoxInventory extends ItemStackHandler {
         String backId = Equipment.parsePresetId(backPreset);
         int total = tileCount();
         if (faceId == null || backId == null || total == 0) return false;
-        boolean backChanged = false, needsFacePrint = false;
+        boolean backChanged = false, needsFacePrint = needsFacePrint(faceId);
         for (int i = 0; i < TILES; i++) {
             var stack = getStackInSlot(i);
-            if (stack.isEmpty()) continue;
-            if (!Equipment.backPreset(stack).equals(backId)) backChanged = true;
-            if (Equipment.face(stack) < 0 || !Equipment.preset(stack).equals(faceId)) needsFacePrint = true;
+            if (!stack.isEmpty() && !Equipment.backPreset(stack).equals(backId)) backChanged = true;
         }
         if (!backChanged && !needsFacePrint) return false;
         if (!needsFacePrint) return true;
@@ -276,14 +283,7 @@ final class BoxInventory extends ItemStackHandler {
         String faceId = Equipment.parsePresetId(preset);
         String backId = Equipment.parsePresetId(backPreset);
         if (!canPrint(faceId, backId)) return false;
-        boolean needsFacePrint = false;
-        for (int i = 0; i < TILES; i++) {
-            var stack = getStackInSlot(i);
-            if (!stack.isEmpty() && (Equipment.face(stack) < 0 || !Equipment.preset(stack).equals(faceId))) {
-                needsFacePrint = true;
-                break;
-            }
-        }
+        boolean needsFacePrint = needsFacePrint(faceId);
         var template = firstTile();
         if (needsFacePrint && Equipment.face(template) == -1) {
             int total = tileCount();

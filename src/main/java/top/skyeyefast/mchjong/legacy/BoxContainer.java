@@ -110,10 +110,10 @@ final class BoxContainer extends Container {
     boolean applyPrint(EntityPlayer player, String faceId, String backId) {
         if (player.world.isRemote || !canInteractWith(player)) return false;
         if (Equipment.parsePresetId(faceId) == null || Equipment.parsePresetId(backId) == null) return false;
-        boolean blank = Equipment.face(contents.firstTile()) == -1;
+        boolean printed = contents.needsFacePrint(faceId);
         if (!contents.applyPrint(faceId, backId)) return false;
         save();
-        if (blank) {
+        if (printed) {
             var material = Equipment.material(contents.firstTile());
             MahjongAdvancements.supply(player, "basics/print_deck");
             MahjongAdvancements.supply(player, "basics/material_collector/" + material.texture());

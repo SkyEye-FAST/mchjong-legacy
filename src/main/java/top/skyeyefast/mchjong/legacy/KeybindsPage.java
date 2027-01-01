@@ -1,7 +1,6 @@
 package top.skyeyefast.mchjong.legacy;
 
 import java.io.IOException;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiControls;
 import net.minecraft.client.settings.GameSettings;
@@ -17,13 +16,9 @@ final class KeybindsPage extends ReplayPage {
         this.controls = new Inner(this, options);
     }
 
-    @Override public void setWorldAndResolution(Minecraft mc, int width, int height) {
-        super.setWorldAndResolution(mc, width, height);
-        controls.setWorldAndResolution(mc, width, height);
-    }
-
+    // GuiControls builds its list from its own client and size, which only this call sets.
     @Override public void initGui() {
-        controls.initGui();
+        controls.setWorldAndResolution(mc, width, height);
     }
 
     @Override public void onGuiClosed() {

@@ -67,9 +67,7 @@ public final class PresetFiles {
         var backs = new HashMap<ResourceLocation, PresetArchives.Back>();
         var sticks = new HashMap<ResourceLocation, PresetArchives.Stick>();
         try (var paths = Files.list(directory)) {
-            var files = paths.filter(p -> p.getFileName().toString().endsWith(".zip")).sorted().limit(65).toList();
-            if (files.size() > 64) throw new IOException("Too many preset archives");
-            for (var path : files) {
+            for (var path : paths.filter(p -> p.getFileName().toString().endsWith(".zip")).sorted().toList()) {
                 if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)
                     || Files.size(path) > PresetArchives.MAX_ARCHIVE_BYTES)
                     throw new IOException("Invalid or oversized preset archive");
