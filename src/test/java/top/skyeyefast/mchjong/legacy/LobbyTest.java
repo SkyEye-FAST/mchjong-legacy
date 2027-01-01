@@ -641,7 +641,7 @@ final class LobbyTest {
         draft.add(List.of(replacement));
         require(draft.hand.size() == 10 && Integer.valueOf(replacement).equals(draft.winning), "winning tile replaced");
 
-        // Snapshot/restore round-trip (E4).
+        // Snapshot/restore round-trip.
         var snap = draft.snapshot(null, List.of(25000L, 25000L, 25000L, 25000L));
         var restored = CalculatorDraft.fromSnapshot(snap);
         require(restored.calculator.variant() == MahjongVariant.RIICHI, "snapshot variant");

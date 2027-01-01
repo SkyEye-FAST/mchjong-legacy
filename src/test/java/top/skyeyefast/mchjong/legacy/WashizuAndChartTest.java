@@ -122,7 +122,7 @@ final class WashizuAndChartTest {
         assertEquals("mchjong:kanto", Equipment.preset(builtin));
         assertEquals("kanto", builtin.getTagCompound().getString("MchjongPreset"));
 
-        // Incomplete engraved set accepts back-only change (F3), rejects face change.
+        // Incomplete engraved set accepts back-only change, rejects face change.
         var partialBox = new ItemStack(MchjongLegacy.BOX);
         var partial = new BoxInventory(partialBox);
         partial.setStackInSlot(0, Equipment.print(blank, 0, false, 4, "kansai", VoicePresets.DEFAULT));
@@ -131,7 +131,7 @@ final class WashizuAndChartTest {
         assertTrue(partial.print("mchjong:kansai", "mchjong:diamond"));
         assertEquals("mchjong:diamond", Equipment.backPreset(partial.getStackInSlot(0)));
 
-        // Same back dye color with two different back patterns reports PreparationProblem.BACK (F12).
+        // Same back dye color with two different back patterns reports PreparationProblem.BACK.
         var mixedBox = new ItemStack(MchjongLegacy.BOX);
         var mixed = new BoxInventory(mixedBox);
         var required = new int[84];
@@ -146,7 +146,7 @@ final class WashizuAndChartTest {
         assertNull(check.design());
         assertTrue(check.problems().contains(PreparationProblem.BACK));
 
-        // Subtype distinguishes back presets (F13).
+        // Subtype distinguishes back presets.
         var t1 = Equipment.print(blank, 0, false, 1, "kansai", VoicePresets.DEFAULT);
         var t2 = Equipment.print(blank, 0, false, 1, "kansai", "mchjong:diamond");
         assertNotEquals(SupplyExamples.subtype(t1), SupplyExamples.subtype(t2));
