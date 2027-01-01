@@ -143,14 +143,16 @@ final class PersonalSettings extends ReplayPage implements SettingsHost {
         }
         // Legacy opens these directly, without the intermediate scope screen.
         boolean hasRoomTab = view != null && view.lobby() == null && view.effectiveRoom() != null;
-        int linkCount = hasRoomTab ? 5 : 4;
+        // Replays stay closed while the player is seated at a table.
+        boolean replays = table == null && !(mc.player != null && mc.player.getRidingEntity() instanceof SeatEntity);
+        int linkCount = hasRoomTab ? 5 : table == null && !replays ? 3 : 4;
         int bottom = footer + 20;
         int step = Math.clamp((bottom - content - 88) / linkCount, 12, 18);
         int ly = bottom - step * linkCount;
-        if (table == null) {
+        if (replays) {
             link(x + 4, ly, rail - 4, step, "replay.mchjong.title", () -> show(new ReplayListScreen(this)));
             ly += step;
-        } else {
+        } else if (table != null) {
             link(x + 4, ly, rail - 4, step, "settings.mchjong.scope.world",
                 () -> { releaseSliders(); worldPage = 0; roomPage = -1; showParticipants = false; worldChoice = null; });
             ly += step;

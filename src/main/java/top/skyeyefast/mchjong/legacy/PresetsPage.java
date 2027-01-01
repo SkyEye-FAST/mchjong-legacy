@@ -315,6 +315,6 @@ final class PresetsPage extends ReplayPage {
     }
 
     @Override protected void keyTyped(char character, int key) {
-        if (key == Keyboard.KEY_ESCAPE || key == mc.gameSettings.keyBindInventory.getKeyCode()) show(parent);
+        if (key == Keyboard.KEY_ESCAPE) show(parent);
     }
 }

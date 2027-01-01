@@ -81,12 +81,12 @@ final class TableSettings {
         animations = config.get("controls", "animations", true).getBoolean();
         autoSeat = config.get("controls", "autoSeat", true).getBoolean();
         recommendPatchouli = config.get("general", "recommendPatchouli", true).getBoolean();
-        cameraDistance = Math.clamp(config.get("view", "cameraDistance", 2.0).getDouble(), MIN_CAMERA_DISTANCE, MAX_CAMERA_DISTANCE);
-        cameraHeight = Math.clamp(config.get("view", "cameraHeight", 2.10).getDouble(), MIN_CAMERA_HEIGHT, MAX_CAMERA_HEIGHT);
+        cameraDistance = number("view", "cameraDistance", 2.0, MIN_CAMERA_DISTANCE, MAX_CAMERA_DISTANCE);
+        cameraHeight = number("view", "cameraHeight", 2.10, MIN_CAMERA_HEIGHT, MAX_CAMERA_HEIGHT);
         showRiver = config.get("view", "showRiver", true).getBoolean();
         faceViewer = config.get("view", "panelText", "SEATS").getString().equals("VIEWER");
-        effectsVolume = volume("effectsVolume", .7);
-        voiceVolume = volume("voiceVolume", .8);
+        effectsVolume = number("audio", "effectsVolume", .7, 0, 1);
+        voiceVolume = number("audio", "voiceVolume", .8, 0, 1);
         countdownSounds = config.get("audio", "countdownSounds", true).getBoolean();
         voices = !"OFF".equals(config.get("audio", "voiceSource", "SELECTED").getString());
         voicePreset = config.get("audio", "voicePreset", VoicePresets.DEFAULT).getString();
@@ -95,9 +95,9 @@ final class TableSettings {
         stickPreset = config.get("appearance", "stickPreset", VoicePresets.DEFAULT).getString();
     }
 
-    private double volume(String key, double fallback) {
-        double value = config.get("audio", key, fallback).getDouble();
-        return Double.isFinite(value) ? Math.clamp(value, 0, 1) : fallback;
+    private double number(String category, String key, double fallback, double min, double max) {
+        double value = config.get(category, key, fallback).getDouble();
+        return Double.isFinite(value) ? Math.clamp(value, min, max) : fallback;
     }
 
     boolean save() {
