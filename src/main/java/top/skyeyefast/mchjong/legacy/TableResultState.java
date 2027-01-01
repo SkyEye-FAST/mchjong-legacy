@@ -421,7 +421,7 @@ record TableResultState(String heading, int viewerSeat, List<Seat> seats, List<W
                     String source = w.fromSeat() < 0 ? I18n.format("mcr.mchjong.action.self_drawn")
                         : I18n.format("mcr.mchjong.win_from", accent(nameFn.apply(w.fromSeat())));
                     wins.add(new Win(w.winner(), w.tile(), source, I18n.format("mcr.mchjong.total_fan", w.score().totalFan()),
-                        mcrRows(w.score()), "", null, List.of(), List.of(), (long) w.deltas().get(w.winner()), List.of()));
+                        mcrRows(w.score()), "", null, List.of(), List.of(), null, List.of()));
                 }
                 var payments = new ArrayList<String>();
                 for (var penalty : v.penalties()) {
