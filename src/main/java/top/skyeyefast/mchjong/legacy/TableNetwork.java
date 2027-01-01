@@ -26,7 +26,6 @@ import top.skyeyefast.mchjong.engine.stats.LeaderboardView;
 public final class TableNetwork implements IGuiHandler {
     static final int PLAY_TABLE = 0;
     static final int EQUIPMENT = 1;
-    static final int PLAY_DRAWERS = 2;
     static final int VIEW_LOBBY = 4;
     static final int POINT_STICKS_BASE = 20;
     static final int MATCH_MONITOR = 6;
@@ -71,10 +70,11 @@ public final class TableNetwork implements IGuiHandler {
             player.getServerWorld().addScheduledTask(() -> {
                 var world = player.getServerWorld();
                 if (world.isBlockLoaded(message.pos) && world.getTileEntity(message.pos) instanceof TableEntity table
-                    && !table.isInvalid() && table.session() != null && TableSeats.mounted(player, table)
+                    && !table.isInvalid() && table.session() != null
+                    && (TableSeats.mounted(player, table) || !TableSeats.physical(table)
+                        && table.session().seatOf(player.getUniqueID()) >= 0 && player.getDistanceSqToCenter(message.pos) <= 64)
                     && !(player.openContainer instanceof TableContainer c && c.belongsTo(table))) {
-                    player.openGui(MchjongLegacy.INSTANCE, PLAY_TABLE, world,
-                        message.pos.getX(), message.pos.getY(), message.pos.getZ());
+                    TableSeats.open(player, table);
                 }
             });
             return null;
@@ -96,6 +96,10 @@ public final class TableNetwork implements IGuiHandler {
             ClientVoices.receiveStickAppearance(ctx, message.playerName, message.preset);
             return null;
         }, StickAppearance.class, 24, Side.CLIENT);
+        CHANNEL.registerMessage((StickNames message, MessageContext _) -> {
+            PointStickScreen.receiveNames(message.window, message.names);
+            return null;
+        }, StickNames.class, 25, Side.CLIENT);
     }
 
     static void sendStickChoice(String preset) {
@@ -109,6 +113,33 @@ public final class TableNetwork implements IGuiHandler {
         msg.playerName = playerName;
         msg.preset = preset;
         CHANNEL.sendTo(msg, target);
+    }
+
+    static void sendStickNames(EntityPlayerMP target, int window, List<String> names) {
+        var msg = new StickNames();
+        msg.window = window;
+        msg.names = names;
+        CHANNEL.sendTo(msg, target);
+    }
+
+    public static final class StickNames implements IMessage {
+        int window;
+        List<String> names;
+        public StickNames() {}
+        @Override public void toBytes(ByteBuf buf) {
+            var pb = new PacketBuffer(buf);
+            pb.writeInt(window);
+            pb.writeByte(names.size());
+            for (var name : names) pb.writeString(name);
+        }
+        @Override public void fromBytes(ByteBuf buf) {
+            var pb = new PacketBuffer(buf);
+            window = pb.readInt();
+            int size = pb.readUnsignedByte();
+            if (size > 4) throw new IllegalArgumentException("Too many drawer names");
+            names = new ArrayList<>(size);
+            for (int i = 0; i < size; i++) names.add(pb.readString(256));
+        }
     }
 
     public static final class StickChoice implements IMessage {
@@ -191,7 +222,7 @@ public final class TableNetwork implements IGuiHandler {
         }
         if (id == EQUIPMENT && table.canEquip(player) && player.world == world && player.getDistanceSq(table.getPos()) <= 64)
             return new EquipmentContainer(table, player);
-        if ((id == PLAY_TABLE || id == PLAY_DRAWERS) && table.session() != null && table.session().viewerSeat(player.getUniqueID()) >= 0)
+        if (id == PLAY_TABLE && table.session() != null && table.session().viewerSeat(player.getUniqueID()) >= 0)
             return new TableContainer(table, player);
         return null;
     }
@@ -205,13 +236,14 @@ public final class TableNetwork implements IGuiHandler {
         if (!(world.getTileEntity(new BlockPos(x, y, z)) instanceof TableEntity table)) return null;
         if (id >= POINT_STICKS_BASE && id < POINT_STICKS_BASE + 4) {
             int side = id - POINT_STICKS_BASE;
-            boolean seated = player.getRidingEntity() instanceof SeatEntity s && s.tablePos().equals(table.getPos());
-            return new PointStickScreen(new PointStickContainer(player.inventory, table, side), seated);
+            boolean fromTable = net.minecraft.client.Minecraft.getMinecraft().currentScreen instanceof TableScreen
+                && PointStickScreen.seatedAt(player, table);
+            return new PointStickScreen(new PointStickContainer(player.inventory, table, side), fromTable);
         }
         if (id == VIEW_LOBBY) return new TableScreen(new TableContainer(table, player, true));
         return switch (id) {
             case EQUIPMENT -> new EquipmentScreen(new EquipmentContainer(table, player));
-            case PLAY_TABLE, PLAY_DRAWERS -> new TableScreen(new TableContainer(table, player));
+            case PLAY_TABLE -> new TableScreen(new TableContainer(table, player));
             default -> null;
         };
     }

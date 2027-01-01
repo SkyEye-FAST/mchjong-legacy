@@ -792,6 +792,7 @@ legacy.mchjong.missing_equipment=麻雀牌ケースとサイコロが2個以上�
 legacy.mchjong.no_maid=自分のメイドを卓から4ブロック以内に座らせてから招待してください。
 legacy.mchjong.other_table=別の卓に参加する前に、現在の麻雀卓から離れてください。
 legacy.mchjong.paused=対局停止中
+legacy.mchjong.pay_from=右クリックで、この引き出しから支払います。
 legacy.mchjong.replay_overview=平面表示
 legacy.mchjong.seats=着席人数
 legacy.mchjong.unavailable=この卓には空席がありません。

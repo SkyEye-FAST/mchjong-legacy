@@ -23,6 +23,7 @@ import top.skyeyefast.mchjong.legacy.compat.MaidSeats;
 
 public final class TableEntity extends TileEntity implements ITickable {
     private static final SecureRandom RANDOM = new SecureRandom();
+    private static final org.apache.logging.log4j.Logger LOG = org.apache.logging.log4j.LogManager.getLogger(MchjongLegacy.ID);
     private TableSession session;
     final PublicTables publicTables = new PublicTables();
     private byte[] unreadableSession;
@@ -97,6 +98,19 @@ public final class TableEntity extends TileEntity implements ITickable {
             pos.getX(), pos.getY(), pos.getZ());
     }
 
+    /** Puts held sticks back before the drawers are counted, restored or emptied. */
+    void closeDrawerScreens() {
+        if (!(world instanceof WorldServer server)) return;
+        for (var viewer : server.playerEntities)
+            if (viewer.openContainer instanceof PointStickContainer c && c.belongsTo(this)) viewer.closeScreen();
+    }
+
+    java.util.List<String> memberNames() {
+        if (session == null) return java.util.List.of();
+        return session.participants().stream().limit(session.capacity())
+            .map(member -> member.id() == null ? "" : member.name()).toList();
+    }
+
     void toggleManualPayments(EntityPlayer player) {
         if (getBlockType() != MchjongLegacy.AUTOMATIC || !canEquip()) return;
         if (!equipment.manualPayments()) {
@@ -107,13 +121,7 @@ public final class TableEntity extends TileEntity implements ITickable {
             equipment.setManualPayments(false);
             return;
         }
-        if (world instanceof WorldServer server) {
-            for (var viewer : server.playerEntities) {
-                if (viewer.openContainer instanceof PointStickContainer c && c.belongsTo(this)) {
-                    viewer.closeScreen();
-                }
-            }
-        }
+        closeDrawerScreens();
         var returned = equipment.disableManualPayments();
         for (var stack : returned) give(player, stack);
         markDirty();
@@ -287,7 +295,8 @@ public final class TableEntity extends TileEntity implements ITickable {
     }
 
     private static void give(EntityPlayer player, net.minecraft.item.ItemStack stack) {
-        if (!stack.isEmpty() && !player.inventory.addItemStackToInventory(stack)) player.dropItem(stack, false);
+        // InventoryPlayer.addItemStackToInventory deletes what does not fit in creative mode.
+        net.minecraftforge.items.ItemHandlerHelper.giveItemToPlayer(player, stack);
     }
 
     TableAppearance appearance() { return equipment.appearance(); }
@@ -299,14 +308,6 @@ public final class TableEntity extends TileEntity implements ITickable {
         // Some rulesets report false for unchanged stock; check the resulting state, not the change flag.
         candidate.configureEquipment(!automatic, problems.isEmpty() ? candidate.requiredTiles() : List.of());
         return problems.isEmpty() && candidate.manual() == !automatic && candidate.equipped();
-    }
-
-    public int requiredDice() {
-        return session != null ? session.diceCount() : equipment.hasTileBag() ? 0 : 2;
-    }
-
-    public boolean hasSupplies(int dice) {
-        return equipmentReady();
     }
 
     public TableSession session() { return session; }
@@ -437,8 +438,7 @@ public final class TableEntity extends TileEntity implements ITickable {
             var holdings = new java.util.ArrayList<Long>(session.capacity());
             for (int seat = 0; seat < session.capacity(); seat++) holdings.add((long) equipment.drawerPoints(seat));
             drawerView = new PaymentDrawers.View(equipment.drawerVersion(), List.of(), List.of(),
-                session.paymentMedium(), holdings, equipment.centreSticks(),
-                !(session instanceof FreePlaySession) && session.requiresPaymentReserve());
+                session.paymentMedium(), holdings, equipment.centreSticks(), session.requiresPaymentReserve());
         }
         return TableView.ofProblems(session, actor, drawerView, calculator,
             equipmentProblems, bots.state(session), policy, canEditWorld, equipment.redOptions());
@@ -446,6 +446,7 @@ public final class TableEntity extends TileEntity implements ITickable {
 
     private void syncDrawers() {
         if (session.lobby()) {
+            if (equipment.matchActive()) closeDrawerScreens();
             equipment.endMatch();
             observedMatch = null;
             physicalMatch = verifyStock = false;
@@ -476,8 +477,15 @@ public final class TableEntity extends TileEntity implements ITickable {
         observedHand = playing;
         observedDeal = dealing;
         if (paymentDrawersEnabled()) {
-            if (!equipment.matchActive()) equipment.prepareMatch(session, getBlockType() == MchjongLegacy.AUTOMATIC);
-            else equipment.selectSupplies(session);
+            if (equipment.matchActive()) equipment.selectSupplies(session);
+            else {
+                closeDrawerScreens();
+                if (!equipment.prepareMatch(session, getBlockType() == MchjongLegacy.AUTOMATIC)) {
+                    LOG.warn("Ending mahjong match at {} because its required payment supplies could not be reserved", pos);
+                    closeRoomMatch();
+                    return;
+                }
+            }
             updateFreePlayHoldings();
         }
     }
@@ -654,8 +662,7 @@ public final class TableEntity extends TileEntity implements ITickable {
             if (MchjongLegacy.replays.flush(session)) markDirty();
         } catch (java.io.IOException | RuntimeException failure) {
             retryArchive = world.getTotalWorldTime() + 1200;
-            org.apache.logging.log4j.LogManager.getLogger("mchjong")
-                .error("Cannot archive completed mahjong hands at {}; they remain in the table save", pos, failure);
+            LOG.error("Cannot archive completed mahjong hands at {}; they remain in the table save", pos, failure);
             markDirty();
         }
     }
@@ -715,7 +722,8 @@ public final class TableEntity extends TileEntity implements ITickable {
                     synchronizeSeats();
             }
             case VARIANT -> {
-                if (session.hasPendingSideEffects()) return;
+                // Experience owed to offline players does not hold back the next match.
+                if (!session.pendingReplays().isEmpty()) return;
                 var variants = MahjongVariant.values();
                 if (index < 0 || index >= variants.size()) return;
                 var replacement = session.selectVariant(actor, request.incarnation, token, variants.get(index));
@@ -876,7 +884,7 @@ public final class TableEntity extends TileEntity implements ITickable {
             catch (RuntimeException invalid) {
                 unreadableSession = bytes;
                 if (tag.hasKey("Drawers", 11)) unreadableDrawers = tag.getIntArray("Drawers");
-                org.apache.logging.log4j.LogManager.getLogger("mchjong").error(
+                LOG.error(
                     "Cannot read mahjong session at {}; preserving the original save", pos, invalid);
             }
         }
@@ -887,9 +895,12 @@ public final class TableEntity extends TileEntity implements ITickable {
         if (verifyStock && paymentDrawersEnabled() && !equipment.hasSavedDrawers() && tag.hasKey("Drawers", 11)) {
             try {
                 var legacy = new PaymentDrawers(session, tag.getIntArray("Drawers"));
-                equipment.migrateLegacyDrawers(session, legacy);
+                if (!equipment.migrateLegacyDrawers(session, legacy))
+                    LOG.warn("Cannot convert the payment drawers at {}; the match continues with its starting sticks. Old counts: {}",
+                        pos, java.util.Arrays.toString(tag.getIntArray("Drawers")));
             } catch (IllegalArgumentException invalidCounts) {
                 // Never trust an imbalanced ledger; verifyStock will safely re-check equipment.
+                LOG.warn("Ignoring invalid payment drawers at {}", pos, invalidCounts);
             }
         }
     }

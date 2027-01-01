@@ -792,6 +792,7 @@ legacy.mchjong.missing_equipment=Requires a mahjong box and at least two dice
 legacy.mchjong.no_maid=Have your maid sit within four blocks of the table before inviting her.
 legacy.mchjong.other_table=Leave your current mahjong table before joining another.
 legacy.mchjong.paused=Table Paused
+legacy.mchjong.pay_from=Right-click to pay from this drawer.
 legacy.mchjong.replay_overview=Overview
 legacy.mchjong.seats=Occupied Seats
 legacy.mchjong.unavailable=No seat is available at this table.

@@ -10,6 +10,7 @@ public final class TableContainer extends Container {
     private final EntityPlayer player;
     private final boolean physical;
     private final boolean readOnly;
+    private boolean seatHandedOver;
     private long revision = -1;
     private long paymentRevision = -1;
     private long equipmentRevision = -1;
@@ -32,6 +33,9 @@ public final class TableContainer extends Container {
     boolean belongsTo(TableEntity other) { return table == other; }
     boolean physical() { return physical; }
     boolean readOnly() { return readOnly; }
+
+    /** Passes a seat that exists only through this open container to the drawer screen replacing it. */
+    boolean handOverSeat() { return seatHandedOver = !physical && !readOnly; }
 
     boolean inLobby() { return canInteractWith(player) && table.session().lobby(); }
     TableEntity table() { return table; }
@@ -94,7 +98,7 @@ public final class TableContainer extends Container {
         super.onContainerClosed(user);
         if (!user.world.isRemote) BotAdvice.cancel(user.getUniqueID());
         // Closing the GUI is not standing up. A real mount owns the seated presence until dismount.
-        if (!user.world.isRemote && !physical && !readOnly) table.stoodUp(user.getUniqueID(), false);
+        if (!user.world.isRemote && !physical && !readOnly && !seatHandedOver) table.stoodUp(user.getUniqueID(), false);
     }
 
     @Override public ItemStack transferStackInSlot(EntityPlayer user, int index) { return ItemStack.EMPTY; }

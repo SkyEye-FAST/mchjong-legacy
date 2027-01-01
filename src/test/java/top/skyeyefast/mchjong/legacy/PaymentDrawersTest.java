@@ -44,17 +44,6 @@ final class PaymentDrawersTest {
         assertFalse(restored.transfer(1, 0, 4, debt, 1));
     }
 
-    @Test void payExactTransfersRepresentableAmountsAtomically() {
-        var drawers = new PaymentDrawers(PaymentMedium.POINT_STICKS, 25000, 4, false, new int[0]);
-        var view = drawers.view(0);
-        assertEquals(3900, PaymentDrawers.maxPayable(view.values(), view.counts(), 3900));
-        assertEquals(0, PaymentDrawers.maxPayable(view.values(), view.counts(), 3950));
-        assertFalse(drawers.payExact(0, 0, 0, 1000));
-        assertFalse(drawers.payExact(0, 0, 1, 3950));
-        assertTrue(drawers.payExact(0, 0, 1, 3900));
-        assertEquals(List.of(21100L, 28900L, 25000L, 25000L), drawers.view(0).holdings());
-    }
-
     @Test void physicalDrawersConserveStacksAcrossPrepSettlementSaveBreakAndMigration() {
         net.minecraft.init.Bootstrap.register();
         var table = new TableEntity();
@@ -168,6 +157,53 @@ final class PaymentDrawersTest {
         assertEquals(24500, migrateTable.equipment.drawerPoints(1));
         assertEquals(25500, migrateTable.equipment.drawerPoints(2));
         assertEquals(25000, migrateTable.equipment.drawerPoints(3));
+    }
+
+    private static net.minecraft.item.ItemStack stockedBox(PaymentMedium medium, int balance) {
+        net.minecraft.init.Bootstrap.register();
+        for (var item : List.of(Equipment.STICK, MchjongLegacy.BOX, Equipment.MAGAZINE))
+            if (net.minecraft.item.Item.REGISTRY.getNameForObject(item) == null)
+                net.minecraftforge.fml.common.registry.ForgeRegistries.ITEMS.register(item);
+        var box = new net.minecraft.item.ItemStack(MchjongLegacy.BOX);
+        Equipment.tag(box).setBoolean(BoxInventory.CASE, true);
+        var inventory = new BoxInventory(box);
+        int slot = BoxInventory.TILES;
+        for (var entry : medium.startingKit(balance, true).entrySet()) for (int left = entry.getValue() * 4; left > 0; ) {
+            int take = Math.min(left, Equipment.STICK.getItemStackLimit(Equipment.money(Equipment.STICK, entry.getKey(), 1)));
+            inventory.setStackInSlot(slot++, Equipment.money(Equipment.STICK, entry.getKey(), take));
+            left -= take;
+        }
+        inventory.write(box);
+        return box;
+    }
+
+    @Test void migrationKeepsABustStickWhereItWasPaid() {
+        var session = new top.skyeyefast.mchjong.engine.RiichiSession(java.util.UUID.randomUUID(),
+            top.skyeyefast.mchjong.engine.RiichiPreset.M_LEAGUE.config(), 42L);
+        assertTrue(session.requiresPaymentReserve());
+        int balance = session.startingPaymentBalance();
+        var table = new TableEntity();
+        table.equipment.setStackInSlot(0, stockedBox(PaymentMedium.POINT_STICKS, balance));
+        var legacy = new PaymentDrawers(PaymentMedium.POINT_STICKS, balance, 4, true, new int[0]);
+        int bust = legacy.view(0).values().indexOf(-10000);
+        assertTrue(legacy.transfer(1, 0, 1, bust, 1));
+        assertTrue(legacy.transfer(1, 1, 2, bust, 1));
+        assertTrue(table.equipment.migrateLegacyDrawers(session, legacy));
+        assertEquals(balance - 10000, table.equipment.drawerPoints(2));
+        assertTrue(table.equipment.drawers[1].getStackInSlot(TableEquipment.BUST_SLOT).isEmpty());
+        assertFalse(table.equipment.drawers[0].getStackInSlot(TableEquipment.BUST_SLOT).isEmpty());
+    }
+
+    @Test void aMagazineBoxStaysSelectedAcrossReload() {
+        var equipment = new TableEntity().equipment;
+        var box = stockedBox(PaymentMedium.POINT_STICKS, 25000);
+        equipment.setStackInSlot(TableEquipment.MAGAZINE, new net.minecraft.item.ItemStack(Equipment.MAGAZINE));
+        equipment.setStackInSlot(TableEquipment.THIRD, box);
+        var saved = equipment.serializeNBT();
+        saved.setInteger("ActiveBox", 2);
+        var reloaded = new TableEntity().equipment;
+        reloaded.deserializeNBT(saved);
+        assertEquals(2, reloaded.activeBox());
     }
 
     @Test void startingWallBaselinePersistsAcrossNbtRoundTrip() {

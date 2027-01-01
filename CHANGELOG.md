@@ -48,7 +48,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Manual table physical drag handling (`TableHandlingDrag`), clickable 3D dice with face-sum tooltips, 2-step Riichi declaration selection, Chinese variant Auto Sort toggle and drag-to-reorder (`ChineseHandOrder`), and in-world side drawer hit detection.
 - Recipient-only golden seat-hint particles over assigned stools during room positioning, and multi-problem equipment readiness reporting in the lobby help dialog.
 - Washizu 3D projected glass faces on the felt for opponents' standing glass tiles, matching-tile hover highlights decoupled from `highlightTiles` using green `POSITIVE` face-top outlines (including own melds/norths and others' norths, prioritizing action highlights, and clearing hover on exit votes), Riichi exhaustive draw tenpai wait tiles, and full scoring receipts for MCR, Hong Kong, and Zung Jung matches.
-- Direct side-drawer opening (both from the world and from the 3D seated table view), `Pay Exact` exact-change payments with physical-vs-score balance comparisons and reserve tooltips in `DrawerPanel`, and Free Play 3D dice/wall-open/discard-take clicking.
+- Direct side-drawer opening (both from the world and from the 3D seated table view), `Pay Exact` exact-change payments with physical-vs-score balance comparisons and reserve tooltips in `PointStickScreen`, and Free Play 3D dice/wall-open/discard-take clicking.
 - Hold-to-show viewer-relative point differences (`TablePointDisplay`) across seat cards, the immersive console, and the 3D table console when holding left-click on empty table space, plus right-click cancellation for 2-step Riichi selection.
 - Variant-specific HUD round captions and seat badges (Sichuan void suit and won status, MCR forbidden-win badge and flower-replacement banner, Taiwan declared-ready badge), Sichuan multiple-winner banners, Sichuan `VOIDING` hand-tile selection, Hong Kong robbing-kong action label, and Free Play proposer/agreed counts and Riichi honba labels.
 - Animated settlement point-change screen (`SettlementPoints`) with staggered plaques, sweeping payment arrows, rolling score counters, and pre/post-hand rank transitions; server-driven settlement countdown and confirmed states with automatic tab transition; full Sichuan multi-winner/exhaustive-draw/wait-tile receipts, MCR invalid-win penalties, Hong Kong liability/payment notes, and Zung Jung split/responsible payment notes.
@@ -70,6 +70,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - Fixed a crash during startup and a crash when the key bindings were opened from Personal Settings at a table.
+- Fixed point sticks that could not be moved on dedicated servers, and sticks that were duplicated or lost when a player held some on the cursor while a match started or ended, disconnected, or the table was broken.
 - Fixed the names of the tile bag and the scoring chart, which ended in `.name`.
 - Restricted `mahjong_stool` creative tab and JEI/HEI entries to one default wood variant (oak) per dye color instead of listing all wood × color combinations, and limited JEI wood recipe examples to the six craftable 1.12 woods.
 - Included MCR hand penalties in projected score deltas and displayed penalty notes on draw result screens.

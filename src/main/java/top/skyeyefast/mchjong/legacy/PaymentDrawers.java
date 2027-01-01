@@ -72,6 +72,7 @@ final class PaymentDrawers {
         if (col < 0 || seat < 0 || seat >= seats) return 0;
         return counts[seat * values.size() + col];
     }
+    boolean tracksReserve() { return reserve; }
     boolean hasReserve(int seat) {
         return reserve && seat >= 0 && seat < seats && counts[reserveStart + seat] != 0;
     }
@@ -100,68 +101,6 @@ final class PaymentDrawers {
         counts[target * values.size() + column] += count;
         revision++;
         return true;
-    }
-
-    boolean payExact(int actor, long expected, int target, int amount) {
-        if (expected != revision || actor < 0 || actor >= seats || target < 0 || target >= seats
-                || actor == target || amount <= 0) return false;
-        var owned = new ArrayList<Integer>(values.size());
-        for (int i = 0; i < values.size(); i++) owned.add(counts[actor * values.size() + i]);
-        int[] plan = exactPlan(values, owned, amount);
-        if (plan == null) return false;
-        for (int i = 0; i < values.size(); i++) {
-            if (plan[i] <= 0) continue;
-            counts[actor * values.size() + i] -= plan[i];
-            counts[target * values.size() + i] += plan[i];
-        }
-        revision++;
-        return true;
-    }
-
-    static int maxPayable(List<Integer> values, List<Integer> counts, int amount) {
-        return exactPlan(values, counts, amount) != null ? amount : 0;
-    }
-
-    private static int[] exactPlan(List<Integer> values, List<Integer> counts, int amount) {
-        if (amount <= 0 || values.size() != counts.size()) return null;
-        int unit = 0;
-        for (int v : values) {
-            if (v > 0) unit = unit == 0 ? v : gcd(unit, v);
-        }
-        if (unit <= 0 || amount % unit != 0) return null;
-        int target = amount / unit;
-        if (target > 100_000) return null;
-        int[] source = new int[target + 1];
-        Arrays.fill(source, -1);
-        source[0] = -2;
-        for (int i = 0; i < values.size(); i++) {
-            int val = values.get(i);
-            int cnt = counts.get(i);
-            if (val <= 0 || cnt <= 0) continue;
-            int step = val / unit;
-            for (int copy = 0; copy < cnt && source[target] < 0; copy++) {
-                for (int sum = target; sum >= step; sum--) {
-                    if (source[sum] == -1 && source[sum - step] != -1) source[sum] = i;
-                }
-            }
-        }
-        if (source[target] < 0) return null;
-        int[] plan = new int[values.size()];
-        for (int rem = target; rem > 0; ) {
-            int i = source[rem];
-            plan[i]++;
-            rem -= values.get(i) / unit;
-        }
-        return plan;
-    }
-
-    private static int gcd(int a, int b) {
-        while (b != 0) {
-            int t = a % b;
-            a = b;
-            b = t;
-        }
-        return Math.abs(a);
     }
 
     int centre() {

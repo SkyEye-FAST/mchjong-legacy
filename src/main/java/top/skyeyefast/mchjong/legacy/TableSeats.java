@@ -77,8 +77,10 @@ public final class TableSeats {
 
     static boolean isSeated(EntityPlayer player, TableEntity table) {
         if (player.world != table.getWorld() || !player.isEntityAlive() || player.isSpectator() || table.isInvalid()) return false;
-        return mounted(player, table) || player.openContainer instanceof TableContainer container
-            && container.belongsTo(table) && !container.physical() && !physical(table) && player.getDistanceSqToCenter(table.getPos()) <= 64;
+        if (mounted(player, table)) return true;
+        boolean open = player.openContainer instanceof TableContainer container && container.belongsTo(table) && !container.physical()
+            || player.openContainer instanceof PointStickContainer sticks && sticks.belongsTo(table) && sticks.holdsSeat();
+        return open && !physical(table) && player.getDistanceSqToCenter(table.getPos()) <= 64;
     }
 
     static void open(EntityPlayer player, TableEntity table) {
@@ -101,10 +103,6 @@ public final class TableSeats {
         }
     }
 
-    static void openDrawers(EntityPlayer player, TableEntity table) {
-        open(player, table, TableNetwork.PLAY_DRAWERS);
-    }
-
     private static void open(EntityPlayer player, TableEntity table, int guiId) {
         if (table.corrupt()) {
             player.sendMessage(new TextComponentTranslation("message.mchjong.corrupt"));
@@ -117,6 +115,10 @@ public final class TableSeats {
         int assigned = table.session() == null ? -1 : table.session().seatOf(player.getUniqueID());
         if (assigned >= 0) {
             sit(player, table, assigned, guiId);
+            return;
+        }
+        if (table.session() != null && table.session().removedPlayer(player.getUniqueID())) {
+            fail(player, "room_removed");
             return;
         }
         int nearest = nearest(player, table.getPos());

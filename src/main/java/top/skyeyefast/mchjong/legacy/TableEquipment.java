@@ -51,10 +51,10 @@ final class TableEquipment extends ItemStackHandler {
         };
     }
 
-    private void onDrawerChanged() {
+    void onDrawerChanged() {
         if (loading || (table.getWorld() != null && table.getWorld().isRemote)) return;
         drawerVersion++;
-        table.markDirty();
+        table.equipmentChanged();
     }
 
     long drawerVersion() { return drawerVersion; }
@@ -67,7 +67,7 @@ final class TableEquipment extends ItemStackHandler {
     void selectSupplies(TableSession session) {
         paymentMedium = session.paymentMedium();
         startingBalance = session.startingPaymentBalance();
-        paymentReserve = !(session instanceof FreePlaySession) && session.requiresPaymentReserve();
+        paymentReserve = session.requiresPaymentReserve();
         paymentSeats = session.capacity();
         forceManualPayments = session instanceof FreePlaySession;
     }
@@ -322,6 +322,10 @@ final class TableEquipment extends ItemStackHandler {
 
     boolean prepareMatch(TableSession session, boolean automatic) {
         selectSupplies(session);
+        return reserveSupplies(automatic);
+    }
+
+    private boolean reserveSupplies(boolean automatic) {
         var prepared = preparedSupplies(automatic);
         if (!prepared.problems().isEmpty()) return false;
         loading = true;
@@ -343,7 +347,9 @@ final class TableEquipment extends ItemStackHandler {
 
     /** Losslessly migrates an older virtual int-array drawer ledger into real physical stacks. */
     boolean migrateLegacyDrawers(TableSession session, PaymentDrawers legacy) {
-        if (!prepareMatch(session, true)) return false;
+        selectSupplies(session);
+        paymentReserve = legacy.tracksReserve();
+        if (!reserveSupplies(true)) return false;
         var pool = new ArrayList<ItemStack>();
         var reserves = new ArrayList<ItemStack>();
         for (int seat = 0; seat < 4; seat++) {
@@ -363,15 +369,16 @@ final class TableEquipment extends ItemStackHandler {
         var targetPot = new ArrayList<ItemStack>();
         for (int seat = 0; seat < paymentSeats; seat++) {
             for (int value : legacy.values()) {
-                if (value < 0) continue;
                 int need = legacy.seatCount(seat, value);
                 if (need <= 0) continue;
-                if (!extractToRow(pool, targetDrawers.get(seat), value, need, BUST_SLOT)) {
+                // A bust stick or debt card paid to another player lies among their ordinary sticks.
+                if (!extractToRow(value < 0 ? reserves : pool, targetDrawers.get(seat), value, need, BUST_SLOT)) {
                     endMatch();
                     return false;
                 }
             }
             if (legacy.hasReserve(seat)) {
+                reserves.removeIf(ItemStack::isEmpty);
                 if (reserves.isEmpty()) {
                     endMatch();
                     return false;
@@ -729,7 +736,9 @@ final class TableEquipment extends ItemStackHandler {
     }
 
     private int usable() {
-        return table.getBlockType() == MchjongLegacy.AUTOMATIC && hasMagazine() ? 4 : 2;
+        // The block is unknown while the table loads, but only an automatic one ever holds a magazine.
+        var type = table.getBlockType();
+        return hasMagazine() && (type == null || type == MchjongLegacy.AUTOMATIC) ? 4 : 2;
     }
 
     private BoxInventory inventory(int i) {

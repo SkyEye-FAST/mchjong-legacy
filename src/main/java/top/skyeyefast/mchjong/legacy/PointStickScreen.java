@@ -5,8 +5,11 @@ import static top.skyeyefast.mchjong.legacy.PointStickContainer.ROW_TOP;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.inventory.GuiContainer;
 import net.minecraft.client.resources.I18n;
+import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.inventory.Slot;
 import org.lwjgl.input.Mouse;
 
@@ -34,7 +37,22 @@ final class PointStickScreen extends GuiContainer {
         int x = mx - guiLeft, y = my - guiTop - ROW_TOP;
         if (x < INSET || x >= INSET + ROW_LABEL_WIDTH || y < 0 || y >= 4 * ROW_HEIGHT || y % ROW_HEIGHT >= 20) return -1;
         int row = y / ROW_HEIGHT;
-        return row < menu.drawerRows() ? row : -1;
+        return row < players() ? row : -1;
+    }
+
+    private int players() { return menu.freePlay() ? menu.drawerRows() : menu.seatCount(); }
+
+    static boolean seatedAt(EntityPlayer player, TableEntity table) {
+        return !TableSeats.physical(table)
+            || player.getRidingEntity() instanceof SeatEntity seat && seat.tablePos().equals(table.getPos());
+    }
+
+    static void receiveNames(int window, List<String> names) {
+        var minecraft = Minecraft.getMinecraft();
+        minecraft.addScheduledTask(() -> {
+            if (minecraft.player != null && minecraft.player.openContainer instanceof PointStickContainer container
+                && container.windowId == window) container.acceptNames(names);
+        });
     }
 
     private boolean overPayExact(int mx, int my) {
@@ -44,7 +62,7 @@ final class PointStickScreen extends GuiContainer {
 
     private boolean canPayExact() {
         return !menu.freePlay() && menu.payableAmount() > 0 && mc.player.inventory.getItemStack().isEmpty()
-            && menu.recipientSide() < menu.drawerRows();
+            && menu.recipientSide() < players();
     }
 
     @Override protected void mouseClicked(int mx, int my, int button) throws IOException {
@@ -79,7 +97,7 @@ final class PointStickScreen extends GuiContainer {
         int mx = Mouse.getEventX() * width / mc.displayWidth;
         int my = height - Mouse.getEventY() * height / mc.displayHeight - 1;
         if (mx < guiLeft || mx >= guiLeft + xSize || my < guiTop || my >= guiTop + ROW_TOP + 4 * ROW_HEIGHT) return;
-        int next = Math.floorMod(menu.recipientSide() + (wheel > 0 ? -1 : 1), Math.max(1, menu.drawerRows()));
+        int next = Math.floorMod(menu.recipientSide() + (wheel > 0 ? -1 : 1), players());
         menu.enchantItem(mc.player, next);
         mc.playerController.sendEnchantPacket(menu.windowId, next);
     }
@@ -112,7 +130,9 @@ final class PointStickScreen extends GuiContainer {
         int visible = menu.drawerRows();
         for (int row = 0; row < visible; row++) {
             int y = ROW_TOP + row * ROW_HEIGHT;
-            String name = I18n.format(cards ? "cards.mchjong.seat" : "sticks.mchjong.seat", row + 1);
+            var names = menu.names();
+            String name = row >= names.size() ? I18n.format(cards ? "cards.mchjong.seat" : "sticks.mchjong.seat", row + 1)
+                : names.get(row).isEmpty() ? I18n.format("room.mchjong.empty") : RoomMembers.name(names.get(row));
             boolean withdraw = menu.canWithdraw(row);
             boolean activeOwner = row == menu.ownerSide() && menu.locked();
             String label = (activeOwner ? "▶ " : "") + name;
@@ -153,8 +173,12 @@ final class PointStickScreen extends GuiContainer {
             lines.add(I18n.format(menu.cards() ? "cards.mchjong.debt_reserve" : "sticks.mchjong.bust_reserve"));
             drawHoveringText(lines, mx, my);
         } else if (!menu.freePlay() && rowAt(mx, my) >= 0) {
-            drawHoveringText(fontRenderer.listFormattedStringToWidth(
-                I18n.format(menu.cards() ? "cards.mchjong.balance" : "sticks.mchjong.balance"), 200), mx, my);
+            var lines = new ArrayList<>(fontRenderer.listFormattedStringToWidth(
+                I18n.format(menu.cards() ? "cards.mchjong.balance" : "sticks.mchjong.balance"), 200));
+            int row = rowAt(mx, my);
+            if (menu.locked() && row != menu.ownerSide() && menu.canWithdraw(row))
+                lines.addAll(fontRenderer.listFormattedStringToWidth(I18n.format("legacy.mchjong.pay_from"), 200));
+            drawHoveringText(lines, mx, my);
         } else {
             renderHoveredToolTip(mx, my);
         }
@@ -163,8 +187,7 @@ final class PointStickScreen extends GuiContainer {
     @Override public void onGuiClosed() {
         super.onGuiClosed();
         if (returnToTable && !closing && mc.player != null && mc.player.isEntityAlive()
-            && mc.player.getRidingEntity() instanceof SeatEntity seat
-            && seat.tablePos().equals(menu.table.getPos())) {
+            && seatedAt(mc.player, menu.table)) {
             closing = true;
             TableNetwork.reopenTable(menu.table.getPos());
         }

@@ -1,13 +1,21 @@
 package top.skyeyefast.mchjong.legacy;
 
+import java.util.List;
 import javax.annotation.Nonnull;
+import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.entity.player.InventoryPlayer;
 import net.minecraft.inventory.ClickType;
 import net.minecraft.inventory.Container;
 import net.minecraft.inventory.IContainerListener;
 import net.minecraft.inventory.Slot;
 import net.minecraft.item.ItemStack;
+import net.minecraftforge.event.entity.EntityTravelToDimensionEvent;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.common.eventhandler.EventPriority;
+import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
+import net.minecraftforge.fml.common.gameevent.PlayerEvent;
 import net.minecraftforge.items.SlotItemHandler;
 
 /** Real 10-slot physical payment drawers and central pot, accessible between matches and during play/settlement. */
@@ -48,12 +56,17 @@ final class PointStickContainer extends Container {
     private boolean cursorFromCentre;
     private int cursorSourceSide = -1;
     private boolean cursorFromReserve;
+    /** A table without stools keeps its player seated through the open screen, so this one takes the seat over. */
+    private final boolean containerSeat;
+    private List<String> names = List.of();
 
     PointStickContainer(InventoryPlayer inventory, TableEntity table, int side) {
         this.inventory = inventory;
         this.table = table;
         this.side = Math.clamp(side, 0, 3);
         this.recipientSide = this.side;
+        containerSeat = !inventory.player.world.isRemote && !TableSeats.physical(table)
+            && inventory.player.openContainer instanceof TableContainer seat && seat.belongsTo(table) && seat.handOverSeat();
         if (!inventory.player.world.isRemote) syncFromTable();
         for (int row = 0; row < 4; row++) {
             final int owner = row;
@@ -63,6 +76,10 @@ final class PointStickContainer extends Container {
                     113 + col * 18 + (reserve ? 4 : 0), ROW_TOP + row * ROW_HEIGHT) {
                     @Override public boolean isEnabled() { return owner < drawerRows(); }
                     @Override public int getSlotStackLimit() { return reserve ? 1 : super.getSlotStackLimit(); }
+                    @Override public int getItemStackLimit(@Nonnull ItemStack stack) {
+                        return reserve ? 1 : super.getItemStackLimit(stack);
+                    }
+                    @Override public void onSlotChanged() { table.equipment.onDrawerChanged(); }
                     @Override public boolean isItemValid(@Nonnull ItemStack stack) {
                         boolean reserveItem = isReserveItem(stack);
                         return isEnabled() && canInteractWith(PointStickContainer.this.inventory.player) && accepts(stack)
@@ -85,6 +102,7 @@ final class PointStickContainer extends Container {
         for (int col = 0; col < CENTRE_SLOTS; col++) {
             addSlotToContainer(new SlotItemHandler(table.equipment.centrePot, col, 113 + col * 18, CENTRE_ROW_Y) {
                 @Override public boolean isEnabled() { return hasCentre(); }
+                @Override public void onSlotChanged() { table.equipment.onDrawerChanged(); }
                 @Override public boolean isItemValid(@Nonnull ItemStack stack) {
                     return canInteractWith(PointStickContainer.this.inventory.player) && hasCentre() && locked() && internalCursor
                         && isThousandPointStick(stack);
@@ -105,17 +123,21 @@ final class PointStickContainer extends Container {
     }
 
     boolean belongsTo(TableEntity candidate) { return table == candidate; }
+    boolean holdsSeat() { return containerSeat; }
+    /** Member names by row, empty for a free seat; no names before the table has a room. */
+    List<String> names() { return names; }
+    void acceptNames(List<String> names) { this.names = List.copyOf(names); }
     boolean cards() { return cards; }
     boolean freePlay() { return freePlay; }
     boolean hasCentre() { return hasCentre; }
-    boolean locked() { return locked; }
+    boolean locked() { return inventory.player.world.isRemote ? locked : !table.canEquip(); }
     int seatCount() { return seatCount; }
     int ownerSide() { return side; }
     int recipientSide() { return clampRecipient(recipientSide); }
     int score(int row) { return freePlay ? 0 : scores[row]; }
 
     int drawerRows() {
-        if (!freePlay || !locked) return 4;
+        if (!freePlay || !locked()) return 4;
         return seatCount >= 3 && seatCount <= 4 ? seatCount : 4;
     }
 
@@ -196,6 +218,8 @@ final class PointStickContainer extends Container {
             synced[i] = props[i];
             listener.sendWindowProperty(this, i, props[i]);
         }
+        names = table.memberNames();
+        if (listener instanceof EntityPlayerMP player) TableNetwork.sendStickNames(player, windowId, names);
     }
 
     @Override public void detectAndSendChanges() {
@@ -208,6 +232,11 @@ final class PointStickContainer extends Container {
             synced[i] = props[i];
             for (var listener : listeners) listener.sendWindowProperty(this, i, props[i]);
         }
+        var next = table.memberNames();
+        if (next.equals(names)) return;
+        names = next;
+        for (var listener : listeners)
+            if (listener instanceof EntityPlayerMP player) TableNetwork.sendStickNames(player, windowId, names);
     }
 
     @Override public void updateProgressBar(int id, int value) {
@@ -240,13 +269,19 @@ final class PointStickContainer extends Container {
     private static boolean isCentreSlot(int slot) { return slot >= CENTRE_START && slot < CENTRE_START + CENTRE_SLOTS; }
     private static boolean isTableSlot(int slot) { return slot >= 0 && (slot < DRAWER_SLOTS || isCentreSlot(slot)); }
 
+    // Slot.isEnabled does not exist on a dedicated server.
+    private boolean slotEnabled(int slot) {
+        if (isCentreSlot(slot)) return hasCentre();
+        return slot < DRAWER_SLOTS ? slot / TableEquipment.STICK_SLOTS < drawerRows() : !hasCentre();
+    }
+
     @Override public ItemStack slotClick(int slot, int dragType, ClickType type, EntityPlayer player) {
         if (!canInteractWith(player) || slot >= inventorySlots.size()) return ItemStack.EMPTY;
-        if (slot >= 0 && !inventorySlots.get(slot).isEnabled()) return ItemStack.EMPTY;
+        if (slot >= 0 && !slotEnabled(slot)) return ItemStack.EMPTY;
         ItemStack carried = player.inventory.getItemStack();
         if (locked() && (slot >= 0 && !isTableSlot(slot) || type == ClickType.SWAP || type == ClickType.CLONE
             || type == ClickType.QUICK_MOVE || type == ClickType.THROW || (slot < 0 && type == ClickType.PICKUP)
-            || (type == ClickType.QUICK_CRAFT && getDragEvent(dragType) == 2)
+            || (type == ClickType.QUICK_CRAFT && extractDragMode(dragType) == 2)
             || (hasCentre() && type == ClickType.PICKUP_ALL)
             || (!carried.isEmpty() && !internalCursor))) {
             return ItemStack.EMPTY;
@@ -327,7 +362,7 @@ final class PointStickContainer extends Container {
             detectAndSendChanges();
             return true;
         }
-        if (id < 0 || id >= drawerRows() || (locked && !table.canReceiveSticks(id))) return false;
+        if (id < 0 || id >= drawerRows() || (locked() && !table.canReceiveSticks(id))) return false;
         recipientSide = id;
         return true;
     }
@@ -440,7 +475,7 @@ final class PointStickContainer extends Container {
     @Override public ItemStack transferStackInSlot(EntityPlayer player, int index) {
         if (!canInteractWith(player) || locked() || index < 0 || index >= PLAYER_SLOTS_END) return ItemStack.EMPTY;
         Slot slot = inventorySlots.get(index);
-        if (!slot.isEnabled() || !slot.getHasStack() || !slot.canTakeStack(player)) return ItemStack.EMPTY;
+        if (!slotEnabled(index) || !slot.getHasStack() || !slot.canTakeStack(player)) return ItemStack.EMPTY;
         ItemStack source = slot.getStack(), original = source.copy();
         if (index < DRAWER_SLOTS) {
             if (!mergeItemStack(source, DRAWER_SLOTS, PLAYER_SLOTS_END, true)) return ItemStack.EMPTY;
@@ -472,5 +507,17 @@ final class PointStickContainer extends Container {
             cursorFromReserve = false;
         }
         super.onContainerClosed(player);
+        if (containerSeat) table.stoodUp(player.getUniqueID(), false);
+    }
+
+    /** Leaving the world closes the player's own inventory first, which would drop sticks held from a drawer. */
+    @Mod.EventBusSubscriber(modid = MchjongLegacy.ID)
+    public static final class Departures {
+        @SubscribeEvent public static void logout(PlayerEvent.PlayerLoggedOutEvent event) { close(event.player); }
+        @SubscribeEvent(priority = EventPriority.LOWEST) public static void travel(EntityTravelToDimensionEvent event) { close(event.getEntity()); }
+
+        private static void close(Entity entity) {
+            if (entity instanceof EntityPlayerMP player && player.openContainer instanceof PointStickContainer) player.closeScreen();
+        }
     }
 }

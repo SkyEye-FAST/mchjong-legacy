@@ -792,6 +792,7 @@ legacy.mchjong.missing_equipment=需要麻将盒和至少两颗骰子
 legacy.mchjong.no_maid=请先让自己的女仆在麻将桌四格以内坐下，再发出邀请。
 legacy.mchjong.other_table=加入另一张麻将桌前，请先离开当前所在的麻将桌。
 legacy.mchjong.paused=牌桌已暂停
+legacy.mchjong.pay_from=右键点击，改用此抽屉付款。
 legacy.mchjong.replay_overview=平面视图
 legacy.mchjong.seats=已入座
 legacy.mchjong.unavailable=这张麻将桌没有可用座位。

@@ -125,6 +125,7 @@ public final class TableBlock extends Block {
             table.flushReplays();
             if (table.session() != null && !LegacyDebug.tainted(table.session()) && MchjongLegacy.replays != null)
                 MchjongLegacy.replays.retainOnRemoval(table.session());
+            table.closeDrawerScreens();
             for (int slot = 0; slot < table.equipment.getSlots(); slot++) {
                 var stack = table.equipment.extractItem(slot, 1, false);
                 if (!stack.isEmpty()) InventoryHelper.spawnItemStack(world, pos.getX(), pos.getY(), pos.getZ(), stack);
