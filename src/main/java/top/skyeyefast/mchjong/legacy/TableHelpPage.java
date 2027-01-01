@@ -2,12 +2,9 @@ package top.skyeyefast.mchjong.legacy;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.resources.I18n;
 import org.lwjgl.input.Keyboard;
-import org.lwjgl.input.Mouse;
-import top.skyeyefast.mchjong.engine.Tile;
 
 /** Compact paginated help sheet sharing rule help topics and manual jumps with the live and replay UIs. */
 final class TableHelpPage extends ReplayPage {
@@ -44,7 +41,7 @@ final class TableHelpPage extends ReplayPage {
             if (!lines.isEmpty()) lines.add("");
             for (String line : trimmed.split("\n")) lines.addAll(fontRenderer.listFormattedStringToWidth(line, textWidth));
         }
-        boolean hasExample = topic != null && !topic.tiles().isEmpty();
+        boolean hasExample = topic != null && topic.diagram() != null;
         exampleHeight = hasExample ? 56 : 0;
         int chrome = 2 * INSET + TEXT_TOP + SECTION_GAP + exampleHeight + FOOTER_HEIGHT;
         int textHeight = lines.isEmpty() ? 0 : (lines.size() - 1) * LINE_STEP + fontRenderer.FONT_HEIGHT;
@@ -87,14 +84,9 @@ final class TableHelpPage extends ReplayPage {
         }
     }
 
-    void scroll(int wheel) {
+    @Override void scroll(int wheel) {
         if (wheel > 0 && page > 0) { page--; initGui(); }
         else if (wheel < 0 && page + 1 < pages) { page++; initGui(); }
-    }
-
-    @Override public void handleMouseInput() throws java.io.IOException {
-        super.handleMouseInput();
-        scroll(Mouse.getEventDWheel());
     }
 
     @Override public void drawScreen(int mouseX, int mouseY, float partialTicks) {
@@ -107,29 +99,12 @@ final class TableHelpPage extends ReplayPage {
             fontRenderer.drawString(lines.get(page * rows + i), textX,
                 top + INSET + TEXT_TOP + i * LINE_STEP, MahjongUi.IVORY);
         }
-        if (topic != null && !topic.tiles().isEmpty()) {
-            int footer = top + panelHeight - INSET - FOOTER_HEIGHT;
-            int y = footer - exampleHeight;
+        if (topic != null && topic.diagram() != null) {
+            int y = top + panelHeight - INSET - FOOTER_HEIGHT - exampleHeight;
             fontRenderer.drawString(I18n.format("rules.mchjong.example"), textX, y, MahjongUi.MUTED);
-            var tiles = topic.tiles();
-            int tileW = Math.min(20, Math.max(8, (textWidth - tiles.size()) / tiles.size()));
-            int totalW = tiles.size() * (tileW + 1) - 1;
-            int x = left + (span - totalW) / 2;
-            TileFaces face = TileFaces.KANTO;
-            if (topic.face() != null) {
-                try {
-                    face = TileFaces.valueOf(topic.face().toUpperCase(Locale.ROOT));
-                } catch (IllegalArgumentException ignored) {}
-            }
-            for (String code : tiles) {
-                int kind = Tile.parseKind(code);
-                if (kind >= 0) {
-                    int id = Tile.id(kind, 0, false);
-                    drawRect(x, y + 15, x + tileW, y + 14 + Math.round(tileW * 1.5f), 0xffa48e67);
-                    face.draw(id, x, y + 14, tileW, Math.round(tileW * 1.5f) - 2);
-                }
-                x += tileW + 1;
-            }
+            var diagram = topic.diagram();
+            int size = diagram.parts().size(), tile = Math.min(20, Math.max(8, (textWidth - size) / size));
+            diagram.draw(left + (span - diagram.width(0, size, tile)) / 2, y + 14, tile, 0, size);
         }
         super.drawScreen(mouseX, mouseY, partialTicks);
     }

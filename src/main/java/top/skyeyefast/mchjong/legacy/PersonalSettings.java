@@ -10,7 +10,6 @@ import java.util.Locale;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.renderer.GlStateManager;
 import org.lwjgl.input.Keyboard;
-import org.lwjgl.input.Mouse;
 import top.skyeyefast.mchjong.engine.RiichiPreset;
 import top.skyeyefast.mchjong.engine.SpectatorHandVisibility;
 
@@ -250,11 +249,6 @@ final class PersonalSettings extends ReplayPage implements SettingsHost {
         releaseSliders();
         clearTargets();
         setPage(currentPage() - Integer.signum(delta));
-    }
-
-    @Override public void handleMouseInput() throws IOException {
-        super.handleMouseInput();
-        scroll(Mouse.getEventDWheel());
     }
 
     @Override public int row(int index) {

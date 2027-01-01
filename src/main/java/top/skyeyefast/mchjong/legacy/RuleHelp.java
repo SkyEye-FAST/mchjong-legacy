@@ -4,7 +4,6 @@ import com.google.gson.Gson;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
-import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 import net.minecraft.client.Minecraft;
@@ -21,11 +20,12 @@ final class RuleHelp {
         Map<String, String> awards = Map.of();
     }
     private static final class TopicData {
-        String entry, anchor, text, face;
-        List<String> tiles;
+        String entry, text, tiles, face;
+        int page;
     }
 
-    record Topic(String entry, String anchor, String text, List<String> tiles, String face) {
+    /** {@code diagram} holds the example tiles, or null. */
+    record Topic(String entry, int page, String text, TileDiagram diagram) {
         String description(boolean award) {
             String value = text == null ? "" : text;
             if (award && value.startsWith("$(bold)") && value.contains("$(br2)"))
@@ -34,7 +34,7 @@ final class RuleHelp {
         }
 
         String manualTarget() {
-            return anchor == null || anchor.isEmpty() ? entry : entry + "#" + anchor;
+            return entry + "#" + page;
         }
     }
 
@@ -61,8 +61,8 @@ final class RuleHelp {
         if (index.pages != null) {
             index.pages.forEach((key, data) -> {
                 if (data != null && data.entry != null)
-                    nextPages.put(key, new Topic(data.entry, data.anchor, data.text,
-                        data.tiles == null ? List.of() : List.copyOf(data.tiles), data.face));
+                    nextPages.put(key, new Topic(data.entry, data.page, data.text,
+                        data.tiles == null ? null : TileDiagram.parse(data.tiles, data.face)));
             });
         }
         var nextAwards = new java.util.HashMap<String, Topic>();

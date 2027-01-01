@@ -33,6 +33,7 @@ dependencies {
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.4'
     compileOnly "mezz:jei:${hei_version}:dev"
     compileOnly "maven.modrinth:the-one-probe:${probe_version}"
+    compileOnly "maven.modrinth:patchouli:${patchouli_version}"
     if (providers.gradleProperty('withHei').isPresent()) {
         runtimeOnly "mezz:jei:${hei_version}:dev"
     }

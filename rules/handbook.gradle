@@ -2,7 +2,7 @@ import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
 
 // Both the in-table reader and optional Patchouli use the same localized entries.
-// Patchouli 1.12 needs literal translations, unqualified page types and compact pages.
+// Patchouli 1.12 needs literal translations and unqualified page types. Its templates are in the mod's resources.
 def input = layout.buildDirectory.dir('engine/handbook')
 def locales = rootProject.file('src/main/resources/assets/mchjong/lang')
 def output = layout.buildDirectory.dir('generated/handbook')
@@ -13,6 +13,8 @@ def handbook = tasks.register('generateHandbook') {
     outputs.dir(output)
     doLast {
         def source = input.get().asFile
+        // Pages that no longer exist must not stay in the book.
+        delete output
         def assets = new File(output.get().asFile, 'assets/mchjong')
         def write = { String path, object ->
             def file = new File(assets, path + '.json')
@@ -63,59 +65,40 @@ def handbook = tasks.register('generateHandbook') {
                                                                description: translate(category.description)])
             }
             entries.each { id, entry ->
-                def pages = []
-                def examples = [] as Set
-                entry.pages.each { page ->
-                    int first = pages.size()
+                // Page for page as in the main mod, so page numbers mean the same in both readers.
+                def pages = entry.pages.collect { page ->
+                    def out = [:]
                     switch (page.type) {
                         case 'patchouli:empty':
-                            break // Alignment spacer for a modern two-page example.
+                            out = [type: 'empty', draw_filler: false]
+                            break
                         case 'patchouli:crafting':
                         case 'patchouli:stonecutting':
-                            def out = [type: 'crafting', recipe: rewriteRecipe(page.recipe)]
+                            out = [type: 'crafting', recipe: rewriteRecipe(page.recipe)]
                             if (page.recipe2) out.recipe2 = rewriteRecipe(page.recipe2)
-                            if (page.text) out.text = translate(page.text)
-                            pages << out
                             break
                         case 'mchjong:upgrade_recipe':
-                            def out = [type: 'crafting', recipe: 'mchjong:upgrade_table']
-                            if (page.text) out.text = translate(page.text)
-                            pages << out
+                            out = [type: 'crafting', recipe: 'mchjong:upgrade_table']
                             break
                         case 'mchjong:mark_stick_recipe':
                         case 'mchjong:dye_recipe':
                         case 'mchjong:red_five_recipe':
-                            String kind = page.type.substring('mchjong:'.length()) - '_recipe'
-                            String caption = page.text ? translate(page.text) : ''
-                            String templateName = 'diagram_' + kind
-                            write(folder + 'templates/' + templateName, HandbookPages.diagram(kind, caption))
-                            def out = [type: 'mchjong:' + templateName, diagram: kind]
-                            if (caption) out.text = caption
-                            pages << out
+                        case 'mchjong:table':
+                            out = [type: page.type]
                             break
                         case 'mchjong:example':
-                            if (!examples.add(page.text)) break
-                            def template = 'example_' + id + '_' + examples.size()
-                            def caption = translate(page.text)
-                            def tiles = page.tiles.tokenize().collectMany { group ->
-                                group.dropRight(1).collect { digit -> digit + group[-1] }
-                            }
-                            def face = page.face.tokenize(':').last()
-                            write(folder + 'templates/' + template, HandbookPages.example(tiles, face, caption))
-                            pages << [type: 'mchjong:' + template, text: caption, tiles: tiles, face: face]
-                            break
-                        case 'mchjong:table':
-                            HandbookPages.table(translate(page.text)).each { pages << it }
+                            out = [type: page.type, tiles: page.tiles, face: page.face]
                             break
                         case 'patchouli:text':
-                            HandbookPages.split(translate(page.text)).eachWithIndex { text, part ->
-                                pages << [type: 'text', text: text, continuation: part > 0]
-                            }
+                            out = [type: 'text']
+                            if (page.text.contains('.continued_')) out.continuation = true
                             break
                         default:
                             throw new GradleException('Unsupported guide page: ' + page.type + ' in ' + id)
                     }
-                    if (page.anchor && pages.size() > first) pages[first].anchor = page.anchor
+                    if (page.text) out.text = translate(page.text)
+                    if (page.anchor) out.anchor = page.anchor
+                    out
                 }
                 write(folder + 'entries/' + id, entry + [name: translate(entry.name), pages: pages])
             }
@@ -146,14 +129,8 @@ def handbook = tasks.register('generateHandbook') {
                     }
                     String text = parts.join('$(br2)')
                     if (!tables.empty) text += '$(br2)' + tables.join('$(br2)')
-                    def topic = [entry: id, text: text]
-                    if (page.anchor) topic.anchor = page.anchor
-                    if (page.tiles) {
-                        topic.tiles = page.tiles.tokenize().collectMany { group ->
-                            group.dropRight(1).collect { digit -> digit + group[-1] }
-                        }
-                        if (page.face) topic.face = page.face.tokenize(':').last()
-                    }
+                    def topic = [entry: id, page: i, text: text]
+                    if (page.tiles) topic << [tiles: page.tiles, face: page.face]
                     helpPages[key] = topic
                     if (prefix && page.anchor) helpAwards[prefix + page.anchor] = key
                 }
@@ -170,116 +147,3 @@ def handbook = tasks.register('generateHandbook') {
     }
 }
 sourceSets.main.resources.srcDir(handbook)
-
-class HandbookPages {
-    // Keep each styled span intact and allow room for a title above a 116-pixel-wide column.
-    static int lines(String value) {
-        int rows = 1, x = 0
-        String plain = value.replace('$(br2)', '\n\n').replace('$(br)', '\n')
-            .replace('$(li)', '\n  ').replaceAll(/\$\([^)]*\)/, '')
-        for (String word : plain.findAll(/[!-~]+|\n|./)) {
-            int width = 0
-            for (int i = 0; i < word.length(); ++i) {
-                int ch = word.charAt(i)
-                width += ch > 127 ? 9 : ch == 32 ? 4 : 'il.,!'.indexOf(ch) >= 0 ? 3 : 6
-            }
-            if (word == '\n' || x + width > 110) {
-                rows++
-                x = 0
-            }
-            if (word != '\n') x += width
-        }
-        rows
-    }
-
-    static List split(String value) {
-        if (lines(value) <= 12) return [value]
-        def pages = []
-        String page = ''
-        def tokens = value.findAll(/\$\(l:[^)]+\).*?\$\(\/l\)|\$\(bold\).*?\$\(\)|\$\(item\).*?\$\(\)|\$\([^)]*\)|[a-zA-Z0-9,'-]+|./)
-        for (String token : tokens) {
-            if (page && lines(page + token) > 12) {
-                pages << page.trim()
-                page = ''
-            }
-            if (!page && (token.isBlank() || token in ['$(br)', '$(br2)'])) continue
-            page += token
-        }
-        if (page) pages << page.trim()
-        pages
-    }
-
-    // Repeat headings across page breaks and attach structured column data for the built-in reader.
-    static List table(String text) {
-        def pages = []
-        for (String group : text.split('\n\n')) {
-            def linesList = group.readLines().findAll { !it.trim().isEmpty() }
-            if (linesList.empty) continue
-            String title = linesList[0].contains('|') ? '' : linesList.remove(0)
-            if (linesList.empty) continue
-            def headers = linesList.remove(0).split('\\|', -1).collect { it.trim() }
-            String titlePrefix = title ? title + '$(br)' : ''
-            String headerText = titlePrefix + '$(bold)' + headers.join(' — ') + '$()'
-            String pageText = headerText
-            def pageRows = []
-            for (String rawRow : linesList) {
-                def cells = rawRow.split('\\|', -1).collect { it.trim() }
-                String line = '$(br)' + cells.join(' — ')
-                if (!pageRows.empty && lines(pageText + line) > 11) {
-                    pages << [type: 'text', text: pageText, table: [title: title, headers: headers, rows: pageRows]]
-                    pageText = headerText
-                    pageRows = []
-                }
-                pageText += line
-                pageRows << cells
-            }
-            pages << [type: 'text', text: pageText, table: [title: title, headers: headers, rows: pageRows]]
-        }
-        pages
-    }
-
-    // Compact Patchouli 1.12 template for dynamic NBT recipes; ManualPage draws the live 3x3 grid via diagram.
-    static Map diagram(String kind, String caption) {
-        def components = []
-        switch (kind) {
-            case 'mark_stick':
-                for (int i = 0; i < 8; i++) {
-                    components << [type: 'item', item: 'mchjong:point_stick', x: 18 + (i % 3) * 18, y: 12 + (i / 3) * 18, framed: true]
-                }
-                components << [type: 'item', item: 'minecraft:dye:4', x: 54, y: 48, framed: true]
-                components << [type: 'text', x: 74, y: 34, text: '→']
-                components << [type: 'item', item: 'mchjong:point_stick#8', x: 86, y: 30, framed: true]
-                break
-            case 'dye':
-                components << [type: 'item', item: 'mchjong:table_cloth', x: 24, y: 24, framed: true]
-                components << [type: 'item', item: 'minecraft:dye:4', x: 44, y: 24, framed: true]
-                components << [type: 'text', x: 64, y: 28, text: '→']
-                components << [type: 'item', item: 'mchjong:table_cloth', x: 76, y: 24, framed: true]
-                break
-            case 'red_five':
-                components << [type: 'item', item: 'mchjong:mahjong_tile', x: 24, y: 24, framed: true]
-                components << [type: 'item', item: 'mchjong:red_dora_dye', x: 44, y: 24, framed: true]
-                components << [type: 'text', x: 64, y: 28, text: '→']
-                components << [type: 'item', item: 'mchjong:mahjong_tile', x: 76, y: 24, framed: true]
-                break
-        }
-        if (caption) components << [type: 'text', x: 0, y: 70, text: caption]
-        [components: components]
-    }
-
-    // The legacy template API can layer the actual regional engravings over the tile texture.
-    static Map example(List tiles, String face, String caption) {
-        def components = []
-        int columns = (tiles.size() + 1).intdiv(2)
-        tiles.eachWithIndex { tile, i ->
-            int x = (116 - 12 * columns).intdiv(2) + (i % columns) * 12
-            int y = 12 + i.intdiv(columns) * 20
-            for (String path : ['gui/sprites/material/bone', 'tile_faces/' + face + '/tiles/' + tile]) {
-                components << [type: 'image', image: 'mchjong:textures/' + path + '.png', x: x, y: y,
-                               width: 11, height: 17, texture_width: 11, texture_height: 17]
-            }
-        }
-        components << [type: 'text', x: 0, y: 60, text: caption]
-        [components: components]
-    }
-}

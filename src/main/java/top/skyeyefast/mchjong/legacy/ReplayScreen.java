@@ -8,7 +8,6 @@ import net.minecraft.client.resources.I18n;
 import net.minecraft.util.text.TextComponentTranslation;
 import org.apache.logging.log4j.LogManager;
 import org.lwjgl.input.Keyboard;
-import org.lwjgl.input.Mouse;
 import top.skyeyefast.mchjong.engine.CalculatorImports;
 import top.skyeyefast.mchjong.engine.CalculatorInput;
 import top.skyeyefast.mchjong.engine.ReplayCodec;
@@ -332,11 +331,6 @@ final class ReplayScreen extends ReplayPage {
             return;
         }
         if (panel == Panel.ROUNDS && delta != 0) changePage(-Integer.signum(delta));
-    }
-
-    @Override public void handleMouseInput() throws IOException {
-        super.handleMouseInput();
-        scroll(Mouse.getEventDWheel());
     }
 
     private static String wind(int index, boolean abbreviated) {

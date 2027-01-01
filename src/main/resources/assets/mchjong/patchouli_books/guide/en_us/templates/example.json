@@ -1,0 +1,13 @@
+{
+  "components": [
+    {
+      "type": "custom",
+      "class": "top.skyeyefast.mchjong.legacy.compat.HandbookExample",
+      "x": 0,
+      "y": 0,
+      "text": "#text",
+      "tiles": "#tiles",
+      "face": "#face"
+    }
+  ]
+}
