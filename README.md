@@ -44,7 +44,7 @@ To craft the Mahjong Calculator, place a redstone torch between two iron ingots,
 
 ## Replays and server settings
 
-In Legacy replays, **V** switches between flat and immersive playback. See [replay controls, exports and privacy][replays] and [statistics and leaderboards][statistics] for the shared features.
+In Legacy replays, **Immersive View** and **Overview** switch between the two table views. See [replay controls, exports and privacy][replays] and [statistics and leaderboards][statistics] for the shared features.
 
 See the shared [world settings][world-settings], [table debug operations][debug] and [external Riichi bot setup][bots]. In Legacy, commands that target a table take coordinates as separate `<x> <y> <z>` arguments.
 
