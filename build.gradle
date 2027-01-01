@@ -9,22 +9,6 @@ java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 sourceSets.main.java.srcDir(project(':rules').layout.buildDirectory.dir('engine/table'))
 compileJava.dependsOn ':rules:unpackEngine'
 
-repositories {
-    mavenCentral()
-    maven {
-        url = 'https://api.modrinth.com/maven'
-        content { includeGroup 'maven.modrinth' }
-    }
-    maven {
-        url = 'https://cursemaven.com'
-        content { includeGroup 'curse.maven' }
-    }
-    maven {
-        url = 'https://maven.cleanroommc.com'
-        content { includeGroup 'mezz' }
-    }
-}
-
 configurations {
     engine
     implementation.extendsFrom engine
@@ -40,21 +24,6 @@ dependencies {
     compileOnly "curse.maven:patchouli-rofl-edition-905159:${patchouli_file}"
     if (providers.gradleProperty('withHei').isPresent()) {
         runtimeOnly "mezz:jei:${hei_version}:dev"
-    }
-}
-
-// The plugin takes Forge's tools only from the Cleanroom repository, which still serves their JARs but not their
-// metadata while Forge's own repository is unavailable. Without these dependencies the tools do not start.
-def toolDependencies = [
-    accesstransformers: ['net.sf.jopt-simple:jopt-simple:5.0.4', 'org.ow2.asm:asm:9.9.1', 'org.ow2.asm:asm-tree:9.9.1',
-                         'org.ow2.asm:asm-commons:9.9.1', 'org.apache.logging.log4j:log4j-api:2.19.0',
-                         'org.apache.logging.log4j:log4j-core:2.19.0'],
-    mergetool: ['net.sf.jopt-simple:jopt-simple:5.0.4', 'org.ow2.asm:asm:9.5', 'org.ow2.asm:asm-tree:9.5',
-                'org.ow2.asm:asm-util:9.5', 'net.minecraftforge:srgutils:0.5.7']
-]
-toolDependencies.each { tool, needed ->
-    dependencies.components.withModule("net.minecraftforge:$tool") {
-        allVariants { withDependencies { found -> needed.each { found.add(it) } } }
     }
 }
 

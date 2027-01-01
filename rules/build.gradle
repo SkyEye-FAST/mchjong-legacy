@@ -6,20 +6,6 @@ plugins {
     id 'com.gradleup.shadow' version "${shadow_version}"
 }
 
-repositories {
-    mavenCentral()
-    exclusiveContent {
-        forRepository {
-            ivy {
-                url = 'https://codeload.github.com'
-                patternLayout { artifact '[organisation]/[module]/zip/[revision]' }
-                metadataSources { artifact() }
-            }
-        }
-        filter { includeModule 'SkyEye-FAST', 'mchjong' }
-    }
-}
-
 configurations {
     sourcesArchive
     embeddedEngine {

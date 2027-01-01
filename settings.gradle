@@ -1,21 +1,43 @@
 pluginManagement {
     repositories {
-        // The Cleanroom repository passes these on from Forge, which is not always available.
-        exclusiveContent {
-            forRepository { maven { url = 'https://repo.spongepowered.org/repository/maven-public' } }
-            filter { includeModule 'net.minecraftforge', 'srgutils' }
-        }
-        exclusiveContent {
-            forRepository { gradlePluginPortal() }
-            filter { includeModule 'net.minecraftforge', 'renamer-gradle' }
-        }
-        maven { url = 'https://maven.cleanroommc.com' }
+        // Cleanroom passes Forge's tools on without keeping their metadata, so the other repositories come first.
         gradlePluginPortal()
+        maven { url = 'https://repo.spongepowered.org/repository/maven-public' }
+        maven { url = 'https://maven.cleanroommc.com' }
     }
 }
 
 plugins {
     id 'com.cleanroommc.cleanroomgradle.settings' version "${cleanroom_gradle_version}"
+}
+
+dependencyResolutionManagement {
+    // The Cleanroom plugin adds its own repositories, where the order below would not apply.
+    repositoriesMode = RepositoriesMode.PREFER_SETTINGS
+    repositories {
+        mavenCentral()
+        maven { url = 'https://repo.spongepowered.org/repository/maven-public' }
+        maven { url = 'https://maven.cleanroommc.com' }
+        maven { url = 'https://libraries.minecraft.net' }
+        maven {
+            url = 'https://api.modrinth.com/maven'
+            content { includeGroup 'maven.modrinth' }
+        }
+        maven {
+            url = 'https://cursemaven.com'
+            content { includeGroup 'curse.maven' }
+        }
+        exclusiveContent {
+            forRepository {
+                ivy {
+                    url = 'https://codeload.github.com'
+                    patternLayout { artifact '[organisation]/[module]/zip/[revision]' }
+                    metadataSources { artifact() }
+                }
+            }
+            filter { includeModule 'SkyEye-FAST', 'mchjong' }
+        }
+    }
 }
 
 rootProject.name = 'mchjong-legacy'
