@@ -448,10 +448,12 @@ public final class TableEntity extends TileEntity implements ITickable {
             debugPaymentRevision = -1;
             return;
         }
+        boolean restored = verifyStock;
         if (verifyStock) {
             verifyStock = false;
-            if (!equipment.hasCloth()
-                    || (!equipment.matchActive() && equipment.prepare(session, getBlockType() == MchjongLegacy.AUTOMATIC) != null)) {
+            // Until 0.2.1 an automatic table could play without equipment. Such a match goes on without it.
+            if (physicalMatch && (!equipment.hasCloth()
+                    || !equipment.matchActive() && equipment.prepare(session, getBlockType() == MchjongLegacy.AUTOMATIC) != null)) {
                 // A restored physical match must not resume using virtual stock or fabricate its missing items.
                 session.closeMatch();
                 equipment.endMatch();
@@ -461,7 +463,7 @@ public final class TableEntity extends TileEntity implements ITickable {
             }
         }
         boolean newMatch = !session.incarnation().equals(observedMatch);
-        if (newMatch) physicalMatch = true;
+        if (newMatch && !restored) physicalMatch = true;
         boolean playing = session.handInPlay();
         boolean dealing = session.dealing();
         if (!newMatch && getBlockType() == MchjongLegacy.AUTOMATIC

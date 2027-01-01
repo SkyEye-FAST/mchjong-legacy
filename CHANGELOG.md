@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 Back up your worlds before updating, and update the server and every client together. Matches, drawers, statistics and replays saved by 0.2.1 are converted when the world loads. Returning to 0.2.1 afterwards has not been tested.
 
-Tables need their equipment from this version on: every match requires a table cloth and a mahjong box with a suitable tile set, and automatic tables no longer come equipped. Right-click a table with a cloth to lay it, and right-click the table again to open its storage and insert the box. The room lists whatever is still missing.
+Tables need their equipment from this version on: every match requires a table cloth and a mahjong box with a suitable tile set, and automatic tables no longer come equipped. Right-click a table with a cloth to lay it, and right-click the table again to open its storage and insert the box. The room lists whatever is still missing. A scored match that is already running at an automatic table without a mahjong box is still played to its end; Free Play there ends, because its point sticks were not items.
 
 ### Added
 
@@ -48,6 +48,7 @@ Tables need their equipment from this version on: every match requires a table c
 - Record statistics reliably when a save fails, the server stops or a table is removed, and when replays are turned off.
 - Keep the variant, rules and time control of a room after everyone has left.
 - Refuse to open replays during a match, including when the table screen is closed.
+- Fix a crash when replay playback was started while the timeline was being dragged.
 - Hide unrevealed dora and ura dora indicators in the walls of Washizu mahjong replays.
 - Include MCR penalties in the point changes of a hand, and explain them on draws.
 - Show a button for each Taiwanese mahjong ready discard.

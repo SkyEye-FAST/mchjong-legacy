@@ -369,8 +369,8 @@ final class FreePlayPanel extends Gui {
         var font = Minecraft.getMinecraft().fontRenderer;
         var variant = variant();
         boolean opening = opening();
+        int panelTop = top;
         panel(left, top, right - left, bottom - top);
-        screen.backdropTarget(left, top, right - left, bottom - top, () -> { });
         if (opening) {
             dice((left + right) / 2, top + 3);
             top += 24;
@@ -396,6 +396,8 @@ final class FreePlayPanel extends Gui {
                     drawRect(x, tileTop, x + size - 1, tileTop + 2, hover ? IVORY : slot == table.headSlot() ? GOLD : 0xffe76b59);
             }
         }
+        // The first control under the pointer takes the click, so the panel itself comes after its tiles.
+        screen.backdropTarget(left, panelTop, right - left, bottom - panelTop, () -> { });
     }
 
     private void toggle(int index) {

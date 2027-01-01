@@ -68,10 +68,8 @@ final class ActionStrip extends Gui {
         if (tileId < 0) return -1;
         for (int i = 0; i < game.actions().size(); i++) {
             var action = game.actions().get(i);
-            if (action.name().equals("void_suit")
-                    && (action.tiles().contains(tileId) || !Tile.isFlower(tileId) && action.suit() == Tile.kind(tileId) / 9)) {
-                return i;
-            }
+            // With Select First Discard, each tile is an action of its own.
+            if (action.name().equals("void_suit") && action.tiles().contains(tileId)) return i;
         }
         return -1;
     }

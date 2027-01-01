@@ -473,13 +473,14 @@ final class ReplayScreen extends ReplayPage {
         }
         if (button == 0 && y >= height - 44 && y < height - 30 && x >= 12 && x <= width - 12) {
             MahjongUi.playClick();
-            playing = false;
             seeking = true;
             seek(x);
         } else super.mouseClicked(x, y, button);
     }
 
     private void seek(int x) {
+        // Playback can be started by key while the timeline is dragged.
+        playing = false;
         ticks = 0;
         step = Math.round((Math.clamp(x, 12, width - 12) - 12f) * (frames.size() - 1) / (width - 24));
         refresh();

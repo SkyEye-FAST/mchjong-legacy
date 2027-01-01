@@ -345,6 +345,15 @@ final class LobbyTest {
         require(ds.voidSuit() == 2 && ds.ready() && ds.winForbidden(), "seat badge fields");
     }
 
+    @Test void firstDiscardPickedWithTheVoidSuitIsTheClickedTile() {
+        var actions = List.of(new TableView.Action("void_suit", List.of(4), 0), new TableView.Action("void_suit", List.of(20), 0),
+            new TableView.Action("void_suit", List.of(), 1));
+        var game = new TableView.Game(5, 1, 0, 40, -1, null, null, 0, List.of(), List.of(), List.of(), "VOIDING", false, false,
+            List.of(), actions, List.of(), List.of(), false, List.of(), 0, 0, 0, false, List.of(), false);
+        require(ActionStrip.voidAction(game, 4) == 0 && ActionStrip.voidAction(game, 20) == 1, "the clicked tile is chosen");
+        require(ActionStrip.voidAction(game, 40) == -1, "a suit without a first discard has its own button");
+    }
+
     @Test void settlementExtrasRoundTripViaGson() {
         var bill = new TableView.ScoreBill(0, 1, 12, "sichuan.mchjong.discard_win", "sichuan.mchjong.fan_value", 3, 8,
             List.of(new TableView.BillRow("sichuan.mchjong.fan.basic", "", null, 0)));
