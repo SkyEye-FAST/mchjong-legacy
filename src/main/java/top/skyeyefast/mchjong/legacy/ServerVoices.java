@@ -124,27 +124,39 @@ public final class ServerVoices {
     private static final class Scanner {
         private final Path root;
         private PresetDirectory monitor;
+        private int retryDelay, retryWait;
         Scanner(Path root) { this.root = root; }
 
         Map<Kind, Family> poll() throws IOException {
-            if (monitor == null) monitor = new PresetDirectory(root);
-            else if (!monitor.changed()) return null;
+            boolean changed = monitor == null;
+            if (changed) monitor = new PresetDirectory(root);
+            else changed = monitor.changed();
+            if (!changed && (retryWait == 0 || --retryWait > 0)) return null;
+            monitor.markApplied();
+            retryWait = 0;
+            try {
+                return load();
+            } catch (IOException | RuntimeException failure) {
+                // Another program may still hold an archive. Only the first failure is logged.
+                retryDelay = retryWait = changed ? 1 : Math.min(2 * retryDelay, 60);
+                if (changed) throw failure;
+                return null;
+            }
+        }
+
+        private Map<Kind, Family> load() throws IOException {
             var result = new EnumMap<Kind, Family>(Kind.class);
             long zipped = 0, unzipped = 0;
-            try {
-                for (var kind : Kind.values()) {
-                    var files = PresetFiles.load(root, kind);
-                    if ((unzipped += PresetFiles.bytes(files)) > PresetNetwork.TOTAL_LIMIT)
-                        throw new IOException("Unpacked preset collection is too large");
-                    var family = new Family(kind, files);
-                    if ((zipped += family.bundle.length) > PresetNetwork.TOTAL_LIMIT)
-                        throw new IOException("Published preset collection is too large");
-                    result.put(kind, family);
-                }
-                return result;
-            } finally {
-                monitor.markApplied();
+            for (var kind : Kind.values()) {
+                var files = PresetFiles.load(root, kind);
+                if ((unzipped += PresetFiles.bytes(files)) > PresetNetwork.TOTAL_LIMIT)
+                    throw new IOException("Unpacked preset collection is too large");
+                var family = new Family(kind, files);
+                if ((zipped += family.bundle.length) > PresetNetwork.TOTAL_LIMIT)
+                    throw new IOException("Published preset collection is too large");
+                result.put(kind, family);
             }
+            return result;
         }
     }
 
