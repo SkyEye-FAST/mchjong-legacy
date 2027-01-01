@@ -801,6 +801,7 @@ lobby.mchjong.stage.positioning=準備開始
 lobby.mchjong.variant_host_only=只有房主能在分配座位前切換麻將玩法。
 lobby.mchjong.wait_players=等待玩家入座
 manual.mchjong.category.playing.description=本章介紹入座與開局、打牌與鳴牌、視角、結算、離座與牌譜、自由對局，以及個人設定和外觀。
+manual.mchjong.entry.controls.declare=立直麻將中，可以在聽牌時點擊「立直」按鈕，再點擊一張亮起的牌打出，即可宣告立直。打牌前點擊右鍵或按 Esc 鍵可以取消宣告。台灣麻將中，每個「報聽」按鈕上都標有一張牌，點擊後會立即打出這張牌並報聽。
 manual.mchjong.entry.customization.settings.continued_2=離開牌桌時，可透過$(bold)模組$()畫面的$(bold)設定$()按鈕開啟$(bold)個人設定$()和$(bold)個人預設$()。
 manual.mchjong.entry.furniture.manual=安裝 Patchouli 後，可以用$(item)書$()、$(item)綠色染料$()和一張$(item)麻將牌$()（或$(item)綠色羊毛$()）合成$(item)麻將手冊$()。未安裝 Patchouli 時，可在$(bold)個人設定$()中開啟內建手冊。
 manual.mchjong.entry.furniture.recipes=麻將桌、麻將凳和桌布都在$(item)工作台$()中合成。麻將桌用 6 種原版木材中同一種的 5 塊$(item)木材半磚$()和 2 個$(item)木柵欄$()合成，並保留對應木材外觀。下一頁展示桌子和凳子的配方。

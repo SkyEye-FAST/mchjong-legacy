@@ -801,6 +801,7 @@ lobby.mchjong.stage.positioning=Ready to Play
 lobby.mchjong.variant_host_only=Only the host can change the variant before seat assignment.
 lobby.mchjong.wait_players=Waiting for Players
 manual.mchjong.category.playing.description=Covers taking a seat, starting a match, discarding, calling, camera views, settlement, leaving, replays, free play and personal settings.
+manual.mchjong.entry.controls.declare=In Riichi mahjong, click $(bold)Riichi$() while in tenpai and click a highlighted tile to discard it and declare riichi. Right-click or press Esc before discarding to cancel. In Taiwanese mahjong, each $(bold)Declare Ready$() button shows a tile: clicking it discards that tile and declares ready at once.
 manual.mchjong.entry.customization.settings.continued_2=Away from a table, open $(bold)Personal Settings$() and $(bold)Personal Presets$() through the $(bold)Mods$() screen's $(bold)Config$() button.
 manual.mchjong.entry.furniture.manual=With Patchouli installed, craft a $(item)Mahjong Handbook$() from a $(item)book$(), $(item)green dye$() and a $(item)mahjong tile$() (or $(item)green wool$()). Without Patchouli, open the built-in guide from $(bold)Personal Settings$().
 manual.mchjong.entry.furniture.recipes=Mahjong tables, stools and table cloths are crafted in a $(item)crafting table$(). A mahjong table uses five $(item)wooden slabs$() and two $(item)wooden fences$() of the same wood, from any of the 6 vanilla wood types, and takes that wood's appearance. The next page shows the table and stool recipes.
