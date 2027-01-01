@@ -59,9 +59,9 @@ record ActionGrid(int columns, int width, int height, int gap, int left, int top
 
     ActionGrid at(int y) { return new ActionGrid(columns, width, height, gap, left, y, span, topCount); }
 
-    /** The upper row clears the right opponent's glass tiles; the lower one stays beside the viewer's plate. */
+    /** The upper rows clear the right opponent's glass tiles; the lowest one stays beside the viewer's plate. */
     int callX(int slot, TableRenderer renderer) {
-        if (span <= height || slot >= topCount) return x(slot);
+        if (y(slot) + height >= bottom()) return x(slot);
         return x(slot) - Math.max(0, x(topCount - 1) + width - upperCallRight(renderer));
     }
 

@@ -286,7 +286,7 @@ final class ActionStrip extends Gui {
         var tiles = renderer.tileGui(variant);
         int slots = grid.slots(), pagerSlot = plan.pages() > 1 ? slots - 2 : -1;
         if (plan.pages() > 1) {
-            int x = grid.x(pagerSlot), y = grid.y(pagerSlot);
+            int x = calls && immersive ? grid.callX(pagerSlot, renderer) : grid.x(pagerSlot), y = grid.y(pagerSlot);
             String counter = (callPage + 1) + "/" + plan.pages();
             int pages = plan.pages();
             if (place(x, y, font.getStringWidth(counter + " >") <= btnW - 6 ? counter + " >" : counter,
