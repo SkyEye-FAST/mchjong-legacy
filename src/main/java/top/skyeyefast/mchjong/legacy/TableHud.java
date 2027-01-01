@@ -569,7 +569,7 @@ final class TableHud extends Gui {
         } else if (view.scored() != null && view.scored().focus() >= 0) {
             focusTile = view.scored().focus();
             focusSeat = view.scored().turn();
-            declaration = view.scored().robKongFocus();
+            declaration = view.scored().robbableKong();
         }
         if (focusTile < 0) return;
         // Immersive, the river outlines the discard itself. A robbable declaration is not in the river.

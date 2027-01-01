@@ -234,7 +234,7 @@ public final class TableRenderer {
                 }
             }
         } else if (view.scored() != null && game.focus() >= 0) {
-            var area = game.robKongFocus() ? ChineseTableScene.Area.HAND : ChineseTableScene.Area.RIVER;
+            var area = game.robbableKong() ? ChineseTableScene.Area.HAND : ChineseTableScene.Area.RIVER;
             for (var piece : board().pieces) {
                 if (piece.area() == area && piece.tile() == game.focus()) {
                     return controller.project(piece.position(), screen.width, screen.height);

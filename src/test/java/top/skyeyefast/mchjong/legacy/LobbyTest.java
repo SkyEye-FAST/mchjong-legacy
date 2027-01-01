@@ -334,10 +334,10 @@ final class LobbyTest {
         var clock = new TimeControl.Clock(100, 300, true);
         var game = new TableView.Game(5, 2, 1, 40, -1, clock, null, 0, List.of(1, 3), List.of(10L, -10L),
             List.of(), "REACTION", true, false, List.of(seat), List.of(), List.of(), List.of(), false, List.of(),
-            1, 2, 8, true, List.of(claim), true);
+            1, 2, 8, List.of(claim), true);
         var decoded = JSON.fromJson(JSON.toJson(game), TableView.Game.class);
         require(decoded.roundWind() == 1 && decoded.continuation() == 2 && decoded.matchHands() == 8, "round fields");
-        require(decoded.robKongFocus() && decoded.responded(), "robKongFocus and responded");
+        require(decoded.responded(), "responded");
         require(decoded.clock().equals(clock) && decoded.seconds() == 20, "clock and seconds()");
         require(decoded.multiWinClaims().size() == 1 && decoded.multiWinClaims().getFirst().tile() == 12
             && decoded.multiWinClaims().getFirst().winners().equals(List.of(1, 3)), "multiWinClaims");
@@ -349,7 +349,7 @@ final class LobbyTest {
         var actions = List.of(new TableView.Action("void_suit", List.of(4), 0), new TableView.Action("void_suit", List.of(20), 0),
             new TableView.Action("void_suit", List.of(), 1));
         var game = new TableView.Game(5, 1, 0, 40, -1, null, null, 0, List.of(), List.of(), List.of(), "VOIDING", false, false,
-            List.of(), actions, List.of(), List.of(), false, List.of(), 0, 0, 0, false, List.of(), false);
+            List.of(), actions, List.of(), List.of(), false, List.of(), 0, 0, 0, List.of(), false);
         require(ActionStrip.voidAction(game, 4) == 0 && ActionStrip.voidAction(game, 20) == 1, "the clicked tile is chosen");
         require(ActionStrip.voidAction(game, 40) == -1, "a suit without a first discard has its own button");
     }

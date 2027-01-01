@@ -565,7 +565,7 @@ public final class TableScreen extends GuiContainer {
         if (action.name().equals("win") && "TURN".equals(game.phase())) {
             key = view.variant() + ".mchjong.action.self_drawn";
         } else if ("hong_kong".equals(view.variant()) && action.name().equals("win")
-            && !"TURN".equals(game.phase()) && game.robKongFocus()) {
+            && !"TURN".equals(game.phase()) && game.robbableKong()) {
             key = "hong_kong.mchjong.action.rob_kong";
         } else if (view.variant().equals("mcr") && action.name().equals("melded_kong") && "TURN".equals(game.phase())) {
             key = "mcr.mchjong.action.added_kong";
