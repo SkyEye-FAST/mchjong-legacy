@@ -19,6 +19,7 @@ Tables need their equipment from this version on: every match requires a table c
 - Show the point differences to the other players while the left mouse button is held on an empty part of the table.
 - Animate the point changes after each hand and add a Payments and Penalties page to the results. Hand results open in the calculator and explain scoring patterns on hover.
 - Play manual tables by hand: drag tiles, throw and click the dice, and open the wall on the table. Washizu mahjong tiles are drawn from the bag.
+- Add an Auto Sort switch to the Chinese mahjong variants and Free Play. Turn it off to arrange the hand by dragging tiles.
 - Outline the other visible tiles of the same kind when the pointer is on a tile. This can be turned off in Personal Settings.
 - Add an exit vote panel with a countdown, a clock that separates move time and reserve time, a furiten badge, and seat badges for the states of each variant.
 - Add result pages, play style figures, a trend chart, scoring pattern counts and the best winning hand to player profiles, and portraits and match counts to the leaderboards.
