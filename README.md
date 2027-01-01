@@ -54,9 +54,9 @@ Legacy uses the shared [preset ZIP][presets] and [scoring award][awards] formats
 
 These are the editions that Cleanroom recommends in its [modpack guide][cleanroom-mods]. The guide lists the original JEI and Patchouli as outdated and the original The One Probe as unmaintained. Legacy also works with the originals.
 
-- **[Had Enough Items](https://www.curseforge.com/minecraft/mc-mods/had-enough-items):** Browse Legacy recipes and equipment instructions.
-- **[Patchouli ROFL Edition](https://www.curseforge.com/minecraft/mc-mods/patchouli-rofl-edition):** Adds the Mahjong Table Guide. The built-in guide is in **Personal Settings**.
-- **[The One Probe Community Edition](https://www.curseforge.com/minecraft/mc-mods/the-one-probe-community-edition):** See the table variant, occupied seats and missing equipment of an idle table.
+- **[Had Enough Items](https://www.curseforge.com/minecraft/mc-mods/had-enough-items):** Shows the crafting recipes for mahjong tables and supplies, including dyeing, red fives and table upgrades.
+- **[Patchouli ROFL Edition](https://www.curseforge.com/minecraft/mc-mods/patchouli-rofl-edition):** Adds the Mahjong Handbook as a book. The same pages are also available in **Personal Settings** without this mod.
+- **[The One Probe Community Edition](https://www.curseforge.com/minecraft/mc-mods/the-one-probe-community-edition):** Shows the table variant, occupied seats and missing equipment of an idle table.
 
 Create machine recipes, Ponder tutorials and Touhou Little Maid companions are available in supported [modern MChjong builds][upstream].
 
