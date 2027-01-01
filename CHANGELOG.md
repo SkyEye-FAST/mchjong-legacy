@@ -68,6 +68,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Fixed the names of the tile bag and the scoring chart, which ended in `.name`.
 - Restricted `mahjong_stool` creative tab and JEI/HEI entries to one default wood variant (oak) per dye color instead of listing all wood × color combinations, and limited JEI wood recipe examples to the six craftable 1.12 woods.
 - Included MCR hand penalties in projected score deltas and displayed penalty notes on draw result screens.
 - Kept empty table sessions persisted so variant, rule, and time control settings remain after all players leave.
