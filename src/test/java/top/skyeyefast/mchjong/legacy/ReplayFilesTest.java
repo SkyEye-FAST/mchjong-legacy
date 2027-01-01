@@ -81,6 +81,11 @@ final class ReplayFilesTest {
                 for (int seat = 0; seat < frame.players().size(); seat++) {
                     var board = frame.board(match, 0, seat);
                     assertEquals(seat, board.viewerSeat());
+                    if (variant == MahjongVariant.TAIWAN) {
+                        var own = board.seats().get(seat);
+                        var hand = own.hand().subList(0, own.hand().size() - (own.drawn() == Tile.ABSENT ? 0 : 1));
+                        assertEquals(hand.stream().sorted().toList(), hand);
+                    }
                     for (int i = 0; i < board.players(); i++) board.seats().get(i).meldLayouts(i, seat, board.players());
                     int next = timeline.jump(seat, step, true), back = timeline.jump(seat, step, false);
                     assertTrue(next == -1 || next > step && next < timeline.frames().size()

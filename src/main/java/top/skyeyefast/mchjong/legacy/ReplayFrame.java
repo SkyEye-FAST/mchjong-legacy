@@ -2,13 +2,18 @@ package top.skyeyefast.mchjong.legacy;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import top.skyeyefast.mchjong.engine.*;
 
 /** Only sealed replay hands can supply the concealed tiles of every seat. */
-/** {@code focus} is the tile that the other players may claim. */
+/** {@code focus} is the tile that the other players may claim, {@code won} lists who has won in Sichuan mahjong. */
 record ReplayFrame(List<TableView.Seat> players, int dealer, int turn, int focus, int remaining, int rawCursor,
-                   int replacements, int sticks, ReplayPlayback.Frame riichi, ReplayCue cue) {
+                   int replacements, int sticks, ReplayPlayback.Frame riichi, ReplayCue cue, List<Integer> won) {
+    ReplayFrame(List<TableView.Seat> players, int dealer, int turn, int focus, int remaining, int rawCursor,
+                int replacements, int sticks, ReplayPlayback.Frame riichi, ReplayCue cue) {
+        this(players, dealer, turn, focus, remaining, rawCursor, replacements, sticks, riichi, cue, List.of());
+    }
     record Decision(int step, int seat) {}
     record Timeline(List<ReplayFrame> frames, List<Decision> decisions) {
         int jump(int viewer, int from, boolean forward) {
@@ -114,7 +119,8 @@ record ReplayFrame(List<TableView.Seat> players, int dealer, int turn, int focus
                     var state = f.state();
                     frames.add(new ReplayFrame(List.copyOf(seats), state.wall().dealer(), state.turn(), state.focus(),
                         (int) state.wall().slots().stream().filter(id -> id != Tile.ABSENT).count(),
-                        f.event() == null ? 0 : f.event().actionCursor(), 0, 0, null, ReplayCue.sichuan(f)));
+                        f.event() == null ? 0 : f.event().actionCursor(), 0, 0, null, ReplayCue.sichuan(f),
+                        java.util.stream.IntStream.range(0, 4).filter(seat -> f.seats().get(seat).won()).boxed().toList()));
                 }
                 int index = 0;
                 for (var choice : match.payload(SichuanReplay.class).hands().get(hand).decisions()) {
@@ -131,7 +137,9 @@ record ReplayFrame(List<TableView.Seat> players, int dealer, int turn, int focus
                     var state = f.state();
                     for (var p : state.players()) {
                         int drawn = seats.size() == state.turn() && p.hand().contains(state.drawn()) ? state.drawn() : Tile.ABSENT;
-                        seats.add(new TableView.Seat(f.scores().get(seats.size()), p.hand(), p.melds(),
+                        // The recording keeps tiles in the order they came. Sort them and leave the drawn tile at the end.
+                        var tiles = p.hand().stream().sorted(Comparator.comparing((Integer tile) -> tile == drawn).thenComparing(tile -> tile)).toList();
+                        seats.add(new TableView.Seat(f.scores().get(seats.size()), tiles, p.melds(),
                             p.flowers().stream().map(FlowerTile::id).toList(), p.river(), Tile.ABSENT, drawn, false));
                     }
                     frames.add(new ReplayFrame(List.copyOf(seats), state.opening().dealer(), state.turn(),

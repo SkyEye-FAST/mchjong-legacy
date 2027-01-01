@@ -41,7 +41,7 @@ final class ReplayBoard {
     }
 
     void draw(int width, int height, int mx, int my, java.util.List<top.skyeyefast.mchjong.engine.ReplayMatch.Participant> participants,
-              IntFunction<String> name, String round, java.util.List<Integer> dora, boolean riichi) {
+              IntFunction<String> name, IntFunction<String> label, String round, java.util.List<Integer> dora, boolean riichi) {
         int hover = seatAt(mx, my, width, board.players());
         for (int seat = 0; seat < board.players(); seat++) {
             int left = 10 + seat * (width - 20) / board.players(), right = 10 + (seat + 1) * (width - 20) / board.players() - 2;
@@ -52,7 +52,7 @@ final class ReplayBoard {
                 PlayerPortrait.draw(p.id(), p.bot(), p.name(), left + 2, 52, 13, 1);
             }
             int textLeft = left + (participants != null && seat < participants.size() ? 18 : 3);
-            String score = Long.toString(board.seats().get(seat).points());
+            String score = (label.apply(seat) + " " + board.seats().get(seat).points()).trim();
             int span = Math.max(8, right - textLeft - 3), scoreWidth = Math.min(span / 2, Minecraft.getMinecraft().fontRenderer.getStringWidth(score));
             centered(name.apply(seat), textLeft + (span - scoreWidth - 4) / 2, 54, Math.max(4, span - scoreWidth - 4), viewer ? GOLD : IVORY);
             centered(score, right - 3 - scoreWidth / 2, 54, Math.max(4, scoreWidth), GOLD);

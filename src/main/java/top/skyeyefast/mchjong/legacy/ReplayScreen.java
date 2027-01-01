@@ -10,6 +10,7 @@ import org.apache.logging.log4j.LogManager;
 import org.lwjgl.input.Keyboard;
 import top.skyeyefast.mchjong.engine.CalculatorImports;
 import top.skyeyefast.mchjong.engine.CalculatorInput;
+import top.skyeyefast.mchjong.engine.MahjongVariant;
 import top.skyeyefast.mchjong.engine.ReplayCodec;
 import top.skyeyefast.mchjong.engine.ReplayMatch;
 import top.skyeyefast.mchjong.engine.RiichiReplay;
@@ -524,7 +525,7 @@ final class ReplayScreen extends ReplayPage {
                 boardStep = step;
             }
             var f = frames.get(step);
-            board.draw(width, height, mouseX, mouseY, match.participants(), this::name, round,
+            board.draw(width, height, mouseX, mouseY, match.participants(), this::name, seat -> label(f, seat), round,
                 f.riichi() == null ? List.of() : f.riichi().dora(), "riichi".equals(match.variant().key()));
         } else overview(mouseX, mouseY);
         int cursor = 12 + (width - 24) * step / Math.max(1, frames.size() - 1);
@@ -606,8 +607,18 @@ final class ReplayScreen extends ReplayPage {
         show(new TableHelpPage(title, description, topic, close, target -> show(new ManualPage(close, target))));
     }
 
+    /** The wind of a seat, or its void suit in Sichuan mahjong, which has no winds. */
+    private String label(ReplayFrame frame, int seat) {
+        var settings = TableSettings.get();
+        if (match.variant() == MahjongVariant.SICHUAN) return settings.show(TableSettings.Information.STATUS)
+            ? TableHud.sichuanBadge(frame.won().contains(seat), frame.players().get(seat).voidSuit()).text() : "";
+        int count = frame.players().size();
+        return settings.show(TableSettings.Information.WINDS) ? TableHud.shortWind(Math.floorMod(seat - frame.dealer(), count)) : "";
+    }
+
     private void overview(int mouseX, int mouseY) {
-        var players = frames.get(step).players(match.variant(), viewer);
+        var frame = frames.get(step);
+        var players = frame.players(match.variant(), viewer);
         int row = (height - 95) / players.size();
         int size = Math.min(22, (row - 7) / 3);
         for (int position = 0; position < players.size(); position++) {
@@ -618,7 +629,7 @@ final class ReplayScreen extends ReplayPage {
             MahjongUi.groove(10, y, width - 20, row - 2, i == viewer, hover);
             PlayerPortrait.draw(participant.id(), participant.bot(), participant.name(), 14, y + 4, 12, 1);
             fontRenderer.drawStringWithShadow(fontRenderer.trimStringToWidth(name(i), 56), 29, y + 6, MahjongUi.IVORY);
-            fontRenderer.drawStringWithShadow(Long.toString(seat.points()), 15, y + 18, MahjongUi.GOLD);
+            fontRenderer.drawStringWithShadow(fontRenderer.trimStringToWidth((label(frame, i) + " " + seat.points()).trim(), 70), 15, y + 18, MahjongUi.GOLD);
             int space = width - 105;
             SeatTiles.draw(seat, i, viewer, players.size(), match.variant().key(), 90, y + 2, space, size, true);
             SeatTiles.river(seat, 90, y + 3 + size * 3 / 2, space, size, match.variant());

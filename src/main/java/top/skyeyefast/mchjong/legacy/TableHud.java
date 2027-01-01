@@ -110,9 +110,12 @@ final class TableHud extends Gui {
 
     static SeatBadge consoleSichuanBadge(TableView view, int seat) {
         if (view == null || view.scored() == null || seat < 0 || seat >= view.scored().seats().size()) return null;
-        var s = view.scored().seats().get(seat);
-        return won(view, seat) ? new SeatBadge(I18n.format("sichuan.mchjong.won"), POSITIVE)
-            : s.voidSuit() >= 0 ? new SeatBadge(I18n.format("sichuan.mchjong.suit." + s.voidSuit() + ".short"), GOLD)
+        return sichuanBadge(won(view, seat), view.scored().seats().get(seat).voidSuit());
+    }
+
+    static SeatBadge sichuanBadge(boolean won, int voidSuit) {
+        return won ? new SeatBadge(I18n.format("sichuan.mchjong.won"), POSITIVE)
+            : voidSuit >= 0 ? new SeatBadge(I18n.format("sichuan.mchjong.suit." + voidSuit + ".short"), GOLD)
             : new SeatBadge("—", MUTED);
     }
 
