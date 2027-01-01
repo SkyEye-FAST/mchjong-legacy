@@ -772,7 +772,6 @@ leaderboard.mchjong.requirement.matches=需至少完成 %s 場對局
 leaderboard.mchjong.title=排行榜
 legacy.mchjong.empty=尚無玩家入座
 legacy.mchjong.invite=邀請女僕
-legacy.mchjong.manual_entry=無法匯入這副手牌，請手動輸入。
 legacy.mchjong.material.acacia=相思木
 legacy.mchjong.material.amethyst=紫水晶
 legacy.mchjong.material.bamboo=竹

@@ -7,6 +7,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import top.skyeyefast.mchjong.engine.CalculatorField;
 import top.skyeyefast.mchjong.engine.CalculatorInput;
 import top.skyeyefast.mchjong.engine.CalculatorSetup;
@@ -16,6 +18,8 @@ import top.skyeyefast.mchjong.engine.HongKongDefinition;
 import top.skyeyefast.mchjong.engine.MahjongVariant;
 import top.skyeyefast.mchjong.engine.Meld;
 import top.skyeyefast.mchjong.engine.RiichiRules;
+import top.skyeyefast.mchjong.engine.TaiwanGameState;
+import top.skyeyefast.mchjong.engine.TaiwanRules;
 import top.skyeyefast.mchjong.engine.Tile;
 
 /** Keeps physical copies distinct across the hand, winning tile, melds, seen tiles, and bonus groups. */
@@ -47,11 +51,16 @@ final class CalculatorDraft {
                     Integer winning, List<Integer> dora, List<Integer> ura, List<Integer> norths, List<Integer> flowers,
                     Map<String, String> situation, Target target, List<Long> points) {}
 
+    /** The presets of every calculator, whose rules may have no equality other than identity. */
+    private static final Map<HandCalculator, List<HandCalculator.Preset>> PRESETS = HandCalculators.all().stream()
+        .collect(Collectors.toUnmodifiableMap(Function.identity(), HandCalculator::presets));
+
     HandCalculator calculator;
     private Object rules;
     CalculatorSetup setup;
     final List<Target> targets = new ArrayList<>();
-    final List<Integer> faces = new ArrayList<>();
+    /** One face per kind: a suit with its red five last, the honors, then the flowers. Gaps are {@link Tile#ABSENT}. */
+    final List<List<Integer>> palette = new ArrayList<>();
     final List<Integer> hand = new ArrayList<>();
     final List<MeldEntry> melds = new ArrayList<>();
     Integer winning;
@@ -59,19 +68,31 @@ final class CalculatorDraft {
     final List<Integer> norths = new ArrayList<>(), flowers = new ArrayList<>();
     final List<Integer> seen = new ArrayList<>();
     private final List<Integer> available = new ArrayList<>();
-    private Map<String, String> importedFacts = Map.of();
+    /** The circumstances as entered or imported, kept even while the current ones make some of them inapplicable. */
+    private final Map<String, String> facts = new HashMap<>();
+    /** {@link #facts} as they apply to the current rules and melds. */
     CalculatorSetup.Constrained situation;
     Target target = Target.HAND;
 
+    /** Rules equal to a preset become that preset, so they can be told apart by identity from then on. */
     CalculatorDraft(HandCalculator calculator, Object rules) {
         this.calculator = calculator;
-        this.rules = rules;
-        setup = calculator.setup(rules);
+        this.rules = presets(calculator).stream().map(HandCalculator.Preset::rules)
+            .filter(preset -> comparable(preset).equals(comparable(rules))).findFirst().orElse(rules);
+        setup = calculator.setup(this.rules);
         rebuildCatalog();
-        clear();
+        changed();
+    }
+
+    /** Taiwanese rules only compare by value as their {@link TaiwanGameState.Rules} snapshot. */
+    private static Object comparable(Object rules) {
+        return rules instanceof TaiwanRules taiwan ? TaiwanGameState.Rules.of(taiwan) : rules;
     }
 
     Object rules() { return rules; }
+
+    static List<HandCalculator.Preset> presets(HandCalculator calculator) { return PRESETS.get(calculator); }
+    List<HandCalculator.Preset> presets() { return presets(calculator); }
 
     private void rebuildCatalog() {
         targets.clear();
@@ -84,14 +105,26 @@ final class CalculatorDraft {
                 default -> setup.meldTypes().contains(option.meld);
             }) targets.add(option);
         }
-        faces.clear();
-        for (int tile : setup.tiles()) {
-            int face = Tile.isFlower(tile) ? tile : Tile.id(Tile.kind(tile), 0, Tile.red(tile));
-            if (!faces.contains(face)) faces.add(face);
+        palette.clear();
+        var faces = new HashSet<Integer>();
+        for (int tile : setup.tiles()) if (!Tile.isFlower(tile)) faces.add(Tile.id(Tile.kind(tile), 0, Tile.red(tile)));
+        for (int first = 0; first < 34; first += 9) {
+            var row = new ArrayList<Integer>(10);
+            for (int kind = first; kind < Math.min(first + 9, 34); kind++) row.add(Tile.id(kind, 0, false));
+            if (first < 27) row.add(Tile.id(first + 4, 0, true));
+            row.replaceAll(face -> faces.contains(face) ? face : Tile.ABSENT);
+            if (row.stream().anyMatch(face -> face != Tile.ABSENT)) palette.add(row);
         }
+        if (setup.flowersAsTiles()) palette.add(setup.tiles().stream().filter(Tile::isFlower).sorted().toList());
     }
 
-    private void rebuildAvailable() {
+    boolean hasRed() { return setup.tiles().stream().anyMatch(Tile::red); }
+
+    /** Brings what is derived from the tiles, melds and circumstances up to date. */
+    private void changed() {
+        situation = setup.constrain(facts);
+        situation = setup.constrain(facts, builtMelds());
+        if (target.meld != null && needed() < 3 || bonusFull(target)) target = Target.HAND;
         available.clear();
         available.addAll(setup.tiles());
         available.removeAll(seen);
@@ -108,8 +141,9 @@ final class CalculatorDraft {
         var draft = new CalculatorDraft(HandCalculators.get(input.variant()).orElseThrow(), input.rules());
         draft.hand.addAll(input.concealed());
         draft.winning = input.winningTile();
-        int seats = draft.seats();
-        int owner = Math.max(0, WINDS.indexOf(draft.setup.constrain(input.situation()).values().get("seat_wind")));
+        draft.facts.putAll(input.situation());
+        draft.changed();
+        int seats = draft.seats(), owner = draft.owner();
         for (var meld : input.melds()) {
             int supplier = 0;
             if (!meld.closed()) {
@@ -123,10 +157,7 @@ final class CalculatorDraft {
         draft.flowers.addAll(input.flowers());
         draft.norths.addAll(input.norths());
         draft.seen.addAll(input.seen());
-        draft.importedFacts = new HashMap<>(input.situation());
         draft.fit();
-        draft.situation = draft.setup.constrain(input.situation(), draft.builtMelds());
-        draft.rebuildAvailable();
         return draft;
     }
 
@@ -140,21 +171,20 @@ final class CalculatorDraft {
         draft.norths.addAll(snap.norths());
         draft.flowers.addAll(snap.flowers());
         draft.target = snap.target() == null ? Target.HAND : snap.target();
+        draft.facts.putAll(snap.situation());
         draft.fit();
-        draft.situation = draft.setup.constrain(snap.situation(), draft.builtMelds());
-        draft.rebuildAvailable();
         return draft;
     }
 
     Snapshot snapshot(Object matchRules, List<Long> points) {
         return new Snapshot(calculator.variant(), rules, matchRules, List.copyOf(hand), List.copyOf(melds), winning,
             List.copyOf(dora), List.copyOf(ura), List.copyOf(norths), List.copyOf(flowers),
-            Map.copyOf(situation.values()), target, points == null ? null : List.copyOf(points));
+            Map.copyOf(facts), target, points == null ? null : List.copyOf(points));
     }
 
+    /** Takes every tile back; the circumstances stay. */
     void clear() {
         seen.clear();
-        importedFacts = Map.of();
         winning = null;
         hand.clear();
         melds.clear();
@@ -163,24 +193,20 @@ final class CalculatorDraft {
         flowers.clear();
         norths.clear();
         target = Target.HAND;
-        situation = setup.constrain(situation == null ? Map.of() : situation.values(), List.of());
-        rebuildAvailable();
+        changed();
     }
 
     /** Switches variant or rules while retaining every tile and meld that still fits the new pool. */
     void switchTo(HandCalculator nextCalculator, Object nextRules, boolean variantChanged) {
-        var prevSituation = situation == null ? Map.<String, String>of() : new HashMap<>(situation.values());
         this.calculator = nextCalculator;
         this.rules = nextRules;
         this.setup = nextCalculator.setup(nextRules);
-        this.importedFacts = Map.of();
         if (variantChanged) seen.clear();
         rebuildCatalog();
         fit();
-        situation = setup.constrain(prevSituation, builtMelds());
-        rebuildAvailable();
     }
 
+    /** Drops what the current rules cannot hold, such as red fives without red fives or sequences in Sichuan mahjong. */
     private void fit() {
         var pool = new HashSet<>(setup.tiles());
         hand.removeIf(tile -> !pool.contains(tile) || Tile.isFlower(tile));
@@ -200,8 +226,7 @@ final class CalculatorDraft {
         while (melds.size() * 3 > setup.handSize()) melds.removeLast();
         while (handCount() > setup.handSize()) hand.removeLast();
         if (!targets.contains(target)) target = Target.HAND;
-        if (target.meld != null && needed() < 3) target = Target.HAND;
-        if (bonusFull(target)) target = Target.HAND;
+        changed();
     }
 
     int seats() { return rules instanceof RiichiRules r ? r.players() : 4; }
@@ -233,9 +258,6 @@ final class CalculatorDraft {
     }
 
     CalculatorInput input() {
-        // Call chronology belongs to the imported hand, not the editable situation fields.
-        var facts = new HashMap<>(importedFacts);
-        facts.putAll(situation.values());
         return new CalculatorInput(calculator.variant(), rules, hand, builtMelds(), winning,
             dora, ura, flowers, norths, facts, seen);
     }
@@ -270,7 +292,7 @@ final class CalculatorDraft {
         for (int i = 0; i < count; i++) {
             int next = target == Target.SEQUENCE ? kind + i : kind;
             int tile = copy(next, i == 0 && Tile.red(face), tiles);
-            if (tile < 0 && i > 0) tile = copy(next, !Tile.red(face), tiles);
+            if (tile < 0 && i > 0) tile = copy(next, true, tiles);
             if (tile < 0) return List.of();
             tiles.add(tile);
         }
@@ -296,20 +318,18 @@ final class CalculatorDraft {
                 int called = type == Meld.Type.CONCEALED_QUAD ? Tile.ABSENT : first;
                 int supplier = type == Meld.Type.CONCEALED_QUAD ? 0 : -1;
                 melds.add(new MeldEntry(type, tiles, called, supplier));
+                // Each meld button adds one meld, then returns input focus to the hand.
                 target = Target.HAND;
-                situation = setup.constrain(situation.values(), builtMelds());
             }
         }
-        if (target.meld != null && needed() < 3) target = Target.HAND;
-        if (bonusFull(target)) target = Target.HAND;
-        rebuildAvailable();
+        changed();
     }
 
     boolean setWinningKind(int kind) {
         var free = freeOfKind(kind);
         if (free.isEmpty()) return false;
         winning = free.getFirst();
-        rebuildAvailable();
+        changed();
         return true;
     }
 
@@ -321,21 +341,20 @@ final class CalculatorDraft {
             winning = null;
         } else return false;
         seen.add(tile);
-        rebuildAvailable();
+        changed();
         return true;
     }
 
     void removeWinning() {
         if (winning == null) return;
         winning = null;
-        rebuildAvailable();
+        changed();
     }
 
     void removeMeld(int index) {
         if (index < 0 || index >= melds.size()) return;
         melds.remove(index);
-        situation = setup.constrain(situation.values(), builtMelds());
-        rebuildAvailable();
+        changed();
     }
 
     void remove(int tile) {
@@ -343,7 +362,7 @@ final class CalculatorDraft {
             if (list.remove(Integer.valueOf(tile))) {
                 if (list == flowers && Objects.equals(winning, tile)) winning = null;
                 if (list == dora) while (ura.size() > dora.size()) ura.removeLast();
-                rebuildAvailable();
+                changed();
                 return;
             }
         }
@@ -356,7 +375,7 @@ final class CalculatorDraft {
         }
         if (!hand.isEmpty()) {
             hand.removeLast();
-            rebuildAvailable();
+            changed();
             return true;
         }
         if (!melds.isEmpty()) {
@@ -366,79 +385,57 @@ final class CalculatorDraft {
         return false;
     }
 
-    private Map<String, String> withOption(String id, String option) {
-        var probe = new HashMap<>(situation.values());
-        probe.put(id, option);
-        return probe;
+    private CalculatorSetup.Constrained with(CalculatorField field, String value) {
+        var probe = new HashMap<>(facts);
+        probe.put(field.id(), value);
+        return setup.constrain(probe, builtMelds());
     }
 
     static boolean seatChoiceField(String id) {
         return id.equals("discarder") || id.equals("flower_payer") || id.equals("responsible_seat");
     }
 
+    /** A seat chosen as discarder, flower payer or liable player is never the winner's own. */
     List<String> choiceOptions(CalculatorField field) {
-        String id = field.id();
-        String own = situation.values().get("seat_wind");
+        String id = field.id(), own = situation.values().get("seat_wind");
         return !seatChoiceField(id) ? field.options() : field.options().stream()
             .filter(option -> !option.equals(own) && (id.equals("responsible_seat") || !option.equals("none"))).toList();
     }
 
+    /** Whether choosing {@code option} would keep the field applicable. */
     boolean isChoiceApplicable(CalculatorField field, String option) {
-        return !setup.constrain(withOption(field.id(), option), builtMelds()).inapplicable().contains(field.id());
+        return !with(field, option).inapplicable().contains(field.id());
     }
 
+    boolean applicable(CalculatorField field) { return !situation.inapplicable().contains(field.id()); }
+    String value(CalculatorField field) { return situation.values().get(field.id()); }
+
+    private static int count(String value, int min, int max) {
+        try { return (int) Math.clamp(Long.parseLong(value), min, max); }
+        catch (NumberFormatException invalid) { return min; }
+    }
+
+    /** The highest count the other circumstances allow, such as the kongs in the hand. */
     int effectiveMax(CalculatorField field) {
-        if (situation.inapplicable().contains(field.id())) return field.max();
-        String raw = setup.constrain(withOption(field.id(), Integer.toString(field.max())), builtMelds()).values().get(field.id());
-        try {
-            return (int) Math.clamp(Long.parseLong(raw), field.min(), field.max());
-        } catch (NumberFormatException ignored) {
-            return field.max();
-        }
+        return !applicable(field) ? field.max()
+            : count(with(field, Integer.toString(field.max())).values().get(field.id()), field.min(), field.max());
     }
 
-    boolean setChoice(CalculatorField field, String value) {
-        var values = new HashMap<>(situation.values());
-        values.put(field.id(), value);
-        situation = setup.constrain(values, builtMelds());
-        return true;
+    int count(CalculatorField field, int max) { return count(value(field), field.min(), max); }
+
+    void set(CalculatorField field, String value) {
+        facts.put(field.id(), value);
+        changed();
     }
 
-    boolean stepCount(CalculatorField field, int delta) {
-        String id = field.id();
-        if (situation.inapplicable().contains(id)) return false;
-        int max = effectiveMax(field);
-        int current;
-        try { current = (int) Math.clamp(Long.parseLong(situation.values().get(id)), field.min(), max); }
-        catch (NumberFormatException ignored) { current = field.min(); }
+    boolean step(CalculatorField field, int delta) {
+        if (!applicable(field)) return false;
+        int max = effectiveMax(field), current = count(field, max);
         int next = (int) Math.clamp((long) current + delta, field.min(), max);
         if (next == current) return false;
-        var values = new HashMap<>(situation.values());
-        values.put(id, Integer.toString(next));
-        situation = setup.constrain(values, builtMelds());
+        set(field, Integer.toString(next));
         return true;
     }
 
-    void change(CalculatorField field, int direction) {
-        if (field.type() == CalculatorField.Type.COUNT) {
-            stepCount(field, direction);
-            return;
-        }
-        var values = new HashMap<>(situation.values());
-        String current = values.get(field.id());
-        switch (field.type()) {
-            case TOGGLE -> values.put(field.id(), Boolean.toString(!Boolean.parseBoolean(current)));
-            case CHOICE -> {
-                var options = choiceOptions(field);
-                for (int i = 1; i < options.size(); i++) {
-                    String value = options.get(Math.floorMod(options.indexOf(current) + direction * i, options.size()));
-                    values.put(field.id(), value);
-                    if (value.equals(setup.constrain(values, builtMelds()).values().get(field.id()))) break;
-                    values.put(field.id(), current);
-                }
-            }
-            default -> {}
-        }
-        situation = setup.constrain(values, builtMelds());
-    }
+    void toggle(CalculatorField field) { set(field, Boolean.toString(!Boolean.parseBoolean(value(field)))); }
 }

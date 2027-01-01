@@ -772,7 +772,6 @@ leaderboard.mchjong.requirement.matches=Requires at least %s complete matches
 leaderboard.mchjong.title=Leaderboards
 legacy.mchjong.empty=No players seated
 legacy.mchjong.invite=Invite Maid
-legacy.mchjong.manual_entry=This hand cannot be imported. Enter the tiles manually.
 legacy.mchjong.material.acacia=Acacia
 legacy.mchjong.material.amethyst=Amethyst
 legacy.mchjong.material.bamboo=Bamboo

@@ -57,11 +57,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Expanded `TableSettings` with the main-mod `Information` ordering (`RULES`, `FOCUS`, `RESULTS`, `EXPLANATION_MARKS`), `GuideLines`, `highlightMatching`, and `recommendPatchouli`, exposed in `PersonalSettings`.
 - In-match UI polish: UI click sound on self-drawn buttons, Tab/Enter keyboard focus ring on `TableScreen`, variant paused/responded status banners, waiting-for-response focus badge, 3D console winds/dealer/round text and phase-gated turn lamp, Sichuan immersive console void/won badges, away/disconnected seat indicators and per-seat bot error markers, offline default skins and seated maid head portraits, elbow guide lines, top header tooltips and Washizu series/ledger gating, per-table persistent `ChineseHandOrder` and `FreePlayHandOrder`, drag-up-to-discard with auto-sort enabled, ESC drag cancellation, inventory-key protection, Washizu bag/adjacent-stack physical pickup, full Free Play alignment (non-blocking proposals, agreed names, hand counts, tile icons, dice rollover, filtered add-to-meld, seated 3D wall opening, immersive corner dora, double-click/drag discard & meld click), and `PersonalSettings` tooltips, embedded `KeybindsPage`, save-failure warning, and in-match read-only Room tab with participants and host transfer.
 - Handbook tables, tile examples and special recipes on their own Patchouli templates (`HandbookTable`, `HandbookExample`), generated page for page from the main mod's handbook, so page links mean the same in Patchouli and in the built-in manual. The recipe diagrams show this version's own recipes, and the built-in manual shows the player's current key bindings.
+- A combined calculator layout on wide windows with inline buttons for short option lists, and a keyboard focus ring in the lobby.
 
 ### Changed
 
 - Rebuilt the table controls on the main mod's layout: action buttons follow the hand, status lines and the last discard keep their own lanes, waits open from the hints button by mouse or keyboard, and the calculator and Free Play buttons no longer cover the hand or the markers.
 - Rebuilt the settlement as one frame (`ResultFrame`, `SettlementPanel`) shared by live hands, final standings and replays. The winning hand, payments and point changes stay available at the final standings in every variant, long receipts turn their pages during the readout, and collapsing the panel no longer stops it.
+- Rebuilt the calculator's draft, receipt and point-difference table, so that changing an option clears only the values that no longer apply and a failed import keeps the tiles already entered.
 - Merged the two player statistics stores into one and rate-limited profile, leaderboard and replay requests.
 - Calculated each player's view of the table once per update instead of up to three times.
 - Required a table cloth and a valid tile box (plus a tile bag for manual Washizu games) to start a match, removing the unequipped table bypass.
@@ -78,6 +80,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Restored the opening, dealing and Washizu draw animations, opening sounds, glass tiles, projected faces and custom riichi sticks for spectators and for seated players whose table screen is closed.
 - Fixed raw translation keys and "Format error" texts on the table console, draw pages, seat names and several tooltips in all four languages.
 - Fixed the names of the tile bag and the scoring chart, which ended in `.name`.
+- Fixed the calculator's rules list, which showed the first Taiwanese preset whichever was chosen and did not recognize a preset a table uses unchanged.
 - Fixed a client freeze when the connection was closed from a scheduled client task.
 - Fixed clicks and keys that were lost right after a table update, and drags that Free Play updates cancelled.
 - Fixed wrong wall tiles for hand-dealt packets in the Chinese variants, a wrong Taiwan round wind after dealer repeats, and Sichuan suits that could not be confirmed by keyboard.

@@ -772,7 +772,6 @@ leaderboard.mchjong.requirement.matches=%s対局以上が対象
 leaderboard.mchjong.title=ランキング
 legacy.mchjong.empty=着席者なし
 legacy.mchjong.invite=メイドを招待
-legacy.mchjong.manual_entry=この手牌は読み込めません。牌を手動で入力してください。
 legacy.mchjong.material.acacia=アカシア
 legacy.mchjong.material.amethyst=アメジスト
 legacy.mchjong.material.bamboo=竹

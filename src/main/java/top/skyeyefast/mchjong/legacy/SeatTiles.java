@@ -74,34 +74,6 @@ final class SeatTiles {
         return x;
     }
 
-    static int meldWidth(MeldLayout layout, int tileW) {
-        return (int) Math.ceil(layout.width() * tileW / layout.dimensions().width());
-    }
-
-    static int drawMeld(MeldLayout layout, int x, int y, int tileW, MahjongVariant variant) {
-        double scale = tileW / (double) layout.dimensions().width();
-        int tileH = tileW * 3 / 2;
-        for (var part : layout.parts()) {
-            int id = part.back() ? Tile.HIDDEN : part.tile();
-            double cx = x + part.x() * scale;
-            double cy = y + tileH / 2.0 + part.z() * scale;
-            if (part.sideways()) {
-                int left = (int) Math.round(cx - tileH / 2.0);
-                int top = (int) Math.round(cy - tileW / 2.0);
-                GlStateManager.pushMatrix();
-                GlStateManager.translate(left + tileH, top, 0);
-                GlStateManager.rotate(90, 0, 0, 1);
-                TableScreen.tile(id, 0, 0, tileW, variant);
-                GlStateManager.popMatrix();
-            } else {
-                int left = (int) Math.round(cx - tileW / 2.0);
-                int top = (int) Math.round(cy - tileH / 2.0);
-                TableScreen.tile(id, left, top, tileW, variant);
-            }
-        }
-        return x + meldWidth(layout, tileW);
-    }
-
     static void river(TableView.Seat seat, int x, int y, int space, int size, MahjongVariant variant) {
         int halves = seat.river().size() * 2 + (seat.sideways() == Tile.ABSENT ? 0 : 1);
         int w = Math.min(size, space * 2 / Math.max(1, halves));

@@ -84,6 +84,7 @@ final class CalculatorUse {
         int dealer = free != null ? free.markers().dealer() : game != null ? game.dealer() : 0;
         int seat = Math.floorMod(room.seatOf(player) - dealer, room.capacity());
         int round = free != null ? free.markers().roundWind() : view.riichi() != null ? view.riichi().round() / room.capacity()
+            : rules.variant() == MahjongVariant.TAIWAN && game != null ? game.roundWind()
             : game != null ? (game.handNumber() - 1) / room.capacity() : 0;
         var fields = new HashMap<String, String>();
         fields.put("seat_wind", CalculatorDraft.WINDS.get(seat));
@@ -93,8 +94,9 @@ final class CalculatorUse {
             int sticks = free != null ? free.centreSticks() : view.riichi() != null ? view.riichi().riichiSticks() : 0;
             fields.put("honba", Integer.toString(honba));
             fields.put("deposits", Integer.toString(sticks));
-        } else if (rules.variant() == MahjongVariant.TAIWAN && free != null) {
-            fields.put("continuation", Integer.toString(free.markers().repeatCount()));
+        } else if (rules.variant() == MahjongVariant.TAIWAN) {
+            int repeats = free != null ? free.markers().repeatCount() : game != null ? game.continuation() : 0;
+            fields.put("continuation", Integer.toString(repeats));
         }
         return new Draft(new LiveHand(rules, List.of(), List.of(), null, List.of(), List.of(),
             List.of(), List.of(), fields, List.of()), points);
