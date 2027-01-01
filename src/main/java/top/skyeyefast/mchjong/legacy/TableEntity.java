@@ -229,12 +229,9 @@ public final class TableEntity extends TileEntity implements ITickable {
         return getBlockType() == MchjongLegacy.MANUAL || equipment.manualPayments() || session instanceof FreePlaySession;
     }
 
-    public boolean equipmentReady() {
-        if (session != null) {
-            return equipmentProblems.isEmpty() && equipment.hasCloth() && equipment.activeBox() >= 0
-                && (getBlockType() == MchjongLegacy.AUTOMATIC || !session.requiresGlassSet() || equipment.hasTileBag());
-        }
-        return equipment.readyForDefault();
+    /** Everything the table lacks for the next match, as the room lists it. */
+    public List<PreparationProblem> missingEquipment() {
+        return session != null ? equipmentProblems : equipment.missingForNewRoom();
     }
 
     void openStorage(EntityPlayer player) {

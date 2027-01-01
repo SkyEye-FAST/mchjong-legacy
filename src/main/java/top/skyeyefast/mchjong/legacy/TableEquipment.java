@@ -765,15 +765,15 @@ final class TableEquipment extends ItemStackHandler {
         return false;
     }
 
-    boolean readyForDefault() {
-        var session = table.session();
-        if (session != null) {
-            return hasCloth() && activeBox >= 0
-                && (table.getBlockType() == MchjongLegacy.AUTOMATIC || !session.requiresGlassSet() || hasTileBag());
-        }
-        refreshSelectionForGui();
-        return hasCloth() && activeBox >= 0
-            && (table.getBlockType() == MchjongLegacy.AUTOMATIC || !requiresGlassSet || hasTileBag());
+    /** A new room starts as four-player Riichi mahjong and adopts whichever red fives its box has. */
+    List<PreparationProblem> missingForNewRoom() {
+        var problems = new ArrayList<PreparationProblem>();
+        if (!hasCloth()) problems.add(PreparationProblem.CLOTH);
+        if (java.util.Arrays.stream(RedFives.values()).noneMatch(reds -> canSupplyReds(false, reds)))
+            problems.addAll(select(BoxInventory.requirementCounts(Tile.set(false, RedFives.THREE)), false, false).problems());
+        if (table.getBlockType() != MchjongLegacy.AUTOMATIC && !supplied(2) && !problems.contains(PreparationProblem.DICE))
+            problems.add(PreparationProblem.DICE);
+        return problems;
     }
 
     void refreshSelectionForGui() {

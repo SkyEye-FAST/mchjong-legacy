@@ -82,6 +82,12 @@ public final class TableSpace extends Block {
 
     static BlockPos center(BlockPos pos, IBlockState state) { return pos.subtract(OFFSETS.get(state.getValue(EDGE))); }
 
+    /** The center of the table whose edge lies at this position, or the position itself. */
+    public static BlockPos center(IBlockAccess world, BlockPos pos) {
+        var state = world.getBlockState(pos);
+        return state.getBlock() == BLOCK ? center(pos, state) : pos;
+    }
+
     @Override protected BlockStateContainer createBlockState() { return new BlockStateContainer(this, EDGE); }
     @Override public int getMetaFromState(IBlockState state) { return state.getValue(EDGE); }
     @Override public IBlockState getStateFromMeta(int metadata) { return getDefaultState().withProperty(EDGE, metadata & 7); }

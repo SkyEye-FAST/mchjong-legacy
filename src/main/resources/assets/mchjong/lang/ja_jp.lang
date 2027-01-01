@@ -788,7 +788,6 @@ legacy.mchjong.material.oak=オーク
 legacy.mchjong.material.quartz=クォーツ
 legacy.mchjong.material.spruce=トウヒ
 legacy.mchjong.material.warped=歪んだ木
-legacy.mchjong.missing_equipment=麻雀牌ケースとサイコロが2個以上必要です
 legacy.mchjong.no_maid=自分のメイドを卓から4ブロック以内に座らせてから招待してください。
 legacy.mchjong.other_table=別の卓に参加する前に、現在の麻雀卓から離れてください。
 legacy.mchjong.paused=対局停止中

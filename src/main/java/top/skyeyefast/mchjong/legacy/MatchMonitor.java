@@ -122,13 +122,8 @@ public final class MatchMonitor extends Block {
     private static final class MonitorItem extends ItemBlock {
         MonitorItem() { super(BLOCK); setRegistryName(BLOCK.getRegistryName()); }
 
-        private static BlockPos center(IBlockAccess world, BlockPos pos) {
-            var state = world.getBlockState(pos);
-            return state.getBlock() == TableSpace.BLOCK ? TableSpace.center(pos, state) : pos;
-        }
-
         @Override public boolean doesSneakBypassUse(ItemStack stack, IBlockAccess world, BlockPos pos, EntityPlayer player) {
-            return world.getTileEntity(center(world, pos)) instanceof TableEntity;
+            return world.getTileEntity(TableSpace.center(world, pos)) instanceof TableEntity;
         }
 
         @Override
@@ -148,7 +143,7 @@ public final class MatchMonitor extends Block {
 
         @Override public EnumActionResult onItemUse(EntityPlayer player, World world, BlockPos pos, EnumHand hand,
                                                      EnumFacing face, float x, float y, float z) {
-            BlockPos target = center(world, pos);
+            BlockPos target = TableSpace.center(world, pos);
             if (!player.isSpectator() && player.isSneaking() && world.isBlockLoaded(target)
                     && world.getTileEntity(target) instanceof TableEntity) {
                 if (!world.isRemote) {

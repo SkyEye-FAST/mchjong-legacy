@@ -82,6 +82,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Fixed raw translation keys and "Format error" texts on the table console, draw pages, seat names and several tooltips in all four languages.
 - Fixed the names of the tile bag and the scoring chart, which ended in `.name`.
 - Fixed the calculator's rules list, which showed the first Taiwanese preset whichever was chosen and did not recognize a preset a table uses unchanged.
+- Fixed The One Probe's table details, which appeared only over the central block. They now name each missing piece of equipment, including the table cloth.
 - Fixed a client freeze when the connection was closed from a scheduled client task.
 - Fixed clicks and keys that were lost right after a table update, and drags that Free Play updates cancelled.
 - Fixed wrong wall tiles for hand-dealt packets in the Chinese variants, a wrong Taiwan round wind after dealer repeats, and Sichuan suits that could not be confirmed by keyboard.

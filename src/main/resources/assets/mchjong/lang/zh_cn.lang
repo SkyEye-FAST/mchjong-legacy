@@ -788,7 +788,6 @@ legacy.mchjong.material.oak=橡木
 legacy.mchjong.material.quartz=石英
 legacy.mchjong.material.spruce=云杉木
 legacy.mchjong.material.warped=诡异木
-legacy.mchjong.missing_equipment=需要麻将盒和至少两颗骰子
 legacy.mchjong.no_maid=请先让自己的女仆在麻将桌四格以内坐下，再发出邀请。
 legacy.mchjong.other_table=加入另一张麻将桌前，请先离开当前所在的麻将桌。
 legacy.mchjong.paused=牌桌已暂停

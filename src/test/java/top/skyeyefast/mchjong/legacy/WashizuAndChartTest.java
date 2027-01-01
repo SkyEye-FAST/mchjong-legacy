@@ -2,16 +2,29 @@ package top.skyeyefast.mchjong.legacy;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.util.List;
 import net.minecraft.init.Bootstrap;
 import net.minecraft.item.ItemStack;
 import net.minecraftforge.fml.common.registry.ForgeRegistries;
 import org.junit.jupiter.api.Test;
 import top.skyeyefast.mchjong.engine.PreparationProblem;
+import top.skyeyefast.mchjong.engine.RedFives;
 import top.skyeyefast.mchjong.engine.RiichiScoringTable;
 
 final class WashizuAndChartTest {
     static {
         Bootstrap.register();
+    }
+
+    @Test void anIdleTableListsWhatANewRoomLacks() {
+        // Without a world the block is unknown, which counts as an ordinary table.
+        var equipment = new TableEntity().equipment;
+        assertEquals(List.of(PreparationProblem.CLOTH, PreparationProblem.CASE, PreparationProblem.DICE), equipment.missingForNewRoom());
+        equipment.setStackInSlot(TableEquipment.CLOTH, new ItemStack(Equipment.CLOTH));
+        for (var reds : RedFives.values()) {
+            equipment.setStackInSlot(0, BoxInventory.stocked(reds));
+            assertEquals(List.of(), equipment.missingForNewRoom());
+        }
     }
 
     @Test void scoringChartSizesCycleAndLookup() {
