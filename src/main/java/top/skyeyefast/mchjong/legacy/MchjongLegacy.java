@@ -22,6 +22,7 @@ import net.minecraftforge.fml.common.registry.GameRegistry;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
 import top.skyeyefast.mchjong.engine.RedFives;
+import top.skyeyefast.mchjong.engine.Tile;
 
 @Mod(modid = MchjongLegacy.ID, name = "MChjong Legacy", useMetadata = true,
     guiFactory = "top.skyeyefast.mchjong.legacy.SettingsFactory",
@@ -32,7 +33,7 @@ public final class MchjongLegacy {
     @Mod.Instance(ID) public static MchjongLegacy INSTANCE;
     public static final CreativeTabs TAB = new CreativeTabs("mchjong") {
         @Override @SideOnly(Side.CLIENT) public ItemStack createIcon() {
-            return Equipment.table(AUTOMATIC, Equipment.Material.OAK);
+            return Equipment.print(Equipment.blank(Equipment.Material.BONE, 1), Tile.RED, false, 1, "kansai");
         }
 
         @Override @SideOnly(Side.CLIENT) public void displayAllRelevantItems(NonNullList<ItemStack> items) {
