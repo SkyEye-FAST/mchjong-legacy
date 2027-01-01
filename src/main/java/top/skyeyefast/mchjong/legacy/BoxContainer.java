@@ -109,7 +109,8 @@ final class BoxContainer extends Container {
 
     boolean applyPrint(EntityPlayer player, String faceId, String backId) {
         if (player.world.isRemote || !canInteractWith(player)) return false;
-        if (Equipment.parsePresetId(faceId) == null || Equipment.parsePresetId(backId) == null) return false;
+        faceId = Equipment.parsePresetId(faceId);
+        if (faceId == null || Equipment.parsePresetId(backId) == null) return false;
         boolean printed = contents.needsFacePrint(faceId);
         if (!contents.applyPrint(faceId, backId)) return false;
         save();
