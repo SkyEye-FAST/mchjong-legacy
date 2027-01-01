@@ -24,7 +24,7 @@ Tables need their equipment from this version on: every match requires a table c
 - Add result pages, play style figures, a trend chart, scoring pattern counts and the best winning hand to player profiles, and portraits and match counts to the leaderboards.
 - Choose tile faces and backs for a mahjong box from previews. Every box keeps its own tile back.
 - Add a built-in End Rod riichi stick. Everyone at the table sees each player's chosen stick without a server preset.
-- Extend the Mahjong Handbook to 75 entries taken from the main mod, with the same pages in Patchouli and in Personal Settings, and with the recipes of this version.
+- Extend the Mahjong Handbook to 74 entries taken from the main mod, with the same pages in Patchouli and in Personal Settings, and with the recipes of this version.
 - Add an Information page, key bindings, and a read-only view of the room during a match to Personal Settings.
 - Add a MChjong creative tab with the supplies in the order of the main mod.
 
@@ -38,6 +38,10 @@ Tables need their equipment from this version on: every match requires a table c
 - Apply the 32 MB limit for local preset archives to each ZIP instead of the whole folder.
 - Match the shapes, sounds and mining speeds of tables and supplies to the main mod. The match monitor can be mined by hand, and pistons cannot push tables.
 - Recommend Patchouli ROFL Edition for the handbook, Had Enough Items for recipes, and The One Probe Community Edition. The original Patchouli, JEI and The One Probe still work.
+
+### Removed
+
+- Remove Touhou Little Maid support, whose Minecraft 1.12.2 version is no longer developed, together with the Allow Companion Players setting and the `debug companions` command. A computer player takes the place of a maid in a match saved by 0.2.1. MChjong for Minecraft 1.20.1 and later still supports it.
 
 ### Fixed
 

@@ -254,7 +254,7 @@ public final class TableNetwork implements IGuiHandler {
         CHANNEL.sendTo(snapshot, player);
     }
 
-    enum Kind { ROOM, VARIANT, PLAY, NEXT, EXIT, AGREE, DECLINE, INVITE, PROFILE, FREE_PLAY, PAYMENT, HINTS, RULES,
+    enum Kind { ROOM, VARIANT, PLAY, NEXT, EXIT, AGREE, DECLINE, PROFILE, FREE_PLAY, PAYMENT, HINTS, RULES,
         CLOCK, MANUAL_TIMEOUT, VISIBILITY, OPEN_HANDS, AUTOMATION, RIICHI_CONTROL, RIICHI_REORDER, OPEN_DRAWER }
 
     static void sendReplay(EntityPlayerMP player, Replay replay) { CHANNEL.sendTo(replay, player); }

@@ -28,7 +28,8 @@ def handbook = tasks.register('generateHandbook') {
         categoryIds.each { id -> categories[id] = parse(new File(english, 'categories/' + id + '.json')) }
 
         def entries = [:]
-        new File(english, 'entries').listFiles().sort { it.name }.each { file ->
+        // Touhou Little Maid is supported from Minecraft 1.20.1 on.
+        new File(english, 'entries').listFiles().findAll { it.name != 'maid.json' }.sort { it.name }.each { file ->
             def entry = parse(file)
             String cat = entry.category.substring('mchjong:'.length())
             if (categoryIds.contains(cat)) entries[file.name - '.json'] = entry

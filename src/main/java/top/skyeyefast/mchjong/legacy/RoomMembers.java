@@ -8,8 +8,8 @@ final class RoomMembers {
     private RoomMembers() {}
 
     /**
-     * Companions are recorded under their entity name's translation key, including in replays, which do not mark
-     * companions. Names with a client translation are translated; other names are shown as written.
+     * Replays recorded by 0.2.1 and earlier name a maid by the translation key of her entity. Names with a client
+     * translation are translated; other names are shown as written.
      */
     static String name(String name) { return name != null && I18n.hasKey(name) ? I18n.format(name) : name; }
 

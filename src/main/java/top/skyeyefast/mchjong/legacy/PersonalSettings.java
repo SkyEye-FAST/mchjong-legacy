@@ -261,9 +261,8 @@ final class PersonalSettings extends ReplayPage implements SettingsHost {
         worldPicker(6, "max_experience_change", Integer.toString(policy.maxExperienceChange()), edit);
         worldToggle(7, "replays_enabled", "replaysEnabled", policy.replaysEnabled(), edit);
         worldToggle(8, "allow_bots", "allowBots", policy.allowBots(), edit);
-        worldToggle(9, "allow_companion_players", "allowCompanionPlayers", policy.allowCompanionPlayers(), edit);
-        worldToggle(10, "allow_custom_rules", "allowCustomRules", policy.allowCustomRules(), edit);
-        worldPicker(11, "forced_preset", format(policy.forcedPreset() == null
+        worldToggle(9, "allow_custom_rules", "allowCustomRules", policy.allowCustomRules(), edit);
+        worldPicker(10, "forced_preset", format(policy.forcedPreset() == null
             ? "settings.mchjong.none" : policy.forcedPreset().translationKey()), edit);
     }
 
@@ -435,10 +434,10 @@ final class PersonalSettings extends ReplayPage implements SettingsHost {
             int y = content + seat * pitch;
             var m = view.members().get(seat);
             boolean empty = m.name().isEmpty();
-            boolean disconnected = !empty && !m.bot() && !m.maid()
+            boolean disconnected = !empty && !m.bot()
                 && m.presence() == top.skyeyefast.mchjong.engine.PlayerPresence.DISCONNECTED;
             int btnW = 0;
-            if (isHost && !empty && !m.bot() && !m.maid() && seat != view.host()) {
+            if (isHost && !empty && !m.bot() && seat != view.host()) {
                 String lbl = format("room.mchjong.transfer");
                 btnW = Math.min(86, Math.max(54, fontRenderer.getStringWidth(lbl) + 14));
                 boolean canTransfer = !disconnected && hostSeated;
@@ -463,14 +462,13 @@ final class PersonalSettings extends ReplayPage implements SettingsHost {
             }
             String displayName = empty ? format("room.mchjong.empty")
                 : m.externalBotId() != null ? view.botName(m)
-                : m.bot() && !m.maid() ? format("ui.mchjong.bot", seat + 1) : RoomMembers.name(m.name());
+                : m.bot() ? format("ui.mchjong.bot", seat + 1) : RoomMembers.name(m.name());
             caption(displayName, left + inset, y + 3, textW - inset, disconnected ? NEGATIVE : empty ? MUTED : IVORY);
             var statusParts = new ArrayList<String>();
             if (washizu) statusParts.add(format(TableHud.washizuRoleKey(seat)));
             if (!empty) {
                 if (seat == view.host()) statusParts.add(format("room.mchjong.host.short"));
-                if (m.maid()) statusParts.add(format("room.mchjong.maid"));
-                else if (m.bot()) statusParts.add(format(m.difficulty()));
+                if (m.bot()) statusParts.add(format(m.difficulty()));
                 else statusParts.add(format("room.mchjong." + switch (m.presence()) {
                     case SEATED -> "present";
                     case AWAY -> "away.short";

@@ -585,7 +585,7 @@ public final class TableScreen extends GuiContainer {
     String name(int seat) {
         var member = view.members().get(seat);
         if (member.externalBotId() != null) return view.botName(member);
-        return member.bot() && !member.maid() ? I18n.format("ui.mchjong.bot", seat + 1) : RoomMembers.name(member.name());
+        return member.bot() ? I18n.format("ui.mchjong.bot", seat + 1) : RoomMembers.name(member.name());
     }
 
     private static int discard(TableView.Game game, int id) {

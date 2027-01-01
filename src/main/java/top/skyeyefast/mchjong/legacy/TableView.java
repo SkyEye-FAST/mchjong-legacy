@@ -8,7 +8,7 @@ import top.skyeyefast.mchjong.engine.*;
 
 /** Only the intended recipient's legal choices and visible tiles cross the network. */
 record TableView(UUID incarnation, long roomDecision, String variant, int viewer, int host, Lobby lobby,
-                 List<Member> members, List<Option> controls, boolean invite, ExitVote exitVote, boolean finished, boolean settlement,
+                 List<Member> members, List<Option> controls, ExitVote exitVote, boolean finished, boolean settlement,
                  boolean standings, Game scored, RiichiView riichi, List<LiveHand> riichiCalculations,
                  String profile, FreePlayView freePlay, boolean paused,
                  PaymentDrawers.View drawers, boolean allowHints, boolean hints, boolean freeCalculator,
@@ -43,7 +43,7 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
     }
 
     TableView(UUID incarnation, long roomDecision, String variant, int viewer, int host, Lobby lobby,
-              List<Member> members, List<Option> controls, boolean invite, ExitVote exitVote, boolean finished, boolean settlement,
+              List<Member> members, List<Option> controls, ExitVote exitVote, boolean finished, boolean settlement,
               boolean standings, Game scored, RiichiView riichi, List<LiveHand> riichiCalculations,
               String profile, FreePlayView freePlay, boolean paused,
               PaymentDrawers.View drawers, boolean allowHints, boolean hints, boolean freeCalculator,
@@ -52,7 +52,7 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
               List<Wait> waits, ScoreBill scoreBill,
               SettlementTiming.View settlementTiming, List<ScoreBill> scoreBills, List<BillNote> billNotes,
               List<PointTransfer> settlementTransfers, List<String> drawStatuses, List<List<Integer>> drawWaits) {
-        this(incarnation, roomDecision, variant, viewer, host, lobby, members, controls, invite, exitVote, finished, settlement,
+        this(incarnation, roomDecision, variant, viewer, host, lobby, members, controls, exitVote, finished, settlement,
             standings, scored, riichi, riichiCalculations, profile, freePlay, paused, drawers, allowHints, hints, freeCalculator,
             dealTicks, dealWaitTicks, automation, botService, worldPolicy, canEditWorld, taiwanBill, waits, scoreBill,
             settlementTiming, scoreBills, billNotes, settlementTransfers, drawStatuses, drawWaits,
@@ -61,14 +61,14 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
     }
 
     TableView(UUID incarnation, long roomDecision, String variant, int viewer, int host, Lobby lobby,
-              List<Member> members, List<Option> controls, boolean invite, ExitVote exitVote, boolean finished, boolean settlement,
+              List<Member> members, List<Option> controls, ExitVote exitVote, boolean finished, boolean settlement,
               boolean standings, Game scored, RiichiView riichi, List<LiveHand> riichiCalculations,
               String profile, FreePlayView freePlay, boolean paused,
               PaymentDrawers.View drawers, boolean allowHints, boolean hints, boolean freeCalculator,
               int dealTicks, int dealWaitTicks, MatchAutomation automation, BotServiceState botService,
               LegacyWorldSettings.Policy worldPolicy, boolean canEditWorld, TaiwanBill taiwanBill,
               List<Wait> waits, ScoreBill scoreBill) {
-        this(incarnation, roomDecision, variant, viewer, host, lobby, members, controls, invite, exitVote, finished, settlement,
+        this(incarnation, roomDecision, variant, viewer, host, lobby, members, controls, exitVote, finished, settlement,
             standings, scored, riichi, riichiCalculations, profile, freePlay, paused, drawers, allowHints, hints, freeCalculator,
             dealTicks, dealWaitTicks, automation, botService, worldPolicy, canEditWorld, taiwanBill, waits, scoreBill,
             null, scoreBill == null ? List.of() : List.of(scoreBill), List.of(), List.of(), List.of(), List.of(),
@@ -77,13 +77,13 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
     }
 
     TableView(UUID incarnation, long roomDecision, String variant, int viewer, int host, Lobby lobby,
-              List<Member> members, List<Option> controls, boolean invite, ExitVote exitVote, boolean finished, boolean settlement,
+              List<Member> members, List<Option> controls, ExitVote exitVote, boolean finished, boolean settlement,
               boolean standings, Game scored, RiichiView riichi, List<LiveHand> riichiCalculations,
               String profile, FreePlayView freePlay, boolean paused,
               PaymentDrawers.View drawers, boolean allowHints, boolean hints, boolean freeCalculator,
               int dealTicks, int dealWaitTicks, MatchAutomation automation, BotServiceState botService,
               LegacyWorldSettings.Policy worldPolicy, boolean canEditWorld, TaiwanBill taiwanBill) {
-        this(incarnation, roomDecision, variant, viewer, host, lobby, members, controls, invite, exitVote, finished, settlement,
+        this(incarnation, roomDecision, variant, viewer, host, lobby, members, controls, exitVote, finished, settlement,
             standings, scored, riichi, riichiCalculations, profile, freePlay, paused, drawers, allowHints, hints, freeCalculator,
             dealTicks, dealWaitTicks, automation, botService, worldPolicy, canEditWorld, taiwanBill, List.of(), null);
     }
@@ -131,7 +131,7 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
         }
     }
     record Member(String name, boolean bot, boolean ready, PlayerPresence presence, int wind, String difficulty,
-                  boolean maid, String externalBotId, UUID id) {
+                  String externalBotId, UUID id) {
         boolean seated() { return presence == PlayerPresence.SEATED; }
     }
 
@@ -301,7 +301,6 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
         SettlementExtras extras = results ? settlementExtras(projected) : SettlementExtras.EMPTY;
         return new TableView(room.incarnation(), room.decision(), room.variant().key(), room.viewerSeat(),
             room.host(), lobby, members, controls,
-            session.canAddCompanion(actor) && !session.full() && room.seating() == RoomSeating.Stage.GATHERING,
             room.exitVote(), room.lifecycle() == TableSession.Lifecycle.FINISHED,
             room.settlement() != null, room.settlement() != null && room.settlement().standings(),
             room.lobby() || free != null || live != null ? null : project(projected, room.viewerSeat(),
@@ -324,8 +323,8 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
         var members = new ArrayList<Member>();
         for (var seat : room.seats()) {
             var player = seat.participant();
-            members.add(new Member(player.name(), player.bot() && !player.entityBot(), player.ready(),
-                seat.presence(), seat.wind(), player.difficulty().translationKey(), player.entityBot(), player.externalBotId(), player.id()));
+            members.add(new Member(player.name(), player.bot(), player.ready(),
+                seat.presence(), seat.wind(), player.difficulty().translationKey(), player.externalBotId(), player.id()));
         }
         return members;
     }
@@ -346,7 +345,7 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
         var lobby = room.lobby() ? new Lobby(room.seating(), room.manual(), null, room.manualTimeout(), null, false, null,
             null, List.of(), List.of(), null) : null;
         return new TableView(room.incarnation(), room.decision(), room.variant().key(), room.viewerSeat(), room.host(), lobby,
-            members(room), List.of(), false, member == null ? null : room.exitVote(),
+            members(room), List.of(), member == null ? null : room.exitVote(),
             room.lifecycle() == TableSession.Lifecycle.FINISHED,
             room.settlement() != null, room.settlement() != null && room.settlement().standings(), scored, riichi, List.of(),
             free == null ? null : free.profile().id(), free == null || room.lobby() ? null : free.view(member).table(),

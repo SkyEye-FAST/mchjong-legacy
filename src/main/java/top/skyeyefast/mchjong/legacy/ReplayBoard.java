@@ -49,7 +49,7 @@ final class ReplayBoard {
             groove(left, 50, right - left, 17, viewer, seat == hover);
             if (participants != null && seat < participants.size()) {
                 var p = participants.get(seat);
-                PlayerPortrait.drawReplay(p.id(), p.bot(), p.name(), left + 2, 52, 13);
+                PlayerPortrait.draw(p.id(), p.bot(), p.name(), left + 2, 52, 13, 1);
             }
             int textLeft = left + (participants != null && seat < participants.size() ? 18 : 3);
             String score = Long.toString(board.seats().get(seat).points());

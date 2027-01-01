@@ -102,7 +102,7 @@ final class SettlementPoints {
         int right = box.right() - pad, bottom = y + height - pad;
         plaque(x, y, box.width(), height, seat == state.viewerSeat(), alpha);
         int start = x + pad + (player.occupied() && box.width() - height >= 64
-            ? PlayerPortrait.draw(player.id(), player.bot(), player.maid(), player.name(), x + pad, y + pad, height - 2 * pad, alpha) : 0);
+            ? PlayerPortrait.draw(player.id(), player.bot(), player.name(), x + pad, y + pad, height - 2 * pad, alpha) : 0);
         String wind = TableHud.wind(Math.floorMod(seat - state.dealer(), state.seats().size()));
         int windWidth = font.getStringWidth(wind);
         text(player.name(), start, y + pad, right - start - windWidth - 4, fade(IVORY, alpha), true);

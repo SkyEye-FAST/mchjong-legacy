@@ -39,7 +39,7 @@ final class CalculatorReceipt {
         var seats = IntStream.range(0, players).mapToObj(seat -> {
             boolean own = seat == winner;
             return new TableResultState.Seat(0, own ? tiles : List.of(), own ? input.melds() : List.of(), own,
-                CalculatorScreen.seatName(seat), null, false, false, "", variant);
+                CalculatorScreen.seatName(seat), null, false, "", variant);
         }).toList();
         String source = source(variant, facts.getOrDefault("method", "self_draw"),
             supplier >= 0 ? CalculatorScreen.seatName(supplier) : "");

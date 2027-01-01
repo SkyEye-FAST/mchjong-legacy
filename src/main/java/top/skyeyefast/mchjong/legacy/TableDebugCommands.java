@@ -15,15 +15,13 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.text.TextComponentString;
 import net.minecraft.util.text.TextComponentTranslation;
 import net.minecraft.world.WorldServer;
-import net.minecraftforge.fml.common.Loader;
 import top.skyeyefast.mchjong.engine.*;
-import top.skyeyefast.mchjong.legacy.compat.MaidSeats;
 
 /** Runtime-only, operator-controlled debugging. Never carry switches across integrated server restarts. */
 final class TableDebugCommands {
     private static final Map<MinecraftServer, TableDebugSettings> SETTINGS = new WeakHashMap<>();
     private static final List<String> OPERATIONS = List.of("autoplay", "clock", "unattended", "pace", "resultDelay",
-        "seed", "status", "seat", "companions", "start", "botmatch", "rig");
+        "seed", "status", "seat", "start", "botmatch", "rig");
     private static final List<String> SEATS = List.of("south", "east", "north", "west", "0", "1", "2", "3");
 
     private TableDebugCommands() {}
@@ -73,25 +71,6 @@ final class TableDebugCommands {
                     if (seat < 0) throw error("no_free_stool");
                 }
                 if (!TableSeats.sit(player, table, seat)) throw error("seat_unavailable");
-                stools(sender, table);
-                return;
-            }
-            case "companions" -> {
-                if (args.length != 6 && args.length != 7)
-                    throw new WrongUsageException("/mchjong debug companions <x> <y> <z> <owner> [count]");
-                if (!Loader.isModLoaded("touhou_little_maid")) throw error("companion_missing");
-                var table = table(sender, args, 2);
-                var owner = getPlayer(server, sender, args[5]);
-                if (table.session() == null || !TableSeats.isSeated(owner, table)) throw error("companion_owner");
-                if (!LegacyWorldSettings.of(server).policy().allowCompanionPlayers()
-                        || !table.session().canAddCompanion(owner.getUniqueID())) throw error("companion_room");
-                var free = new ArrayList<Integer>();
-                for (int i = 0; i < table.session().capacity(); i++) if (TableSeats.available(table, i)) free.add(i);
-                int count = args.length == 7 ? parseInt(args[6], 1, 3) : free.size();
-                if (count == 0 || count > free.size()) throw error("no_free_stool");
-                if (!MaidSeats.spawn((WorldServer) table.getWorld(), table.getPos(), table.session(), owner, free.subList(0, count)))
-                    throw error("companion_spawn");
-                table.markDirty();
                 stools(sender, table);
                 return;
             }
@@ -169,8 +148,8 @@ final class TableDebugCommands {
             var member = seat < seats.size() ? seats.get(seat) : null;
             labels.appendText("\n").appendSibling(new TextComponentTranslation("message.mchjong.debug_stool",
                 new TextComponentTranslation("wind.mchjong." + SEATS.get(seat)), seat,
-                session != null && member != null && member.id() != null && (!member.bot() || member.entityBot())
-                    && session.viewerSeat(member.id()) == seat ? member.entityBot() ? new TextComponentTranslation(member.name()) : new TextComponentString(member.name())
+                session != null && member != null && member.id() != null && !member.bot()
+                    && session.viewerSeat(member.id()) == seat ? new TextComponentString(member.name())
                     : new TextComponentTranslation("message.mchjong.debug_empty_stool")));
         }
         var pos = table.getPos();
@@ -195,10 +174,8 @@ final class TableDebugCommands {
                 if (args.length <= 6) return getTabCompletionCoordinate(args, 3, pos);
                 if (args.length == 7) return getListOfStringsMatchingLastWord(args, SEATS);
             }
-            case "start", "botmatch", "status", "rig", "companions" -> {
+            case "start", "botmatch", "status", "rig" -> {
                 if (args.length <= 5) return getTabCompletionCoordinate(args, 2, pos);
-                if (args[1].equals("companions") && args.length == 6)
-                    return getListOfStringsMatchingLastWord(args, server.getOnlinePlayerNames());
                 if (args[1].equals("rig") && args.length == 6)
                     return getListOfStringsMatchingLastWord(args, lower(VariantDefinitions.debugRigs()));
                 if (!args[1].equals("start") && !args[1].equals("botmatch")) return List.of();

@@ -613,7 +613,7 @@ final class ReplayScreen extends ReplayPage {
             var participant = match.participants().get(i);
             boolean hover = mouseX >= 10 && mouseX < 86 && mouseY >= y && mouseY < y + row - 2;
             MahjongUi.groove(10, y, width - 20, row - 2, i == viewer, hover);
-            PlayerPortrait.drawReplay(participant.id(), participant.bot(), participant.name(), 14, y + 4, 12);
+            PlayerPortrait.draw(participant.id(), participant.bot(), participant.name(), 14, y + 4, 12, 1);
             fontRenderer.drawStringWithShadow(fontRenderer.trimStringToWidth(name(i), 56), 29, y + 6, MahjongUi.IVORY);
             fontRenderer.drawStringWithShadow(Long.toString(seat.points()), 15, y + 18, MahjongUi.GOLD);
             int space = width - 105;

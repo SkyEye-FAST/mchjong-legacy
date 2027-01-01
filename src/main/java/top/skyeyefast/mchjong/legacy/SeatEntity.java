@@ -2,7 +2,6 @@ package top.skyeyefast.mchjong.legacy;
 
 import java.util.UUID;
 import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.network.datasync.DataParameter;
@@ -32,7 +31,7 @@ public final class SeatEntity extends Entity {
         dataManager.register(SEAT, 0);
     }
 
-    static SeatEntity mount(EntityLivingBase rider, TableEntity table, int seat) {
+    static SeatEntity mount(EntityPlayer rider, TableEntity table, int seat) {
         SeatEntity mount = new SeatEntity(table.getWorld());
         mount.rider = rider.getUniqueID();
         mount.position(table.getPos(), seat, rider);
@@ -45,7 +44,7 @@ public final class SeatEntity extends Entity {
         return mount;
     }
 
-    void position(BlockPos table, int index, EntityLivingBase passenger) {
+    void position(BlockPos table, int index, EntityPlayer passenger) {
         dataManager.set(TABLE, table.toImmutable());
         dataManager.set(SEAT, index);
         BlockPos stool = TableSeats.stool(table, index);
@@ -69,15 +68,13 @@ public final class SeatEntity extends Entity {
         return !isBeingRidden() && passenger.getUniqueID().equals(rider);
     }
 
-    private void faceTable(EntityLivingBase passenger) {
+    private void faceTable(EntityPlayer passenger) {
         passenger.rotationYaw = passenger.rotationYawHead = passenger.renderYawOffset = TableSeats.yaw(seat());
-        passenger.rotationPitch = passenger instanceof EntityPlayer ? 30 : 0;
+        passenger.rotationPitch = 30;
     }
 
     @Override public void updatePassenger(Entity passenger) {
-        if (!isPassenger(passenger)) return;
-        passenger.setPosition(posX, posY - (passenger instanceof EntityPlayer ? .65 : .15), posZ);
-        if (passenger instanceof EntityLivingBase companion && !(passenger instanceof EntityPlayer)) faceTable(companion);
+        if (isPassenger(passenger)) passenger.setPosition(posX, posY - .65, posZ);
     }
 
     @Override public void onUpdate() {

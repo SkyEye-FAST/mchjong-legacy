@@ -24,7 +24,7 @@ import top.skyeyefast.mchjong.engine.WorldPolicy;
 final class TableCommands {
     private static final List<String> SWITCHES = List.of("invitationTeleport", "invitationsEnabled",
         "allowConvenienceHints", "allowExperienceRewards", "deductNegativeExperience", "replaysEnabled",
-        "allowBots", "allowCompanionPlayers", "allowCustomRules");
+        "allowBots", "allowCustomRules");
     private static final String WORLD_USAGE = "/mchjong world [reload|<setting> <value>]";
     private static final String TABLE_USAGE = "/mchjong table <close <x> <y> <z>|kick <player>>";
 
@@ -146,7 +146,6 @@ final class TableCommands {
         sender.sendMessage(new TextComponentTranslation("settings.mchjong.max_experience_change", policy.maxExperienceChange()));
         show(sender, "replays_enabled", policy.replaysEnabled());
         show(sender, "allow_bots", policy.allowBots());
-        show(sender, "allow_companion_players", policy.allowCompanionPlayers());
         show(sender, "allow_custom_rules", policy.allowCustomRules());
         sender.sendMessage(new TextComponentTranslation("settings.mchjong.forced_preset", new TextComponentTranslation(
             policy.forcedPreset() == null ? "settings.mchjong.none" : policy.forcedPreset().translationKey())));

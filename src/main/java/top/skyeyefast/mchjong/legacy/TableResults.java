@@ -152,7 +152,7 @@ final class TableResults extends Gui {
         int textSpan = span - indicatorWidth - (indicatorWidth > 0 ? 12 : 0), y;
         if (named) {
             int face = 26;
-            if (paint && player.occupied()) PlayerPortrait.draw(player.id(), player.bot(), player.maid(), player.name(), 1, 1, face, 1);
+            if (paint && player.occupied()) PlayerPortrait.draw(player.id(), player.bot(), player.name(), 1, 1, face, 1);
             big(paint, player.name(), face + 9, 0, IVORY, 2, -1);
             if (paint) text(win.source(), face + 10, 19, textSpan - face - 10, MUTED, true);
             y = 34;
@@ -270,7 +270,7 @@ final class TableResults extends Gui {
 
     private void name(int seat, int x, int y, int span) {
         var player = view.seats().get(seat);
-        int inset = player.occupied() ? PlayerPortrait.draw(player.id(), player.bot(), player.maid(), player.name(), x, y - 1, 10, 1) : 0;
+        int inset = player.occupied() ? PlayerPortrait.draw(player.id(), player.bot(), player.name(), x, y - 1, 10, 1) : 0;
         line(player.name(), x + inset, y, span - inset, IVORY);
     }
 
@@ -496,7 +496,7 @@ final class TableResults extends Gui {
             int scale = height >= 44 ? 4 : height >= 30 ? 3 : 2, face = Math.clamp(height - 14, 10, 36);
             number(true, Integer.toString(rank), 20, by + (height - 8 * scale) / 2, fade(rankColor(rank), alpha), scale, 0);
             if (player.occupied())
-                PlayerPortrait.draw(player.id(), player.bot(), player.maid(), player.name(), 42, by + (height - face) / 2, face, alpha);
+                PlayerPortrait.draw(player.id(), player.bot(), player.name(), 42, by + (height - face) / 2, face, alpha);
             float tally = UiMotion.easeOut(UiMotion.progress(enterAt + UiMotion.SLIDE, 600));
             int right = span - 12;
             if (seat < view.finalScores().size()) {

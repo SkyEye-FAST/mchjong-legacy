@@ -29,7 +29,7 @@ final class RoomLobby extends LobbyUi {
     RoomLobby(TableScreen screen) { super(screen); }
 
     void receive(TableView next) {
-        if (!next.worldPolicy().invitationsEnabled() && !next.invite()) inviting = false;
+        if (!next.worldPolicy().invitationsEnabled()) inviting = false;
         if (next.lobby().equipmentProblems().isEmpty()) {
             equipmentHelp = false;
             equipmentScroll = 0;
@@ -156,7 +156,7 @@ final class RoomLobby extends LobbyUi {
                 settings = !settings;
                 if (!settings) rosterOpened = net.minecraft.client.Minecraft.getSystemTime();
             });
-        link(16, links + 23, sidebar, format("ui.mchjong.invite"), member() && (view.worldPolicy().invitationsEnabled() || view.invite())
+        link(16, links + 23, sidebar, format("ui.mchjong.invite"), member() && view.worldPolicy().invitationsEnabled()
             ? () -> { inviting = true; invitePage = 0; } : null);
         link(16, links + 45, sidebar, format("replay.mchjong.title"), view.worldPolicy().replaysEnabled()
             ? () -> mc.player.sendChatMessage("/mchjong replays") : null);
@@ -168,8 +168,6 @@ final class RoomLobby extends LobbyUi {
         int x = (screen.width - w) / 2, y = (screen.height - h) / 2;
         int paging = y + h - 58, rows = Math.max(1, (paging - y - 36) / 24);
         var choices = new ArrayList<Choice>();
-        if (view.invite()) choices.add(new Choice(format("legacy.mchjong.invite"),
-            () -> screen.choose(INVITE, view.roomDecision(), 0)));
         boolean full = view.members().stream().noneMatch(m -> m.name().isEmpty());
         var connection = mc.getConnection();
         if (view.worldPolicy().invitationsEnabled() && connection != null) connection.getPlayerInfoMap().stream().map(info -> info.getGameProfile())
@@ -236,13 +234,13 @@ final class RoomLobby extends LobbyUi {
                 if (!role.isEmpty() && over(left, y, right - left, height)) hint(name + "\n" + role);
                 continue;
             }
-            String status = member.maid() ? format("room.mchjong.maid") : member.bot() ? format("ui.mchjong.bot", "").strip()
+            String status = member.bot() ? format("ui.mchjong.bot", "").strip()
                 : format("room.mchjong." + switch (member.presence()) {
                     case SEATED -> "present";
                     case AWAY -> "away.short";
                     case DISCONNECTED -> "disconnected.short";
                 });
-            String botLabel = member.bot() && !member.maid()
+            String botLabel = member.bot()
                 ? (member.externalBotId() != null ? view.botName(member) : format(member.difficulty()))
                 : null;
             if (height >= 30) {

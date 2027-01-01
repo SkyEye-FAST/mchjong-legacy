@@ -55,9 +55,8 @@ Legacy uses the shared [preset ZIP][presets] and [scoring award][awards] formats
 - **[Had Enough Items](https://www.curseforge.com/minecraft/mc-mods/had-enough-items) or JEI:** Browse Legacy recipes and equipment instructions.
 - **[Patchouli ROFL Edition](https://www.curseforge.com/minecraft/mc-mods/patchouli-rofl-edition):** Adds the Mahjong Table Guide. The built-in guide is in **Personal Settings**.
 - **[The One Probe Community Edition](https://www.curseforge.com/minecraft/mc-mods/the-one-probe-community-edition):** See the table variant, occupied seats and missing equipment of an idle table. The original The One Probe also works.
-- **Touhou Little Maid:** Have a maid you own sit within four blocks of the table. Choose the variant first, then use **Invite Player > Invite Maid** before assigning seats.
 
-Create machine recipes and Ponder tutorials are available in supported [modern MChjong builds][upstream].
+Create machine recipes, Ponder tutorials and Touhou Little Maid companions are available in supported [modern MChjong builds][upstream].
 
 ## Build and release
 

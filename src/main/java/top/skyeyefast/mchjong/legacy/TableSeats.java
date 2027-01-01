@@ -2,8 +2,6 @@ package top.skyeyefast.mchjong.legacy;
 
 import io.netty.buffer.ByteBuf;
 import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityLivingBase;
-import net.minecraft.entity.passive.EntityTameable;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.util.EnumFacing;
@@ -173,40 +171,21 @@ public final class TableSeats {
         return false;
     }
 
-    public static boolean joinCompanion(EntityTameable maid, TableEntity table, int seat) {
-        var room = table.session();
-        if (room == null || maid.world != table.getWorld() || maid.isRiding() || !maid.isEntityAlive()
-                || !room.canAddCompanion(maid.getOwnerId(), maid.getUniqueID()) || !available(table, seat)) return false;
-        SeatEntity mount = null;
-        if (physical(table)) {
-            mount = SeatEntity.mount(maid, table, seat);
-            if (mount == null) return false;
-        }
-        String maidName = maid.hasCustomName() ? maid.getCustomNameTag()
-            : "entity." + net.minecraft.entity.EntityList.getEntityString(maid) + ".name";
-        if (room.joinEntityBot(maid.getOwnerId(), maid.getUniqueID(), maidName, seat)) {
-            table.markDirty();
-            return true;
-        }
-        if (mount != null) mount.retire();
-        return false;
-    }
-
     /** Move vehicles in place so a wind-draw permutation does not count as leaving the room. */
     static void reassign(TableEntity table) {
         var bounds = new AxisAlignedBB(table.getPos()).grow(4);
         for (var mount : table.getWorld().getEntitiesWithinAABB(SeatEntity.class, bounds)) {
             if (mount.isDead || !mount.tablePos().equals(table.getPos()) || !mount.isBeingRidden()) continue;
-            if (!(mount.getPassengers().getFirst() instanceof EntityLivingBase rider) || !mount.hasRider(rider)) continue;
+            if (!(mount.getPassengers().getFirst() instanceof EntityPlayer rider) || !mount.hasRider(rider)) continue;
             int assigned = table.session().seatOf(rider.getUniqueID());
             if (assigned == mount.seat()) continue;
             if (assigned >= 0 && mount.autoSeat && placed(table, assigned) && !occupied(table, assigned, true)) {
                 mount.position(table.getPos(), assigned, rider);
             } else {
                 mount.retire();
-                if (assigned >= 0 && rider instanceof EntityPlayer player) {
+                if (assigned >= 0) {
                     var target = stool(table.getPos(), assigned);
-                    player.sendMessage(new TextComponentTranslation("message.mchjong.assigned_seat",
+                    rider.sendMessage(new TextComponentTranslation("message.mchjong.assigned_seat",
                         new TextComponentTranslation("wind.mchjong." + WINDS[assigned]),
                         target.getX(), target.getY(), target.getZ()));
                 }

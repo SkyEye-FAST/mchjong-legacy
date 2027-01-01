@@ -352,7 +352,7 @@ final class LobbyTest {
         var transfer = new PointTransfer(1, 0, 16);
         var timing = new SettlementTiming.View(SettlementTiming.Stage.POINTS, 120, 1);
         var vote = new ExitVote(77L, 0, 400, 3, List.of(0, 2));
-        var view = new TableView(UUID.randomUUID(), 1, "sichuan", 0, 0, null, List.of(), List.of(), false, vote, false,
+        var view = new TableView(UUID.randomUUID(), 1, "sichuan", 0, 0, null, List.of(), List.of(), vote, false,
             true, false, null, null, List.of(), null, null, false, null, false, false, false, 0, 0, null, null,
             LegacyWorldSettings.Policy.DEFAULT, false, null, List.of(), bill,
             timing, List.of(bill), List.of(note), List.of(transfer),
@@ -371,17 +371,17 @@ final class LobbyTest {
     @Test void actionDecisionKeepsPendingAcrossHeartbeats() {
         var id = UUID.randomUUID();
         var actions = List.of(new TableView.Action("pass", List.of(), -1));
-        var first = new TableView(id, 1, "riichi", 0, 0, null, List.of(), List.of(), false, null, false,
+        var first = new TableView(id, 1, "riichi", 0, 0, null, List.of(), List.of(), null, false,
             false, false, new TableView.Game(10, 1, 0, 50, -1, null, null, 0, List.of(), List.of(),
                 List.of(), "REACTION", false, false, List.of(), actions, List.of(), List.of(), false),
             null, List.of(), null, null, false, null, false, false, false, 0, 0, null, null,
             LegacyWorldSettings.Policy.DEFAULT, false, null, List.of(), null);
-        var heartbeat = new TableView(id, 1, "riichi", 0, 0, null, List.of(), List.of(), false, null, false,
+        var heartbeat = new TableView(id, 1, "riichi", 0, 0, null, List.of(), List.of(), null, false,
             false, false, new TableView.Game(10, 1, 0, 50, -1, new TimeControl.Clock(80, 300, true), null, 0, List.of(), List.of(),
                 List.of(), "REACTION", false, false, List.of(), actions, List.of(), List.of(), false),
             null, List.of(), null, null, false, null, false, false, false, 0, 0, null, null,
             LegacyWorldSettings.Policy.DEFAULT, false, null, List.of(), null);
-        var next = new TableView(id, 1, "riichi", 0, 0, null, List.of(), List.of(), false, null, false,
+        var next = new TableView(id, 1, "riichi", 0, 0, null, List.of(), List.of(), null, false,
             false, false, new TableView.Game(11, 1, 1, 49, -1, null, null, 0, List.of(), List.of(),
                 List.of(), "TURN", false, false, List.of(), List.of(), List.of(), List.of(), false),
             null, List.of(), null, null, false, null, false, false, false, 0, 0, null, null,
@@ -433,7 +433,7 @@ final class LobbyTest {
         var rules = MatchRules.of(MahjongVariant.SICHUAN, SichuanPreset.SBR_2025.config());
         var info = new TableView.RoomInfo(true, new TimeControl(30, 10), true,
             PlayerHandVisibility.SELF, false, rules, List.of());
-        var view = new TableView(UUID.randomUUID(), 1, "sichuan", 0, 0, null, List.of(), List.of(), false, null,
+        var view = new TableView(UUID.randomUUID(), 1, "sichuan", 0, 0, null, List.of(), List.of(), null,
             false, false, false, null, null, List.of(), null, null, false, null, false, false, false, 0, 0,
             null, null, LegacyWorldSettings.Policy.DEFAULT, false, null, List.of(), null,
             null, List.of(), List.of(), List.of(), List.of(), List.of(), info);
@@ -529,7 +529,7 @@ final class LobbyTest {
         var concealed = new top.skyeyefast.mchjong.engine.Meld(top.skyeyefast.mchjong.engine.Meld.Type.CONCEALED_QUAD, List.of(8, 9, 10, 11), 0, -1);
         var seats = new java.util.ArrayList<TableResultState.Seat>();
         for (int i = 0; i < 4; i++) seats.add(new TableResultState.Seat(0, List.of(0, 4), List.of(concealed), i == 2, "P" + i,
-            null, false, false, "", MahjongVariant.TAIWAN));
+            null, false, "", MahjongVariant.TAIWAN));
         var state = new TableResultState("", 0, seats, List.of(), List.of(), List.of(0L, 0L, 0L, 0L), List.of(), List.of(),
             List.of(), List.of(), 0, 0, false, null, false, _ -> false);
         var seen = state.withViewer(0);
@@ -542,10 +542,10 @@ final class LobbyTest {
 
     @Test void tieBreakRanksFollowFirstDealer() {
         var seats = List.of(
-            new TableResultState.Seat(25000, List.of(), List.of(), false, "A", null, false, false, "", MahjongVariant.RIICHI),
-            new TableResultState.Seat(25000, List.of(), List.of(), false, "B", null, false, false, "", MahjongVariant.RIICHI),
-            new TableResultState.Seat(25000, List.of(), List.of(), false, "C", null, false, false, "", MahjongVariant.RIICHI),
-            new TableResultState.Seat(25000, List.of(), List.of(), false, "D", null, false, false, "", MahjongVariant.RIICHI));
+            new TableResultState.Seat(25000, List.of(), List.of(), false, "A", null, false, "", MahjongVariant.RIICHI),
+            new TableResultState.Seat(25000, List.of(), List.of(), false, "B", null, false, "", MahjongVariant.RIICHI),
+            new TableResultState.Seat(25000, List.of(), List.of(), false, "C", null, false, "", MahjongVariant.RIICHI),
+            new TableResultState.Seat(25000, List.of(), List.of(), false, "D", null, false, "", MahjongVariant.RIICHI));
         require(TableResultState.computeRank(seats, List.of(), 2, false, 2, false) == 1, "firstDealer ranks 1st");
         require(TableResultState.computeRank(seats, List.of(), 2, false, 3, false) == 2, "next seat ranks 2nd");
         require(TableResultState.computeRank(seats, List.of(), 2, false, 0, false) == 3, "seat 0 ranks 3rd");

@@ -255,7 +255,7 @@ final class TableHud extends Gui {
             if (sb.length() > 0) sb.append('\n');
             sb.append(I18n.format("bot.mchjong.service." + botError));
         }
-        if (!member.bot() && !member.maid() && member.presence() == PlayerPresence.DISCONNECTED) {
+        if (!member.bot() && member.presence() == PlayerPresence.DISCONNECTED) {
             if (sb.length() > 0) sb.append('\n');
             sb.append(I18n.format("room.mchjong.disconnected"));
         } else if (!member.bot() && member.presence() == PlayerPresence.AWAY) {
@@ -471,9 +471,9 @@ final class TableHud extends Gui {
             String botError = botService != null && seat < botService.seatErrors().size()
                 ? botService.seatErrors().get(seat) : null;
             boolean away = !member.bot() && member.presence() == PlayerPresence.AWAY;
-            boolean disconnected = !member.bot() && !member.maid() && member.presence() == PlayerPresence.DISCONNECTED;
+            boolean disconnected = !member.bot() && member.presence() == PlayerPresence.DISCONNECTED;
             String fullName = member.externalBotId() != null ? view.botName(member)
-                : member.bot() && !member.maid() ? I18n.format("ui.mchjong.bot.short", seat + 1) : RoomMembers.name(member.name());
+                : member.bot() ? I18n.format("ui.mchjong.bot.short", seat + 1) : RoomMembers.name(member.name());
             String name = settings.show(NAMES) ? fullName : "";
             if (botError != null) name = name.isEmpty() ? "!" : name + " !";
             String score = score(state, seat, settings, differences);

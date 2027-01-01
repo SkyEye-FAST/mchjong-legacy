@@ -20,8 +20,8 @@ record TableResultState(String heading, int viewerSeat, List<Seat> seats, List<W
                         int dealer, int firstDealer, boolean sharedRanks, RiichiView.Washizu washizu,
                         boolean holeWall, IntPredicate glassTile) {
     record Seat(long points, List<Integer> hand, List<Meld> melds, boolean exposed,
-                String name, UUID id, boolean bot, boolean maid, String status, MahjongVariant variant) {
-        boolean occupied() { return id != null || bot || maid; }
+                String name, UUID id, boolean bot, String status, MahjongVariant variant) {
+        boolean occupied() { return id != null || bot; }
         MeldLayout layout(Meld meld, int owner) { return MeldLayout.of(meld, owner, variant, exposed); }
     }
 
@@ -53,7 +53,7 @@ record TableResultState(String heading, int viewerSeat, List<Seat> seats, List<W
                 var p = seats.get(i);
                 visible.add(new Seat(p.points(), i == viewer ? p.hand() : Collections.nCopies(p.hand().size(), Tile.HIDDEN),
                     ReplayFrame.hiddenClosedMelds(p.melds(), i, viewer), i == viewer, p.name(), p.id(), p.bot(),
-                    p.maid(), p.status(), p.variant()));
+                    p.status(), p.variant()));
             }
             if (!waits.isEmpty()) waits = IntStream.range(0, seats.size())
                 .mapToObj(i -> i == viewer ? drawWaits.get(i) : List.<Integer>of()).toList();
@@ -249,7 +249,7 @@ record TableResultState(String heading, int viewerSeat, List<Seat> seats, List<W
                     ? I18n.format(s.exposed() ? "ui.mchjong.tenpai" : "ui.mchjong.noten")
                     : I18n.format("ui.mchjong.no_winner");
                 seats.add(new Seat(s.points(), s.hand(), s.melds(), s.exposed(),
-                    nameFn.apply(i), m.id(), m.bot(), m.maid(), status, MahjongVariant.RIICHI));
+                    nameFn.apply(i), m.id(), m.bot(), status, MahjongVariant.RIICHI));
             }
             var wins = new ArrayList<Win>(riichi.wins().size());
             boolean nagashi = "nagashi".equals(riichi.result());
@@ -299,7 +299,7 @@ record TableResultState(String heading, int viewerSeat, List<Seat> seats, List<W
             }
             boolean exposed = s.exposed() || s.hand().stream().anyMatch(t -> t >= 0);
             seats.add(new Seat(s.points(), s.hand(), s.melds(), exposed,
-                nameFn.apply(i), m.id(), m.bot(), m.maid(), status, variant));
+                nameFn.apply(i), m.id(), m.bot(), status, variant));
         }
 
         var wins = new ArrayList<Win>();
@@ -374,7 +374,7 @@ record TableResultState(String heading, int viewerSeat, List<Seat> seats, List<W
                         ? I18n.format(s.exposed() ? "ui.mchjong.tenpai" : "ui.mchjong.noten")
                         : I18n.format("ui.mchjong.no_winner");
                     seats.add(new Seat(s.points(), s.hand(), s.melds(), s.exposed(),
-                        nameFn.apply(i), p.id(), p.bot(), s.entityBot(), status, MahjongVariant.RIICHI));
+                        nameFn.apply(i), p.id(), p.bot(), status, MahjongVariant.RIICHI));
                 }
                 var wins = new ArrayList<Win>(h.wins().size());
                 for (var w : h.wins()) {
@@ -409,7 +409,7 @@ record TableResultState(String heading, int viewerSeat, List<Seat> seats, List<W
                     var s = v.seats().get(i);
                     var p = participants.get(i);
                     seats.add(new Seat(s.points(), s.hand(), s.melds(), true,
-                        nameFn.apply(i), p.id(), p.bot(), false,
+                        nameFn.apply(i), p.id(), p.bot(),
                         I18n.format("mcr.mchjong.flowers", s.flowers().size()), MahjongVariant.MCR));
                 }
                 var deltas = new ArrayList<Long>();
@@ -450,7 +450,7 @@ record TableResultState(String heading, int viewerSeat, List<Seat> seats, List<W
                         ? I18n.format("sichuan.mchjong.draw." + result.drawStatus().get(i).name().toLowerCase(Locale.ROOT))
                         : sichuanStatus(s.won(), s.voidSuit());
                     seats.add(new Seat(last.scores().get(i), s.hand(), s.melds(), true,
-                        nameFn.apply(i), p.id(), p.bot(), false, status, MahjongVariant.SICHUAN));
+                        nameFn.apply(i), p.id(), p.bot(), status, MahjongVariant.SICHUAN));
                 }
                 var wins = new ArrayList<Win>(result.wins().size());
                 for (var w : result.wins()) {
@@ -502,7 +502,7 @@ record TableResultState(String heading, int viewerSeat, List<Seat> seats, List<W
                     var member = participants.get(i);
                     var flowers = p.flowers().stream().map(FlowerTile::id).toList();
                     seats.add(new Seat(last.scores().get(i), p.hand(), p.melds(), true,
-                        nameFn.apply(i), member.id(), member.bot(), false,
+                        nameFn.apply(i), member.id(), member.bot(),
                         I18n.format("taiwan.mchjong.flowers", flowers.size()), MahjongVariant.TAIWAN));
                 }
                 var wins = new ArrayList<Win>();
@@ -537,7 +537,7 @@ record TableResultState(String heading, int viewerSeat, List<Seat> seats, List<W
                     var flowers = s.flowers().stream().map(FlowerTile::id).toList();
                     String status = v.rules().flowers() ? I18n.format("hong_kong.mchjong.flowers", flowers.size()) : "";
                     seats.add(new Seat(s.points(), s.hand(), s.melds(), s.hand().stream().anyMatch(t -> t >= 0),
-                        nameFn.apply(i), p.id(), p.bot(), false, status, MahjongVariant.valueOf("HONG_KONG")));
+                        nameFn.apply(i), p.id(), p.bot(), status, MahjongVariant.valueOf("HONG_KONG")));
                 }
                 var win = v.result().win();
                 var deltas = v.result().deltas().stream().map(Integer::longValue).toList();
@@ -577,7 +577,7 @@ record TableResultState(String heading, int viewerSeat, List<Seat> seats, List<W
                     var s = v.seats().get(i);
                     var p = participants.get(i);
                     seats.add(new Seat(s.points(), s.hand(), s.melds(), s.hand().stream().anyMatch(t -> t >= 0),
-                        nameFn.apply(i), p.id(), p.bot(), false, "", MahjongVariant.valueOf("ZUNG_JUNG")));
+                        nameFn.apply(i), p.id(), p.bot(), "", MahjongVariant.valueOf("ZUNG_JUNG")));
                 }
                 var win = v.result().win();
                 var deltas = v.result().deltas().stream().map(Integer::longValue).toList();

@@ -17,9 +17,7 @@ import net.minecraft.util.EnumParticleTypes;
 import net.minecraft.util.ITickable;
 import net.minecraft.util.text.TextComponentTranslation;
 import net.minecraft.world.WorldServer;
-import net.minecraftforge.fml.common.Loader;
 import top.skyeyefast.mchjong.engine.*;
-import top.skyeyefast.mchjong.legacy.compat.MaidSeats;
 
 public final class TableEntity extends TileEntity implements ITickable {
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -343,12 +341,11 @@ public final class TableEntity extends TileEntity implements ITickable {
     }
 
     private static WorldPolicy gamePolicy(LegacyWorldSettings.Policy policy) {
+        // No entity of this version can take a seat as a companion, whatever a shared settings file allows.
         var rules = policy.gamePolicy();
-        if (rules.allowCompanionPlayers() && !Loader.isModLoaded("touhou_little_maid"))
-            rules = new WorldPolicy(rules.allowConvenienceHints(), rules.allowExperienceRewards(),
-                rules.deductNegativeExperience(), rules.maxExperienceChange(), rules.replaysEnabled(),
-                rules.allowBots(), false, rules.allowCustomRules(), rules.forcedPreset());
-        return rules;
+        return new WorldPolicy(rules.allowConvenienceHints(), rules.allowExperienceRewards(),
+            rules.deductNegativeExperience(), rules.maxExperienceChange(), rules.replaysEnabled(),
+            rules.allowBots(), false, rules.allowCustomRules(), rules.forcedPreset());
     }
 
     boolean queueDebugRig(String scenario) {
@@ -553,16 +550,11 @@ public final class TableEntity extends TileEntity implements ITickable {
         applyWorldPolicy();
         flushExperience();
         flushReplays();
-        boolean emptyLobby = session.lobby() && session.host() < 0;
         long previous = session.revision();
-        if (restored || (!emptyLobby && world.getTotalWorldTime() % 20 == 0)) {
-            for (var member : session.participants()) {
-                if (!member.entityBot()) continue;
-                var maid = ((WorldServer) world).getEntityFromUuid(member.id());
-                if (!MaidSeats.present(maid, pos)) session.leaveEntityBot(member.id());
-            }
-            synchronizeSeats();
-        }
+        // Maids took seats until 0.2.1. A computer player continues their matches.
+        if (restored) for (var member : session.participants()) if (member.entityBot()) session.leaveEntityBot(member.id());
+        boolean emptyLobby = session.lobby() && session.host() < 0;
+        if (restored || (!emptyLobby && world.getTotalWorldTime() % 20 == 0)) synchronizeSeats();
         var before = session.seatingStage();
         session.tick();
         bots.tick(session);
@@ -673,12 +665,6 @@ public final class TableEntity extends TileEntity implements ITickable {
         if (server == null) return;
         var players = server.getPlayerList();
         for (var member : session.participants()) {
-            if (member.entityBot()) {
-                var maid = ((WorldServer) world).getEntityFromUuid(member.id());
-                if (MaidSeats.present(maid, pos) && (!TableSeats.physical(this) || TableSeats.mounted(maid, this)))
-                    seats.put(member.id(), session.seatOf(member.id()));
-                continue;
-            }
             if (member.id() == null || member.bot()) continue;
             var player = players.getPlayerByUUID(member.id());
             if (player == null) continue;
@@ -728,14 +714,6 @@ public final class TableEntity extends TileEntity implements ITickable {
                 session = replacement;
                 applyWorldPolicy();
                 synchronizeSeats();
-            }
-            case INVITE -> {
-                if (!session.allowsCompanionPlayers() || session.decision() != token || !session.lobby()
-                        || session.seatingStage() != RoomSeating.Stage.GATHERING) return;
-                if (!MaidSeats.invite((WorldServer) world, pos, session, actor)) {
-                    var player = world.getPlayerEntityByUUID(actor);
-                    if (player != null) player.sendMessage(new TextComponentTranslation("legacy.mchjong.no_maid"));
-                }
             }
             case CLOCK -> {
                 if (session.decision() != token || index < 0 || index > 600 || request.arguments.size() != 1) return;

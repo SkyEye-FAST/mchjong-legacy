@@ -26,7 +26,7 @@ final class TableExitPanel extends Gui {
         if (view == null) return;
         boolean needsConfirm = view.lobby() != null
             ? view.viewer() >= 0 && view.viewer() == view.host()
-            : view.members().stream().filter(m -> !m.name().isEmpty() && !m.bot() && !m.maid()).count() == 1;
+            : view.members().stream().filter(m -> !m.name().isEmpty() && !m.bot()).count() == 1;
         if (!needsConfirm) {
             screen.choose(EXIT, view.roomDecision(), 0);
             return;
