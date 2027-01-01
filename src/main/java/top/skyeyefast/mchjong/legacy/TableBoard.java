@@ -58,7 +58,9 @@ final class TableBoard {
             var handling = new Handling(game.phase(), List.of(), game.handling(), List.of(), 0, 0);
             var model = new ChineseTableModel(state, TileDimensions.of(variant), wall(game, view.variant()), handling,
                 new LooseTiles(game.handNumber() * 71L, false), true, true);
-            pieces = ChineseTableScene.build(model, console);
+            // Hands that nobody gets to see lie face down when the others are opened.
+            pieces = ChineseTableScene.build(model, console).stream().map(p -> p.area() == ChineseTableScene.Area.HAND && p.flat() && p.tile() < 0
+                ? new Piece(p.tile(), p.seat(), p.area(), p.index(), p.position(), p.yaw(), true, true, p.dimensions()) : p).toList();
         }
     }
 

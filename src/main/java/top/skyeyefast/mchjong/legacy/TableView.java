@@ -730,7 +730,7 @@ record TableView(UUID incarnation, long roomDecision, String variant, int viewer
                 yield new Game(v.decision(), match.handNumber(), v.turn(), v.drawable(),
                     v.focus() == null ? -1 : v.focus().tile(), match.clock(), v.handling(), v.dealer(),
                     v.result() == null || v.result().winner() == null ? List.of() : List.of(v.result().winner()),
-                    v.result() == null ? List.of() : v.result().deltas(), v.wall(), v.phase().name(), false, v.result() != null, seats,
+                    v.result() == null ? List.of() : v.result().deltas(), v.wall(), v.phase().name(), false, false, seats,
                     v.actions().stream().map(a -> new Action(a.type(), a.tiles())).toList(),
                     results ? LiveHand.positions(CalculatorImports.fromLive(v))
                         : canImport ? LiveHand.current(CalculatorImports.fromHand(v)) : List.of(),
