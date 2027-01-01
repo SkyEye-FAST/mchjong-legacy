@@ -22,9 +22,17 @@ Craft an automatic mahjong table with this 3 x 3 recipe. Planks, iron ingots and
 | Wooden planks | Dispenser | Wooden planks |
 | Iron ingot | Redstone dust | Iron ingot |
 
-An automatic table comes equipped. To make a manual table, put three green wool blocks above three planks and add a plank in each bottom corner. Craft a mahjong box with three planks across the top and bottom and a chest between two bone blocks in the middle. Combine a bone and an ink sac to make three dice. Insert the box and at least two dice by right-clicking the manual table (Taiwanese and Hong Kong mahjong need three; Washizu mahjong uses a Tile Bag instead of dice). Sneak and right-click an idle table with an empty hand to change its equipment. The [shared table guide][table] covers tile-set requirements, Washizu mahjong, the wall-mounted scoring chart, throwable tiles and the match monitor.
+To make an ordinary table, put three green wool blocks above three planks and add a plank in each bottom corner. Place either table in a clear 3 x 3 area on solid ground.
 
-Right-click an equipped table to join. If you join without a stool, close the interface to step away.
+A table needs equipment before a match can start:
+
+- **Table cloth:** Craft one from three carpets of the same color in a row, then right-click the table with it.
+- **Mahjong box with a complete tile set:** Craft the box with three planks across the top and bottom and a chest between two bone blocks in the middle. Craft blank tiles from flint and planks, a bone block, a quartz block or glass. Right-click with the box in hand to put the blank tiles and Mahjong Dye in it and print a face design. Creative mode also has filled boxes. Right-click the table to open its storage and insert the box.
+- **Dice and payment supplies, for an ordinary table:** Combine a bone and an ink sac to make three dice, and put at least two in the box. Taiwanese and Hong Kong mahjong need three, and Washizu mahjong needs a Tile Bag instead. Riichi mahjong also needs point sticks; the other variants need scoring cards.
+
+The room lists whatever is still missing. The [shared table guide][table] covers the tile sets, supplies, Washizu mahjong, the wall-mounted scoring chart, throwable tiles and the match monitor.
+
+Place stools two blocks from the center of the table and right-click one to sit down and join. To look at a room without joining, sneak and right-click the side of an idle table. To remove the cloth, sneak and right-click the tabletop with empty hands.
 
 The host chooses a variant from the left sidebar and edits rules under **Match Settings > Match Rules**. Start with **Assign Seats and Continue** on an automatic table or **Draw Winds and Continue** on a manual table. See the [shared room setup][rooms] for presets, invitations and seat assignment.
 
@@ -44,9 +52,9 @@ Legacy uses the shared [preset ZIP][presets] and [scoring award][awards] formats
 
 ## Optional mods
 
-- **JEI or Had Enough Items:** Browse Legacy recipes and equipment instructions.
+- **[Had Enough Items](https://www.curseforge.com/minecraft/mc-mods/had-enough-items) or JEI:** Browse Legacy recipes and equipment instructions.
 - **[Patchouli ROFL Edition](https://www.curseforge.com/minecraft/mc-mods/patchouli-rofl-edition):** Adds the Mahjong Table Guide. The built-in guide is in **Personal Settings**.
-- **The One Probe:** See the table variant, occupied seats and missing equipment on an idle manual table.
+- **[The One Probe Community Edition](https://www.curseforge.com/minecraft/mc-mods/the-one-probe-community-edition):** See the table variant, occupied seats and missing equipment of an idle table. The original The One Probe also works.
 - **Touhou Little Maid:** Have a maid you own sit within four blocks of the table. Choose the variant first, then use **Invite Player > Invite Maid** before assigning seats.
 
 Create machine recipes and Ponder tutorials are available in supported [modern MChjong builds][upstream].
