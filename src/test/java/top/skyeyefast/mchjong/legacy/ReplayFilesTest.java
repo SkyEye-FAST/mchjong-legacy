@@ -71,6 +71,17 @@ final class ReplayFilesTest {
             assertEquals(wall.tiles().size(), slots.size());
             assertEquals(slots.size(), new HashSet<>(slots).size());
             assertTrue(slots.containsAll(wall.drawOrder()));
+            switch (variant.key()) {
+                case "mcr" -> assertEquals(McrWallLayout.drawSlot(match.payload(McrReplay.class).hands().getFirst().opening(), 53),
+                    wall.marks(timeline.frames().getFirst()).next());
+                case "sichuan" -> {
+                    var before = timeline.frames().getFirst();
+                    int drawn = 1;
+                    while (timeline.frames().get(drawn).remaining() == before.remaining()) drawn++;
+                    assertTrue(wall.marks(timeline.frames().get(drawn)).used().contains(wall.tiles().get(wall.marks(before).next())));
+                }
+                default -> {}
+            }
             int previous = -1;
             for (int step = 0; step < timeline.frames().size(); step++) {
                 var frame = timeline.frames().get(step);

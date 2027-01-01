@@ -40,16 +40,19 @@ record ReplayWall(List<Integer> tiles, List<List<Integer>> sides, int deadStart,
                 yield new ReplayWall(wall.tiles(), sides, size - 14, wall.dora(), wall.ura(), order(size));
             }
             case "mcr" -> {
-                var tiles = match.payload(McrReplay.class).hands().get(hand).wall();
+                var recorded = match.payload(McrReplay.class).hands().get(hand);
+                var tiles = recorded.wall();
+                var order = IntStream.range(0, tiles.size()).mapToObj(i -> McrWallLayout.drawSlot(recorded.opening(), i)).toList();
                 var sides = sides(players, _ -> 18, (s, c, layer) ->
                     McrWallLayout.slot(McrWallLayout.stack(s, c), McrWallLayout.Layer.values()[layer]));
-                yield new ReplayWall(tiles, sides, tiles.size(), List.of(), List.of(), order(tiles.size()));
+                yield new ReplayWall(tiles, sides, tiles.size(), List.of(), List.of(), order);
             }
             case "sichuan" -> {
                 var deal = match.payload(SichuanReplay.class).hands().get(hand).opening();
                 var sides = sides(players, side -> SichuanWallLayout.stacks(side, deal.eastWestLongWall()),
                     (s, c, layer) -> SichuanWallLayout.slot(s, c, layer, deal.eastWestLongWall()));
-                yield new ReplayWall(deal.slots(), sides, deal.slots().size(), List.of(), List.of(), order(deal.slots().size()));
+                yield new ReplayWall(deal.slots(), sides, deal.slots().size(), List.of(), List.of(),
+                    SichuanWallLayout.traversal(deal.dealer(), deal.die1(), deal.die2(), deal.eastWestLongWall()));
             }
             case "taiwan" -> {
                 var deal = match.payload(TaiwanReplay.class).hands().get(hand).recording();

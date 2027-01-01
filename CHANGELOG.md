@@ -60,6 +60,7 @@ Tables need their equipment from this version on: every match requires a table c
 - Keep the tile just drawn apart from the hand in the immersive view of the Chinese mahjong variants.
 - Read local and server presets again after a failure, for example while another program is still writing the archive.
 - Highlight only the discards that came from the hand, and the tile offered to the other players, in replays of the Chinese mahjong variants. Sichuan mahjong and Taiwanese mahjong do not record where a discard came from.
+- Mark the tile that is drawn next in the wall of MCR and Sichuan mahjong replays. Until now the mark was on a tile elsewhere in the wall.
 - Show the wind of each seat in replays, or the void suit and the winners in Sichuan mahjong, and sort the hand in replays of Taiwanese mahjong.
 - Apply Automatic Reseating at once when it is changed outside the table screen.
 - Repeat a key while it is held down, to step through a replay, turn pages, choose a tile or delete text.
